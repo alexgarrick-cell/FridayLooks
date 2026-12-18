@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Friday Looks · Every day is a fit check</title>
+<title>Friday Looks · See what you actually wear</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon-180.png">
 <meta name="claude:search" content="The homepage for Friday Looks, a social fashion app concept where you post a daily outfit photo, tag the clothes and build a digital closet that counts what you wear. It explains how the app works with phone screenshots, feature sections, a privacy section and an FAQ, and links to a working web version. Similar to a startup landing page or app marketing site.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -87,7 +87,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 <header class="nav">
  <div class="wrap">
   <a class="wm" href="#top" aria-label="Friday Looks home"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
-  <nav aria-label="Sections"><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></nav>
+  <nav aria-label="Sections"><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></nav>
   <a class="btn dark" href="app.html#today">Open web app</a>
  </div>
 </header>
@@ -96,8 +96,9 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 <section class="hero">
  <div class="wrap">
   <div>
-   <h1><span>Every day is</span><span>a <mark>fit check.</mark></span></h1>
-   <p class="lede">Your fits. Your closet. Your people. Friday Looks turns your daily mirror pic into an outfit diary, a closet that counts what you actually wear, and a feed of what your friends have on.</p>
+   <p class="eyebrow">Every day is a fit check.</p>
+   <h1><span>A full closet.</span><span>Nothing to <mark>wear.</mark></span></h1>
+   <p class="lede">You reach for the same few pieces, forget what’s in the back, and buy things you already own. Friday Looks fixes that with one pic a day: snap your fit, and it builds a closet that shows what you actually wear.</p>
    <div class="ctas">
     <a class="btn lime" href="app.html#today"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Use Friday Looks on the web</a>
     <span class="soon"><svg class="i" viewBox="0 0 24 24"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2"/></svg>iPhone and Android apps coming soon</span>
@@ -112,6 +113,45 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
  </div>
 </section>
 
+<style>
+.eyebrow{font-weight:650;font-size:15px;letter-spacing:.02em;color:var(--mut);margin-bottom:18px}
+.prob{padding:96px 0;border-top:1px solid var(--line)}
+.prob .kick{font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.prob h2{font-size:clamp(36px,5.6vw,66px);font-weight:850;max-width:18ch;margin-top:14px}
+.prob h2 mark{color:#7C7C82}
+.prob .sub{font-size:19px;color:var(--mut);max-width:54ch;margin-top:18px}
+.pains{display:grid;gap:16px;margin-top:48px}
+@media(min-width:760px){.pains{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pain{border:1px solid var(--line);background:var(--card);border-radius:28px;padding:28px 26px;display:flex;flex-direction:column;gap:12px}
+.pain q{quotes:none;font-size:clamp(24px,2.6vw,30px);font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.pain p{color:var(--mut)}
+.pain .fix{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);color:var(--ink);font-weight:600;display:flex;gap:10px;align-items:flex-start}
+.pain .fix svg{margin-top:2px}
+.cycle{margin-top:56px;display:grid;gap:22px;align-items:center;border:1px solid var(--line);border-radius:28px;padding:32px 26px;background:var(--soft)}
+@media(min-width:900px){.cycle{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);padding:40px 44px}}
+.cycle h3{font-size:clamp(26px,3vw,36px);font-weight:800}
+.loop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-weight:650}
+.loop span{border:1px solid #333;border-radius:999px;padding:8px 16px;background:var(--card)}
+.loop b{color:var(--mut);font-weight:400}
+.cycle p{color:var(--mut);margin-top:12px}
+</style>
+<section class="prob" id="problem">
+ <div class="wrap">
+  <p class="kick">The problem</p>
+  <h2>You own more clothes than ever, and <mark>still</mark> have nothing to wear.</h2>
+  <p class="sub">It isn’t a style problem. It’s a memory problem. Nobody can see their whole closet, so the same few pieces get worn on repeat, the rest gets forgotten, and the fix always seems to be buying more.</p>
+  <div class="pains">
+   <article class="pain"><q>“I forgot I even had this.”</q><p>Pieces slide to the back of the closet and out of your head. Then you rebuy something you already own.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Every piece you tag lands in a closet you can scroll, like a camera roll for your clothes.</p></article>
+   <article class="pain"><q>“I wear the same five things.”</q><p>You can feel it, but you can’t see it. So you never find out which pieces earn their spot and which just take up space.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Wear counts and last-worn dates show what you reach for, and what hasn’t left the hanger in months.</p></article>
+   <article class="pain"><q>“Did I wear this last week?”</q><p>Your fit pics are buried between screenshots and memes. Good luck finding Tuesday’s outfit.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Every fit goes on a calendar, so your outfit history is one tap away.</p></article>
+   <article class="pain"><q>“Wait, where’s that from?”</q><p>You screenshot a friend’s fit, DM them, and wait. Half the time the answer is “I don’t remember.”</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Tap a piece in a friend’s fit to see the brand, and the exact item when they’ve confirmed it.</p></article>
+  </div>
+  <div class="cycle">
+   <div><h3>Break the buy, forget, rebuy loop.</h3><p>When you can see what you own and what you wear, you get more out of the clothes you already have, and buy less you don’t need.</p></div>
+   <div class="loop" aria-label="The cycle: nothing to wear, buy something new, wear it twice, forget it, nothing to wear"><span>“Nothing to wear”</span><b>→</b><span>Buy something new</span><b>→</b><span>Wear it twice</span><b>→</b><span>Forget it</span><b>↺</b></div>
+  </div>
+ </div>
+</section>
 <style>
 .band{padding:88px 0;border-top:1px solid var(--line)}
 .band h2{font-size:clamp(34px,5vw,58px);font-weight:800;max-width:16ch}
@@ -128,7 +168,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 </style>
 <section class="band" id="how">
  <div class="wrap">
-  <h2>A few seconds in the morning. A closet you finally get.</h2>
+  <h2>The fix takes a few seconds each morning.</h2>
   <p class="sub">No fashion knowledge needed. Take the pic you were going to take anyway, and Friday Looks does the bookkeeping.</p>
   <div class="steps">
    <article class="step"><span class="n">1</span><h3>Snap your fit</h3><p>A mirror pic, a friend’s photo, whatever. It goes straight into your outfit diary, even if nobody else sees it.</p><div class="crop"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/privacy.jpg" alt="Choosing who sees a fit: Just me, Friends or Public"></div></div></div></article>
@@ -277,7 +317,7 @@ footer a:hover{color:var(--ink)}
 <footer>
  <div class="wrap">
   <a class="wm" href="#top" style="color:var(--ink)"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
-  <nav aria-label="Footer"><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="app.html#today">Web app</a></nav>
+  <nav aria-label="Footer"><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="app.html#today">Web app</a></nav>
   <p style="flex-basis:100%">Friday Looks is an early prototype. App screens show fictional demo accounts. Outfit photos are sample stock images from Pexels.</p>
  </div>
 </footer>
@@ -287,7 +327,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const nav = document.querySelector('.nav');
 if (!reduce && 'IntersectionObserver' in window) {
   document.documentElement.classList.add('js');
-  const sel = '.hero h1 span,.hero .lede,.hero .ctas,.hero .fine,.band h2,.band .sub,.step,.feat>div,.priv h2,.priv .sub,.aud>div,.nevers p,.webcard,.faq h2,.qs details';
+  const sel = '.hero .eyebrow,.hero h1 span,.hero .lede,.prob .kick,.prob h2,.prob .sub,.pain,.cycle,.hero .ctas,.hero .fine,.band h2,.band .sub,.step,.feat>div,.priv h2,.priv .sub,.aud>div,.nevers p,.webcard,.faq h2,.qs details';
   document.querySelectorAll(sel).forEach(el => {
     el.classList.add('rv');
     const sibs = [...el.parentElement.children].filter(c => c.matches(sel));
