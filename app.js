@@ -1,0 +1,1353 @@
+/* Friday Looks — interactive prototype. Plain JS, no build step.
+   Sections: constants · dates · icons · storage (localStorage + IndexedDB) · seed data ·
+   access rules · derived analytics · simulated services · UI helpers · views · actions · boot. */
+{
+'use strict';
+const LS = 'fitcheck.v1', ME = 'u1', ANON = 'anon', FRIEND_PREVIEW = 'u2';
+const CATS = ['Tops','T-shirts','Shirts','Hoodies','Sweaters','Jackets','Pants','Jeans','Shorts','Skirts','Dresses','Shoes','Hats','Bags','Accessories','Other'];
+const GROUP = {Tops:'Tops','T-shirts':'Tops',Shirts:'Tops',Hoodies:'Tops',Sweaters:'Tops',Jackets:'Outerwear',Pants:'Bottoms',Jeans:'Bottoms',Shorts:'Bottoms',Skirts:'Bottoms',Dresses:'Dresses',Shoes:'Shoes',Hats:'Accessories',Bags:'Accessories',Accessories:'Accessories',Other:'Other'};
+const BRANDS = ['Nike','adidas','Aritzia','Essentials',"Levi's",'Carhartt','Uniqlo','Lululemon','New Balance','Converse','Vintage / no brand'];
+const STYLES = ['Casual','Streetwear','Athleisure','Smart casual','Seasonal'];
+const AUD = {
+  private:{label:'Just me', icon:'lock', desc:'Only you can see it. It still goes into your history and closet counts.'},
+  friends:{label:'Friends', icon:'users', desc:'Your accepted friends see it in their feed.'},
+  public:{label:'Public', icon:'globe', desc:'Anyone on Friday Looks can find it in Discover and on your profile.'}
+};
+
+/* ---------- dates ---------- */
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const parseYmd = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const ago = (n, h = 8, mi = 0) => { const d = new Date(); d.setDate(d.getDate() - n); d.setHours(h, mi, 0, 0); return d; };
+const minsAgo = m => new Date(Date.now() - m * 60000);
+const dayDiff = (a, b) => Math.round((parseYmd(a) - parseYmd(b)) / 864e5);
+const fmtDay = (s, o = {month:'short', day:'numeric'}) => parseYmd(s).toLocaleDateString('en-US', o);
+function rel(iso) {
+  const d = new Date(iso), s = (Date.now() - d) / 1000;
+  if (s < 60) return 'just now';
+  const dd = dayDiff(today(), ymd(d));
+  if (dd === 0) return s < 3600 ? Math.floor(s / 60) + 'm ago' : Math.floor(s / 3600) + 'h ago';
+  if (dd === 1) return 'Yesterday';
+  if (dd < 7) return d.toLocaleDateString('en-US', {weekday:'long'});
+  return d.toLocaleDateString('en-US', {month:'short', day:'numeric'});
+}
+function wornText(date) {
+  if (!date) return 'Not worn yet';
+  const n = dayDiff(today(), date);
+  if (n <= 0) return 'Worn today';
+  if (n === 1) return 'Last worn yesterday';
+  if (n < 7) return `Last worn ${n} days ago`;
+  return 'Last worn ' + fmtDay(date);
+}
+
+/* ---------- small helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const plural = (n, w, pl) => `${n} ${n === 1 ? w : (pl || w + 's')}`;
+const money = n => '$' + Number(n).toFixed(2).replace(/\.00$/, '');
+
+/* ---------- icons (line, 24px) ---------- */
+const P = {
+  home:'M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z',
+  compass:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z',
+  plus:'M12 5v14M5 12h14',
+  hanger:'M12 7a2 2 0 1 1 2-2c0 1-2 1.5-2 3l-8.5 6.2A1.5 1.5 0 0 0 4.4 17h15.2a1.5 1.5 0 0 0 .9-2.8L12 8',
+  user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6',
+  users:'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.6c2 .6 3.2 2.4 3.6 5.4',
+  bell:'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',
+  heart:'M12 20s-7.5-4.5-9-9.5C2 7 4.5 4 7.6 4c2 0 3.4 1.1 4.4 2.6C13 5.1 14.4 4 16.4 4 19.5 4 22 7 21 10.5 19.5 15.5 12 20 12 20z',
+  chat:'M4 5h16v11H9l-5 4z',
+  save:'M6 3h12v18l-6-4.5L6 21z',
+  tag:'M3 12V4h8l10 10-8 8zM7.5 8.5h.01',
+  lock:'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  globe:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z',
+  x:'M6 6l12 12M18 6L6 18',
+  back:'M15 5l-7 7 7 7',
+  next:'M9 5l7 7-7 7',
+  search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+  camera:'M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  upload:'M12 16V4M7 9l5-5 5 5M4 20h16',
+  image:'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+  spark:'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z',
+  check:'M5 12.5l4.5 4.5L19 7.5',
+  trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-2 1.2L14.8 21h-4l-.3-2.4a7 7 0 0 1-2-1.2l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-2.4L4.6 9.9l2-3.4 1.9.7a7 7 0 0 1 2-1.2L10.8 3h4l.3 2.4a7 7 0 0 1 2 1.2l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 2.4z',
+  cal:'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
+  eye:'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  out:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  archive:'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+  merge:'M6 3v6a6 6 0 0 0 6 6h6M18 15l-3-3M18 15l-3 3M6 21v-6',
+  bag:'M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2',
+  info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
+  copy:'M8 8h12v12H8zM16 8V4H4v12h4',
+  sun:'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+  // category drawings
+  c_tops:'M8 3L3 6.5l2.2 4L8 9.5V21h8V9.5l2.8 1L21 6.5 16 3c-.8 1.6-2.2 2.4-4 2.4S8.8 4.6 8 3z',
+  c_bottoms:'M7 3h10l1.5 18h-4.5L12 10l-2 11H5.5z',
+  c_shoes:'M2.5 17V9.5h4.5c.8 2 2.6 3 5.2 3.2 4.8.4 8.3 1.6 9.3 4.3v1H2.5zM2.5 15h19',
+  c_outer:'M8 3L4 5.5 3 21h5v-9 9h8v-9 9h5L20 5.5 16 3l-4 5zM12 8v13',
+  c_dress:'M9.5 3h5l-1 5 4.5 13H6L10.5 8z',
+  c_acc:'M3.5 15.5C3.5 10 7 7 12 7s8.5 3 8.5 8.5zM1.5 15.5h21',
+  c_other:'M12 7a2 2 0 1 1 2-2c0 1-2 1.5-2 3l-8.5 6.2A1.5 1.5 0 0 0 4.4 17h15.2a1.5 1.5 0 0 0 .9-2.8L12 8'
+};
+const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const catIcon = cat => ic({Tops:'c_tops',Bottoms:'c_bottoms',Shoes:'c_shoes',Outerwear:'c_outer',Dresses:'c_dress',Accessories:'c_acc'}[GROUP[cat]] || 'c_other');
+
+/* ---------- storage ---------- */
+let S, ui = freshUi();
+const imgCache = new Map();
+function freshUi() {
+  return {closetTab:'items', cq:'', ccat:'', cbrand:'', ccolor:'', csort:'recent', showArch:false, period:'all', brandMode:'wears',
+    dfilter:'All', dq:'', ptab:'outfits', paud:'all', viewAs:'me', calMonth:null, calDay:null, showTags:true, fitAs:'me',
+    draft:null, haul:[], haulForm:{}, haulEdit:null, pq:''};
+}
+function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { /* storage unavailable: keep in memory */ } }
+function load() { try { const s = JSON.parse(localStorage.getItem(LS)); if (s && s.v === 1) return s; } catch (e) {} return null; }
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    try { const r = indexedDB.open('fitcheck-images', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('img');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+  return dbp;
+}
+async function idb(mode, fn) { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('img', mode); const st = t.objectStore('img'); const r = fn(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); }
+const idbPut = (k, v) => idb('readwrite', s => s.put(v, k)).catch(() => {});
+const idbGet = k => idb('readonly', s => s.get(k)).catch(() => null);
+const idbDel = k => idb('readwrite', s => s.delete(k)).catch(() => {});
+const idbClear = () => idb('readwrite', s => s.clear()).catch(() => {});
+const src = ref => !ref ? '' : ref.startsWith('idb:') ? (imgCache.get(ref) || '') : 'img/' + ref + '.jpg';
+async function hydrateIdb() {
+  const refs = new Set();
+  S.posts.forEach(p => p.img?.startsWith('idb:') && refs.add(p.img));
+  S.items.forEach(i => i.photo?.startsWith('idb:') && refs.add(i.photo));
+  for (const r of refs) if (!imgCache.has(r)) { const b = await idbGet(r.slice(4)); if (b) imgCache.set(r, URL.createObjectURL(b)); }
+}
+
+/* ---------- seed data (fictional people, Pexels sample photos) ---------- */
+function seed() {
+  const U = (id, name, handle, bio, color, x = {}) => ({id, name, handle, bio, color, defaultAudience:'friends', shareWear:false, shareOwned:false, showFriends:true, allowRequests:true, ...x});
+  const users = [
+    U('u1','Alex','alex.fits','Thrift runs, gray hoodies and the occasional blazer.','#F2CC6B',{defaultAudience:'private', reminderOn:true, reminderTime:'08:00', aiSuggest:true, productLookup:true, imageConsent:false}),
+    U('u2','Jordan','jordan.k','Linen in every season.','#BFD7EA'),
+    U('u3','Sam','samwears','Vests are back. You heard it here.','#E8C4B8'),
+    U('u4','Maya','maya.m','Soft fabrics, loud playlists.','#D9CFF2'),
+    U('u5','Cameron','cam.gray','Gray is a color.','#CFE3C8',{shareWear:true, shareOwned:true}),
+    U('u6','Riley','riley.denim','Denim on denim on denim.','#F2DDB0'),
+    U('u7','Priya','priya.s','Weekend markets and striped shirts.','#F5C8D5'),
+    U('u8','Theo','theo.film','Shoots film, wears black.','#C9D4D9')
+  ];
+  const fr = (a, b, status, by, d) => ({id:uid('f'), a, b, status, by, at:ago(d).toISOString()});
+  const friendships = [fr('u1','u2','accepted','u1',60), fr('u1','u3','accepted','u3',58), fr('u1','u4','accepted','u1',50), fr('u1','u5','accepted','u5',40), fr('u7','u1','pending','u7',1)];
+  const I = (id, ownerId, photo, category, brand, name, color, x = {}) => ({id, ownerId, photo, category, brand, name, color, notes:'', size:'', price:null, purchasedAt:'', createdAt:ago(x.added ?? 60).toISOString(), archivedAt:null, productId:null, share:'audience', ...x});
+  const items = [
+    I('c1','u1','c-ess-hoodie','Hoodies','Essentials','Gray Essentials hoodie','Heather gray',{price:100, size:'M', productId:'pr1', added:70}),
+    I('c2','u1','c-ess-pants','Pants','Essentials','Essentials sweatpants','Heather gray',{price:90, size:'M', added:70}),
+    I('c3','u1','c-burg-hoodie','Hoodies','Uniqlo','Wine pullover hoodie','Burgundy',{price:39.9, added:66}),
+    I('c4','u1','c-levis','Jeans',"Levi's","Levi's 501 jeans",'Mid blue',{price:79.5, size:'32x32', productId:'pr3', added:80}),
+    I('c5','u1','c-dunks','Shoes','Nike','Dunk Low sneakers','Cream / brown',{price:115, size:'10', productId:'pr5', added:75}),
+    I('c6','u1','c-black-tee','T-shirts','Uniqlo','Black crew tee','Black',{price:14.9, added:64}),
+    I('c7','u1','c-shorts','Shorts','Lululemon','Navy sweat shorts','Navy',{added:64}),
+    I('c8','u1','c-blazer','Jackets','Vintage / no brand','Brown wool blazer','Brown',{price:32, notes:'Thrifted. Dry clean only.', added:62}),
+    I('c9','u1','c-flatcap','Hats','Vintage / no brand','Brown flat cap','Brown',{added:62}),
+    I('c10','u1','c-orange-tee','T-shirts','Carhartt','Orange pocket tee','Orange',{price:30, added:58}),
+    I('c11','u1','c-trousers','Pants','Uniqlo','Stone pleated trousers','Stone',{price:49.9, added:58}),
+    I('c12','u1','c-tan-cap','Hats','Carhartt','Tan canvas cap','Tan',{added:56}),
+    I('c13','u1','c-graphic-hoodie','Hoodies','Vintage / no brand','Black varsity hoodie','Black',{added:56}),
+    I('c14','u1','c-leather','Jackets','Vintage / no brand','Black leather jacket','Black',{price:65, notes:'Found at the Saturday market.', added:4}),
+    I('c15','u1','c-converse','Shoes','Converse','Chuck 70 high tops','Black',{price:85, productId:'pr8', added:4}),
+    I('c16','u1','c-gray-jeans','Jeans',"Levi's",'Gray slim jeans','Washed gray',{added:12}),
+    I('c17','u1','c-white-tee','T-shirts','Uniqlo','White pocket tee','White',{added:12}),
+    I('c18','u1',null,'Shoes','New Balance','550 sneakers','White / green',{added:9}),
+    // friends' closets (only what they tagged)
+    I('j1','u2',null,'Shirts','Uniqlo','Linen overshirt','Light blue'), I('j2','u2',null,'Tops','Aritzia','Fitted tank','White'), I('j3','u2',null,'Jeans',"Levi's",'Light wash jeans','Light blue'),
+    I('s1','u3',null,'Jackets','Vintage / no brand','Pinstripe vest','Navy'), I('s2','u3',null,'Shirts','Uniqlo','Oxford shirt','Burgundy'), I('s3','u3',null,'Jeans',"Levi's",'Dark wash jeans','Indigo'), I('s4','u3',null,'Jackets','Carhartt','Green chore jacket','Green'),
+    I('m1','u4',null,'Sweaters','Uniqlo','Navy crewneck','Navy'), I('m2','u4',null,'Tops','Aritzia','Mock neck tank','White'), I('m3','u4',null,'Pants','Essentials','Gray sweatpants','Gray'), I('m4','u4',null,'Tops','Aritzia','Cropped tee','Purple'),
+    I('k1','u5',null,'Hoodies','Nike','Gray pullover hoodie','Heather gray',{productId:'pr7'}), I('k2','u5',null,'Pants','Nike','Gray joggers','Heather gray'), I('k3','u5',null,'Shoes','Vintage / no brand','White canvas sneakers','White'),
+    I('r1','u6',null,'Jackets',"Levi's",'Denim trucker jacket','Mid blue'),
+    I('p1','u7',null,'Shirts','Aritzia','Striped poplin shirt','Blue stripe')
+  ];
+  const posts = [], tags = [];
+  const mk = (id, authorId, img, d, h, mi, audience, caption, styles, t = [], alt = '') => {
+    const at = typeof d === 'number' ? ago(d, h, mi) : d;
+    posts.push({id, authorId, img, at:at.toISOString(), date:ymd(at), caption, audience, styles, primary:true, alt, updatedAt:at.toISOString()});
+    t.forEach(([itemId, x, y, vis]) => tags.push({id:uid('t'), postId:id, itemId, standalone:null, x, y, vis:vis || 'audience', createdAt:at.toISOString()}));
+  };
+  const HERO = [['c1',.51,.56],['c2',.52,.77]], BURG = [['c3',.48,.44],['c4',.51,.69],['c5',.52,.86]], BLK = [['c6',.51,.54],['c7',.5,.77]],
+    HERO2 = [['c1',.51,.56]], ORG = [['c10',.53,.55],['c11',.52,.84]], CAP = [['c12',.49,.34],['c13',.43,.78],['c4',.46,.97]], BLZ = [['c8',.53,.55],['c9',.44,.09]];
+  const alexAlt = {'alex-hero':'Gray hoodie, gray sweatpants and high-top sneakers', 'alex-burg':'Burgundy hoodie, blue jeans and sneakers', 'alex-black':'Black tee and navy shorts in a shop mirror', 'alex-orange':'Orange oversized tee and stone trousers in a mirror', 'alex-cap':'Tan cap and black varsity hoodie, camera selfie', 'alex-blazer':'Brown blazer, black turtleneck and flat cap'};
+  [[1,'alex-burg','friends','Errands but make it burgundy',['Casual'],BURG],[2,'alex-black','private','',['Casual'],BLK],[3,'alex-hero','friends','Gray on gray on gray',['Streetwear','Athleisure'],HERO],
+   [5,'alex-orange','public','Orange is a neutral, right?',['Casual'],ORG],[6,'alex-cap','friends','Camera day',['Streetwear'],CAP],[8,'alex-blazer','public','Thrifted blazer debut',['Smart casual'],BLZ],
+   [9,'alex-hero','private','',['Athleisure'],HERO],[11,'alex-burg','friends','',['Casual'],BURG],[14,'alex-hero','friends','Library shift fit',['Athleisure'],HERO],
+   [15,'alex-black','private','',['Casual'],BLK],[17,'alex-hero','public','Cozy mode',['Streetwear'],HERO],[19,'alex-burg','friends','',['Casual'],BURG],
+   [22,'alex-hero','private','',['Athleisure'],HERO2],[24,'alex-orange','friends','',['Casual'],ORG],[27,'alex-cap','friends','',['Streetwear'],CAP],
+   [29,'alex-hero','private','',['Athleisure'],HERO2],[31,'alex-blazer','public','Dinner with the roommates',['Smart casual','Seasonal'],BLZ],[33,'alex-burg','friends','',['Casual'],BURG]
+  ].forEach(([d, img, aud, cap, st, t], i) => mk('a' + (i + 1), 'u1', img, d, 7 + (i % 3), 10 + i * 2, aud, cap, st, t, alexAlt[img]));
+  mk('jo1','u2','jordan1', minsAgo(95), 0, 0, 'friends', 'Linen season never ends', ['Casual'], [['j1',.3,.5],['j2',.44,.53],['j3',.43,.84]], 'Light blue linen shirt over a white top and light jeans');
+  mk('ma1','u4','maya1', minsAgo(140), 0, 0, 'friends', 'Sweater as a scarf, obviously', ['Casual','Seasonal'], [['m1',.5,.7],['m2',.56,.6],['m3',.53,.93]], 'White sleeveless top, navy sweater over shoulders, gray sweatpants');
+  mk('sa1','u3','sam1', 1, 18, 30, 'friends', 'Vest era', ['Smart casual'], [['s1',.56,.61],['s2',.9,.5,'private'],['s3',.63,.93]], 'Navy pinstripe vest over a burgundy shirt with dark jeans');
+  mk('ca1','u5','cam1', 2, 9, 5, 'friends', 'Full gray. No notes.', ['Athleisure'], [['k1',.51,.37],['k2',.5,.67],['k3',.68,.91]], 'Gray hoodie, gray joggers and white sneakers');
+  mk('ma2','u4','maya2', 3, 20, 0, 'friends', 'Pleats and purple', ['Smart casual'], [['m4',.52,.6]], 'Purple cropped tee and gray pleated trousers');
+  mk('sa2','u3','sam2', 4, 12, 15, 'public', 'New chore jacket', ['Streetwear','Seasonal'], [['s4',.69,.81]], 'Green chore jacket over a black shirt');
+  mk('jo2','u2','jordan2', 6, 10, 0, 'public', 'Sunday uniform', ['Athleisure'], [], 'Soft white long-sleeve top and matching lounge pants');
+  mk('ma3','u4','maya1', 12, 9, 0, 'private', 'Testing the Aritzia tank again', ['Casual'], [['m2',.56,.6]], 'Private test fit');
+  mk('ri1','u6','riley1', 2, 16, 0, 'public', 'Double denim, single mirror', ['Streetwear'], [['r1',.61,.45]], 'Denim jacket and denim jeans in a lit mirror');
+  mk('ri2','u6','riley2', 9, 13, 0, 'public', 'Film test roll', ['Casual','Seasonal'], [], 'Gray tank, navy cap and jeans in an oval mirror');
+  mk('pr1','u7','priya1', 1, 11, 0, 'public', 'Market day stripes', ['Casual'], [['p1',.47,.53]], 'Blue striped shirt and white shorts in a boutique mirror');
+  mk('pr2','u7','priya2', 5, 17, 0, 'public', 'Linen everything', ['Smart casual','Seasonal'], [], 'Cream linen shirt and matching skirt');
+  mk('th1','u8','theo1', 3, 15, 0, 'public', 'Dark jacket, warm light', ['Streetwear','Seasonal'], [], 'Dark jacket and earphones, camera in hand');
+  const reactions = [['a1','u2'],['a1','u4'],['a3','u3'],['a3','u5'],['a5','u6'],['a5','u2'],['a6','u4'],['ma1','u1'],['ca1','u1']].map(([postId, userId]) => ({postId, userId}));
+  const cm = (postId, userId, text, m) => ({id:uid('k'), postId, userId, text, at:minsAgo(m).toISOString()});
+  const comments = [cm('a1','u2','That burgundy is so good on you',1200), cm('a3','u3','Matching set energy',3900), cm('jo1','u4','Need that shirt',60), cm('ca1','u3','Gray gang',2600), cm('sa1','u5','The vest!!',900)];
+  const notifications = [
+    {id:uid('n'), type:'request', userId:'u7', text:'sent you a friend request', at:minsAgo(300).toISOString(), read:false},
+    {id:uid('n'), type:'comment', userId:'u2', postId:'a1', text:'commented on your fit: "That burgundy is so good on you"', at:minsAgo(1200).toISOString(), read:false},
+    {id:uid('n'), type:'like', userId:'u4', postId:'a1', text:'liked your fit', at:minsAgo(1300).toISOString(), read:true},
+    {id:uid('n'), type:'reminder', text:'Morning reminder: take today\u2019s fit check whenever you\u2019re ready.', at:ago(0, 8).toISOString(), read:true},
+    {id:uid('n'), type:'accepted', userId:'u5', text:'accepted your friend request', at:ago(40).toISOString(), read:true}
+  ];
+  return {v:1, users, friendships, items, posts, tags, reactions, comments, notifications, saved:['ri1'], inspo:[], suggestions:[], remDismissed:''};
+}
+
+/* ---------- lookups ---------- */
+const user = id => S.users.find(u => u.id === id) || {id, name:'Someone', handle:'unknown', color:'#ddd'};
+const me = () => user(ME);
+const post = id => S.posts.find(p => p.id === id);
+const item = id => S.items.find(i => i.id === id);
+const tagsOf = pid => S.tags.filter(t => t.postId === pid);
+const friendship = (a, b) => S.friendships.find(f => (f.a === a && f.b === b) || (f.a === b && f.b === a));
+const areFriends = (a, b) => friendship(a, b)?.status === 'accepted';
+const friendIds = id => S.friendships.filter(f => f.status === 'accepted' && (f.a === id || f.b === id)).map(f => f.a === id ? f.b : f.a);
+
+/* ---------- access rules (UI-level only; production must enforce these on the server) ---------- */
+function canViewOutfit(viewer, p) {
+  if (!p) return false;
+  if (viewer === p.authorId) return true;
+  if (friendship(viewer, p.authorId)?.status === 'blocked') return false;
+  if (p.audience === 'public') return true;
+  if (p.audience === 'friends') return areFriends(viewer, p.authorId);
+  return false;
+}
+function canViewTag(viewer, t, p) {
+  p = p || post(t.postId);
+  if (viewer === p.authorId) return true;
+  if (!canViewOutfit(viewer, p) || t.vis === 'private') return false;
+  const it = t.itemId && item(t.itemId);
+  return !(it && it.share === 'private');
+}
+const visibleTags = (viewer, p) => tagsOf(p.id).filter(t => canViewTag(viewer, t, p));
+
+/* ---------- derived analytics (pure; nothing is stored as a counter) ---------- */
+function sinceFor(period) { return period === 'all' ? null : ymd(ago(Number(period) - 1)); }
+function wearIndex(owner = ME, period = 'all', viewer = owner) {
+  const since = sinceFor(period), posts = new Map(), last = new Map(), first = new Map();
+  for (const t of S.tags) {
+    if (!t.itemId) continue;
+    const it = item(t.itemId), p = post(t.postId);
+    if (!it || !p || it.ownerId !== owner || p.authorId !== owner) continue;
+    if (since && p.date < since) continue;
+    if (viewer !== owner && !canViewTag(viewer, t, p)) continue;
+    if (!posts.has(it.id)) posts.set(it.id, new Set());
+    posts.get(it.id).add(p.id);
+    if (!last.has(it.id) || p.date > last.get(it.id)) last.set(it.id, p.date);
+    if (!first.has(it.id) || p.date < first.get(it.id)) first.set(it.id, p.date);
+  }
+  const count = new Map([...posts].map(([k, s]) => [k, s.size]));
+  return {count, last, first, posts};
+}
+const activeItems = (owner = ME) => S.items.filter(i => i.ownerId === owner && !i.archivedAt);
+const noBrand = b => !b || /^(vintage|no brand|none|unknown)/i.test(b.trim());
+const normBrand = b => (b || '').trim().toLowerCase().replace(/[\u2019`]/g, "'");
+function brandRank(owner, mode, period = 'all', viewer = owner) {
+  const W = wearIndex(owner, period, viewer), names = new Map(), counts = new Map();
+  let unknown = 0;
+  let pool = activeItems(owner);
+  if (viewer !== owner) pool = pool.filter(i => i.share === 'audience');
+  const allOwned = S.items.filter(i => i.ownerId === owner && (viewer === owner || i.share === 'audience'));
+  for (const it of (mode === 'owned' ? pool : allOwned)) {
+    const n = mode === 'owned' ? 1 : (W.count.get(it.id) || 0);
+    if (!n) continue;
+    if (noBrand(it.brand)) { unknown += n; continue; }
+    const k = normBrand(it.brand);
+    if (!names.has(k)) names.set(k, it.brand.trim());
+    counts.set(k, (counts.get(k) || 0) + n);
+  }
+  const rows = [...counts].map(([k, n]) => ({brand:names.get(k), n})).sort((a, b) => b.n - a.n || a.brand.localeCompare(b.brand));
+  rows.forEach((r, i) => { r.rank = i && rows[i - 1].n === r.n ? rows[i - 1].rank : i + 1; });
+  return {rows, unknown};
+}
+function outfitDays(owner = ME, period = 'all') { const s = sinceFor(period); return new Set(S.posts.filter(p => p.authorId === owner && (!s || p.date >= s)).map(p => p.date)); }
+
+/* ---------- simulated services (swap these adapters for real ones later) ---------- */
+const CATALOG = [
+  ['pr1','Essentials','Essentials Pullover Hoodie','Hoodies','Heather gray','c-ess-hoodie'],
+  ['pr2','Essentials','Essentials Relaxed Sweatpants','Pants','Heather gray','c-ess-pants'],
+  ['pr3',"Levi's","Levi's 501 Original Fit Jeans",'Jeans','Medium indigo','c-levis'],
+  ['pr4',"Levi's","Levi's 511 Slim Jeans",'Jeans','Gray','c-gray-jeans'],
+  ['pr5','Nike','Nike Dunk Low Retro','Shoes','Cream / brown','c-dunks'],
+  ['pr6','Nike','Nike Air Jordan 1 Mid','Shoes','Black / white / tan','c-hightops'],
+  ['pr7','Nike','Nike Club Fleece Pullover Hoodie','Hoodies','Heather gray',null],
+  ['pr8','Converse','Converse Chuck 70 Hi','Shoes','Black','c-converse'],
+  ['pr9','New Balance','New Balance 550','Shoes','White / green',null],
+  ['pr10','Uniqlo','Uniqlo U Crew Neck T-Shirt','T-shirts','Black','c-black-tee'],
+  ['pr11','Uniqlo','Uniqlo Sweat Pullover Hoodie','Hoodies','Wine','c-burg-hoodie'],
+  ['pr12','Carhartt','Carhartt Canvas Cap','Hats','Tan','c-tan-cap'],
+  ['pr13','Carhartt','Carhartt Loose Fit Pocket Tee','T-shirts','Orange','c-orange-tee'],
+  ['pr14','Lululemon','Lululemon Pace Breaker Short','Shorts','Navy','c-shorts'],
+  ['pr15','adidas','adidas Samba OG','Shoes','White / black',null],
+  ['pr16','Aritzia','Aritzia Effortless Pant','Pants','Stone',null],
+  ['pr17','Uniqlo','Uniqlo Wide Pleated Trousers','Pants','Beige','c-trousers'],
+  ['pr18','Carhartt','Carhartt Detroit Jacket','Jackets','Green',null],
+  ['pr19','Uniqlo','Uniqlo Premium Linen Shirt','Shirts','Light blue',null],
+  ['pr20',"Levi's","Levi's Trucker Jacket",'Jackets','Mid blue',null]
+].map(([id, brand, name, category, color, photo]) => ({id, brand, name, category, color, photo, retailer:'Demo catalog', status:'demo'}));
+const product = id => CATALOG.find(p => p.id === id);
+const ProductSearch = {
+  // Simulated: scores the demo catalog. A real adapter would call an authorized retailer/affiliate API server-side.
+  search({text = '', category = '', brand = '', color = ''}) {
+    const words = (text + ' ' + color).toLowerCase().split(/[^a-z0-9']+/).filter(w => w.length > 2);
+    return CATALOG.map(p => {
+      let s = 0;
+      if (brand && normBrand(p.brand) === normBrand(brand)) s += 3;
+      if (category && p.category === category) s += 2; else if (category && GROUP[p.category] === GROUP[category]) s += 1;
+      const hay = (p.name + ' ' + p.color).toLowerCase();
+      words.forEach(w => { if (hay.includes(w)) s += 1; });
+      return {p, s};
+    }).filter(r => r.s >= 3).sort((a, b) => b.s - a.s).slice(0, 4).map(r => ({...r.p, why: r.s >= 6 ? 'Close match' : 'Possible match'}));
+  }
+};
+const Vision = {
+  // Simulated: only the bundled sample photo gets suggestions. Uploaded photos never receive invented recognition.
+  connected: false,
+  suggest(p) {
+    if (p.img !== 'alex-hero' || !me().aiSuggest) return [];
+    return [
+      {id:uid('g'), postId:p.id, kind:'match', itemId:'c1', x:.51, y:.56, conf:'Likely', text:'Looks like your gray Essentials hoodie'},
+      {id:uid('g'), postId:p.id, kind:'match', itemId:'c2', x:.52, y:.77, conf:'Likely', text:'These might be your Essentials sweatpants'},
+      {id:uid('g'), postId:p.id, kind:'new', category:'Shoes', color:'Black / white', photo:'c-hightops', x:.52, y:.915, conf:'Possible', text:'Possibly new: black and white high-top sneakers'}
+    ];
+  }
+};
+
+/* ---------- UI helpers ---------- */
+function toast(msg, bad) {
+  const d = document.createElement('div'); d.innerHTML = ic(bad ? 'info' : 'check', 'sm') + `<span>${esc(msg)}</span>`;
+  const box = $('#toast'); box.append(d); while (box.children.length > 2) box.firstElementChild.remove(); setTimeout(() => d.remove(), 2800);
+}
+const av = (u, c = '') => `<span class="av ${c}" style="background:${esc(u.color)}" aria-hidden="true">${esc((u.name || '?')[0])}</span>`;
+const audPill = (a, extra = '') => `<span class="pill ${extra}">${ic(AUD[a].icon)}${AUD[a].label}</span>`;
+const itemTitle = it => it ? (it.name || [it.color, noBrand(it.brand) ? '' : it.brand, it.category.toLowerCase()].filter(Boolean).join(' ')) : '';
+const tagInfo = t => t.itemId ? item(t.itemId) : t.standalone;
+const thumb = (ref, alt = '') => ref ? `<img src="${esc(src(ref))}" alt="${esc(alt)}" loading="lazy">` : '';
+const itemPic = it => it && it.photo ? thumb(it.photo, itemTitle(it)) : `<div class="ph">${catIcon(it ? it.category : 'Other')}</div>`;
+const postImg = (p, cls = '') => `<img class="${cls}" src="${esc(src(p.img))}" alt="${esc(p.alt || 'Outfit photo by ' + user(p.authorId).name)}" loading="lazy">`;
+const isMine = p => p.authorId === ME;
+const unread = () => S.notifications.filter(n => !n.read).length;
+
+/* sheets & dialogs with focus trap and focus restore */
+const stack = [];
+function sheet({title, body, foot = '', small = false, onClose}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'scrim';
+  const hid = uid('h');
+  wrap.innerHTML = `<div class="sheet ${small ? 'small' : ''}" role="dialog" aria-modal="true" aria-labelledby="${hid}">
+    <header><h2 id="${hid}">${esc(title)}</h2><button class="ib" data-act="close" aria-label="Close">${ic('x')}</button></header>
+    <div class="sb"></div><div class="sf"></div></div>`;
+  const entry = {wrap, ret:document.activeElement, onClose, render:null};
+  wrap.addEventListener('mousedown', e => { if (e.target === wrap) closeSheet(); });
+  $('#layer').append(wrap);
+  stack.push(entry);
+  setSheet(body, foot);
+  setTimeout(() => (wrap.querySelector('[autofocus]') || wrap.querySelector('.sb input,.sb select,.sb button,.sb textarea') || wrap.querySelector('[data-act=close]'))?.focus(), 30);
+  return entry;
+}
+function setSheet(body, foot) {
+  const e = stack[stack.length - 1]; if (!e) return;
+  const ae = document.activeElement, id = ae && ae.id, pos = ae && ae.selectionStart;
+  const sb = e.wrap.querySelector('.sb'), top = sb.scrollTop;
+  sb.innerHTML = body;
+  const sf = e.wrap.querySelector('.sf'); sf.innerHTML = foot || ''; sf.hidden = !foot;
+  sb.scrollTop = top;
+  if (id) { const n = document.getElementById(id); if (n) { n.focus(); try { if (pos != null) n.setSelectionRange(pos, pos); } catch (x) {} } }
+}
+function closeSheet(silent) {
+  const e = stack.pop(); if (!e) return;
+  e.wrap.remove();
+  if (!silent && e.onClose) e.onClose();
+  if (e.ret && document.contains(e.ret)) e.ret.focus();
+}
+function confirmBox({title, text, ok = 'Confirm', danger = false}) {
+  return new Promise(res => {
+    let done = false;
+    const fin = v => { if (done) return; done = true; res(v); };
+    sheet({title, small:true, body:`<p>${esc(text)}</p>`, foot:`<button class="btn" data-act="cf-no">Cancel</button><button class="btn ${danger ? 'dark bad' : 'dark'}" data-act="cf-yes" autofocus>${esc(ok)}</button>`, onClose:() => fin(false)});
+    A['cf-yes'] = () => { closeSheet(true); fin(true); };
+    A['cf-no'] = () => { closeSheet(true); fin(false); };
+  });
+}
+document.addEventListener('keydown', e => {
+  const top = stack[stack.length - 1]; if (!top) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeSheet(); return; }
+  if (e.key === 'Tab') {
+    const f = [...top.wrap.querySelectorAll('button,a[href],input,select,textarea,summary,[tabindex]:not([tabindex="-1"])')].filter(n => !n.disabled && n.offsetParent !== null);
+    if (!f.length) return;
+    const a = f[0], z = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  }
+});
+
+/* ---------- image intake (local only; re-encoding strips photo metadata) ---------- */
+function pickFile(camera) {
+  return new Promise(res => {
+    const inp = camera ? $('#fileCam') : $('#fileUp');
+    inp.value = '';
+    const done = () => { window.removeEventListener('focus', onFocus); inp.onchange = null; inp.oncancel = null; };
+    const onFocus = () => setTimeout(() => { if (!inp.files.length) { done(); res(null); } }, 600);
+    inp.onchange = () => { done(); res(inp.files[0] || null); };
+    inp.oncancel = () => { done(); res(null); };
+    window.addEventListener('focus', onFocus);
+    inp.click();
+  });
+}
+async function intakeImage(file, max = 1200) {
+  if (!file) return {cancel:true};
+  if (!/^image\/(jpeg|png|webp|gif|heic|heif|avif)$/i.test(file.type) && !/\.(jpe?g|png|webp|gif|heic)$/i.test(file.name)) return {error:'That file isn\u2019t a photo. Choose a JPG, PNG or WebP image.'};
+  if (file.size > 25 * 1024 * 1024) return {error:'That photo is over 25 MB. Choose a smaller one.'};
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .84));
+    const key = uid('img'); await idbPut(key, blob);
+    const ref = 'idb:' + key; imgCache.set(ref, URL.createObjectURL(blob));
+    return {ref, w:c.width, h:c.height};
+  } catch (e) { return {error:'This browser couldn\u2019t read that photo. Try a JPG or PNG.'}; }
+}
+
+/* ---------- routing ---------- */
+const NAV = [['today','Feed','home'],['people','Friends','users'],['post','Fit check','plus'],['closet','Closet','hanger'],['profile','Profile','user']];
+function route() {
+  const h = (location.hash || '#today').slice(1);
+  const m = h.match(/^(fit|tag|item|user)-(.+)$/);
+  return m ? {v:m[1], id:m[2]} : {v:h || 'today'};
+}
+const tabFor = v => ({fit:'', tag:'post', item:'closet', haul:'closet', insights:'closet', user:'people', discover:'', activity:'', settings:'profile'}[v] ?? v);
+let lastHash = null;
+function render() {
+  const r = route(), view = V[r.v] || V.today;
+  const changed = lastHash !== location.hash; lastHash = location.hash;
+  const y = window.scrollY;
+  $('#main').dataset.v = r.v;
+  $('#main').innerHTML = view(r);
+  const tab = tabFor(r.v), n = unread();
+  $('#tabs').innerHTML = NAV.map(([k, l, i]) => `<a href="#${k}" class="${k === 'post' ? 'pp' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${k === 'post' ? `<span class="c">${ic(i)}</span><span>${l}</span>` : ic(i) + `<span>${l}</span>`}</a>`).join('');
+  $('#railLinks').innerHTML = [...NAV.filter(x => x[0] !== 'post'), null, ['people','People','users'], ['activity','Activity','bell'], ['settings','Settings','gear']].map(x => !x ? '<hr>' :
+    `<a class="l" href="#${x[0]}" ${tab === x[0] ? 'aria-current="page"' : ''}>${ic(x[2])}${x[1]}${x[0] === 'activity' && n ? `<span class="badge">${n}</span>` : ''}${x[0] === 'people' && pendingIn().length ? `<span class="badge">${pendingIn().length}</span>` : ''}</a>`).join('');
+  $('#topIcons').innerHTML = `<a class="ib" href="#discover" aria-label="Discover public fits">${ic('compass')}</a><a class="ib" href="#activity" aria-label="Activity${n ? `, ${n} unread` : ''}">${ic('bell')}${n ? '<span class="dot"></span>' : ''}</a>`;
+  $('#side').innerHTML = sideHtml();
+  if (changed) { window.scrollTo(0, 0); $('#main').focus({preventScroll:true}); } else window.scrollTo(0, y);
+}
+const pendingIn = () => S.friendships.filter(f => f.status === 'pending' && f.b === ME);
+
+/* ---------- views ---------- */
+const V = {};
+function greeting() { const h = new Date().getHours(); return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+function sideHtml() {
+  const days = outfitDays(ME, '7').size, W = wearIndex(ME, '30');
+  const top = [...W.count].sort((a, b) => b[1] - a[1])[0];
+  const req = pendingIn();
+  return `<h3>This week</h3>
+  <div class="card"><p class="small mut">Days logged</p><p style="font-size:34px;font-weight:750;letter-spacing:-.03em">${days}<span class="mut" style="font-size:18px"> / 7</span></p>
+  ${top ? `<p class="small" style="margin-top:6px">Most worn this month: <b>${esc(itemTitle(item(top[0])))}</b></p>` : ''}</div>
+  ${req.length ? `<h3>Friend requests</h3>${req.map(f => { const u = user(f.a); return `<div class="card row">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div class="xs mut">@${esc(u.handle)}</div></div><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}` : ''}
+  <p class="demo"><b>DEMO</b> Fictional people. Sample photos from Pexels.</p>`;
+}
+
+V.today = () => {
+  const u = me(), t = today(), mine = S.posts.filter(p => p.authorId === ME && p.date === t).sort((a, b) => b.at.localeCompare(a.at));
+  const main = mine.find(p => p.primary) || mine[0];
+  const last7 = [...Array(7)].map((_, i) => ymd(ago(6 - i)));
+  const logged = outfitDays(ME, 'all');
+  const remShow = u.reminderOn && S.remDismissed !== t;
+  const req = pendingIn();
+  const feed = S.posts.filter(p => p.authorId !== ME && areFriends(ME, p.authorId) && canViewOutfit(ME, p)).sort((a, b) => b.at.localeCompare(a.at));
+  const status = main ? `
+    <div class="done">${postImg(main)}<div class="stack" style="gap:8px">
+      <h2>Today\u2019s fit is logged</h2>
+      <div class="row">${audPill(main.audience)}<span class="xs mut">${new Date(main.at).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'})}</span></div>
+      <div class="row"><a class="btn sm dark" href="#fit-${main.id}">View fit</a><a class="btn sm" href="#tag-${main.id}">${ic('tag', 'sm')}Tag clothing</a></div>
+      <a class="btn sm ghost" href="#post" style="justify-self:start">${ic('plus', 'sm')}Add another fit today</a>
+      ${mine.length > 1 ? `<p class="xs mut">${mine.length} fits today. The first one is your daily fit for history.</p>` : ''}
+    </div></div>` : `
+    <div class="hero">
+      <h2>Today\u2019s fit check</h2>
+      <p class="mut">Snap what you\u2019re wearing. It goes straight into your diary, even if nobody else sees it.</p>
+      <div class="row"><a class="btn lime" href="#post">${ic('camera')}Post your fit</a>${audPill(u.defaultAudience)}</div>
+      <div class="row" style="gap:12px"><div class="streak" aria-hidden="true">${last7.map(d => `<span class="${logged.has(d) ? 'on' : ''}">${parseYmd(d).toLocaleDateString('en-US', {weekday:'narrow'})}</span>`).join('')}</div>
+      <span class="xs mut">${plural(last7.filter(d => logged.has(d)).length, 'day')} logged this week</span></div>
+    </div>`;
+  return `<section class="hello"><p class="mut">${new Date().toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'})}</p><h1>${greeting()}, ${esc(u.name)}</h1></section>
+  <section class="card todaycard" aria-label="Today\u2019s fit check">${status}
+    ${!main && remShow ? `<div class="rem">${ic('sun', 'sm')}<span>Morning reminder is set for ${fmtTime(u.reminderTime)}. Post whenever suits you.</span><button class="ib" data-act="dismiss-rem" aria-label="Dismiss reminder">${ic('x', 'sm')}</button></div>` : ''}
+  </section>
+  ${req.map(f => { const r = user(f.a); return `<div class="card req">${av(r)}<div style="flex:1"><b>${esc(r.name)}</b> <span class="mut small">wants to be friends</span></div><button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}
+  <section class="sec">
+  ${friendIds(ME).length === 0 ? `<div class="empty"><h3>No friends yet</h3><p>Add a few friends to see what they\u2019re wearing. Your fits stay private until you choose otherwise.</p><a class="btn lime" href="#people">Find friends</a></div>` :
+    feed.length === 0 ? `<div class="empty"><h3>Quiet in here</h3><p>None of your friends have shared a fit yet. Check back later.</p></div>` : feedByDay(feed) + `<p class="demo" style="justify-content:center;margin-top:-4px">That\u2019s everything your friends shared. No endless scroll.</p>`}
+  </section>`;
+};
+const fmtTime = t => { const [h, m] = (t || '08:00').split(':').map(Number); const d = new Date(); d.setHours(h, m); return d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'}); };
+
+function dayLabel(d) { const n = dayDiff(today(), d); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n < 7 ? parseYmd(d).toLocaleDateString('en-US', {weekday:'long'}) : fmtDay(d, {weekday:'short', month:'short', day:'numeric'}); }
+function feedByDay(list) { let last = ''; return list.map(p => { const l = dayLabel(p.date), h = l !== last ? `<h2 class="day">${l}</h2>` : ''; last = l; return h + postCard(p); }).join(''); }
+function postCard(p) {
+  const a = user(p.authorId), liked = S.reactions.some(r => r.postId === p.id && r.userId === ME), saved = S.saved.includes(p.id);
+  const tg = visibleTags(ME, p).length, cms = S.comments.filter(c => c.postId === p.id);
+  return `<article class="card post" aria-label="${esc(a.name)}\u2019s fit">
+    <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a></header>
+    <a class="photo" href="#fit-${p.id}">${postImg(p)}</a>
+    <div class="acts">
+      <button class="ib heart" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'}">${ic('heart')}</button>
+      <a class="ib" href="#fit-${p.id}" aria-label="Comments (${cms.length})">${ic('chat')}</a>
+      <button class="ib" data-act="save" data-id="${p.id}" aria-pressed="${saved}" aria-label="${saved ? 'Remove from saved' : 'Save fit'}">${ic('save')}</button>
+      ${tg ? `<a class="tagc" href="#fit-${p.id}">${ic('tag', 'sm')}${plural(tg, 'item')}</a>` : ''}
+    </div>
+    <div class="body">
+      ${p.caption ? `<p class="cm"><b>${esc(a.name)}</b>${esc(p.caption)}</p>` : ''}
+      ${cms.slice(-2).map(c => `<p class="cm small"><b>${esc(user(c.userId).name)}</b>${esc(c.text)}</p>`).join('')}
+      <form class="cform" data-form="comment" data-id="${p.id}"><label class="sr" for="cm-${p.id}">Add a comment</label><input id="cm-${p.id}" type="text" maxlength="200" placeholder="Add a comment" autocomplete="off"><button class="btn sm">Post</button></form>
+    </div></article>`;
+}
+
+/* --- Post flow --- */
+V.post = () => {
+  const d = ui.draft || (ui.draft = {step:1, img:null, fit:'contain', caption:'', audience:me().defaultAudience, styles:[]});
+  const steps = `<div class="steps" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${d.step >= i ? 'on' : ''}"></i>`).join('')}</div>`;
+  if (d.step === 1) return `<div class="row between"><h1>Post a fit</h1>${d.img ? '' : ''}</div>${steps}
+    <p class="mut">Step 1 of 3 · Choose a photo. You can post as many fits as you like.</p>
+    <div class="choose" style="margin-top:16px">
+      <button class="btn" data-act="pick" data-cam="1">${ic('camera')}Take photo</button>
+      <button class="btn" data-act="pick">${ic('upload')}Upload photo</button>
+      <button class="btn" data-act="demo-photo">${ic('image')}Use demo photo <span class="xs mut" style="margin-left:auto">Gray hoodie fit · sample</span></button>
+    </div>
+    <div class="note" style="margin-top:16px">${ic('lock', 'sm')}<span>Photos you upload stay in this browser. Nothing is sent to a server or an AI service.</span></div>
+    ${d.err ? `<p class="err" role="alert" style="margin-top:10px">${esc(d.err)}</p>` : ''}`;
+  if (d.step === 2) return `<div class="row between"><h1>Looks good?</h1><button class="btn sm ghost" data-act="discard">Discard</button></div>${steps}
+    <p class="mut">Step 2 of 3 · Your photo keeps its original proportions. Nothing about you is edited.</p>
+    <div class="preview" style="margin-top:14px"><img src="${esc(src(d.img))}" alt="Your outfit photo" style="object-fit:${d.fit}"></div>
+    <div class="row" style="margin-top:12px;justify-content:center">
+      <div class="seg" role="group" aria-label="Photo framing" style="min-width:220px"><button data-act="fit-mode" data-v="contain" aria-pressed="${d.fit === 'contain'}">Whole photo</button><button data-act="fit-mode" data-v="cover" aria-pressed="${d.fit === 'cover'}">Fill frame</button></div>
+      <button class="btn sm" data-act="pick">Replace</button><button class="btn sm ghost bad" data-act="remove-photo">Remove</button>
+    </div>
+    <label class="f" style="margin-top:16px">Caption <small>Optional</small><textarea id="cap" data-on="caption" maxlength="200" placeholder="Anything to say about today\u2019s fit?">${esc(d.caption)}</textarea></label>
+    <fieldset style="border:0;padding:0;margin:14px 0 0"><legend class="small" style="font-weight:600;margin-bottom:8px">Style tags <span class="mut" style="font-weight:400">Optional, used for Discover filters</span></legend>
+    <div class="chips">${STYLES.map(s => `<button class="chip" data-act="style" data-v="${s}" aria-pressed="${d.styles.includes(s)}">${s}</button>`).join('')}</div></fieldset>
+    <div class="row" style="margin-top:18px"><button class="btn" data-act="step" data-v="1">${ic('back', 'sm')}Back</button><button class="btn dark" data-act="step" data-v="3" style="flex:1">Next: audience</button></div>`;
+  if (d.step === 3) return `<h1>Who sees it?</h1>${steps}
+    <p class="mut">Step 3 of 3 · Your default is ${AUD[me().defaultAudience].label}. You can change this fit\u2019s audience later.</p>
+    <fieldset style="border:0;padding:0;margin:16px 0 0" class="stack"><legend class="sr">Audience</legend>
+    ${Object.entries(AUD).map(([k, a]) => `<label class="opt"><input type="radio" name="aud" value="${k}" data-on="draft-aud" ${d.audience === k ? 'checked' : ''}><span><b>${ic(a.icon, 'sm')}${a.label}${k === me().defaultAudience ? ' <span class="xs mut" style="font-weight:500">(default)</span>' : ''}</b><span class="small mut">${a.desc}</span></span></label>`).join('')}
+    </fieldset>
+    <div class="row" style="margin-top:18px"><button class="btn" data-act="step" data-v="2">${ic('back', 'sm')}Back</button><button class="btn lime" data-act="publish" style="flex:1">${ic('check')}Post fit check</button></div>`;
+  // step 4: success
+  const p = post(d.postId);
+  if (!p) { ui.draft = null; return V.post(); }
+  const sugs = S.suggestions.filter(s => s.postId === p.id);
+  return `<div class="stack" style="text-align:center;justify-items:center;padding-top:8px">
+    <div style="width:150px">${`<div class="tile">${postImg(p)}</div>`}</div>
+    <h1>Fit logged</h1>
+    <p class="mut">Saved to your history for ${fmtDay(p.date, {weekday:'long', month:'long', day:'numeric'})}. ${audPill(p.audience)}</p>
+    <div class="row" style="justify-content:center"><a class="btn lime" href="#tag-${p.id}">${ic('tag')}Tag clothing</a><button class="btn" data-act="post-done">Done</button></div>
+    <p class="xs mut">Tagging is optional. You can do it later from the fit.</p></div>
+    ${sugs.length ? `<section class="sec card pad">${sugPanel(p)}</section>` : p.img.startsWith('idb:') ? `<div class="note sec">${ic('info', 'sm')}<span>AI matching is not connected in this demo, so your own photo gets no automatic suggestions. Tag pieces by tapping them on the photo.</span></div>` : ''}`;
+};
+function sugPanel(p) {
+  const sugs = S.suggestions.filter(s => s.postId === p.id);
+  if (!sugs.length) return '';
+  return `<div class="row between"><h2>Suggested from your closet</h2><span class="pill">${ic('spark')}Simulated</span></div>
+  <p class="small mut" style="margin-top:4px">Demo suggestions for the sample photo. Nothing changes in your closet until you confirm.</p>
+  <div style="margin-top:6px">${sugs.map(s => { const it = s.itemId && item(s.itemId); return `<div class="sug"><div class="th">${it ? itemPic(it) : thumb(s.photo, 'Possible new item')}</div><div class="stack" style="gap:8px">
+    <div><b>${esc(s.text)}</b><div class="xs mut">${s.conf} · ${esc(it ? it.category : s.category)}${it ? ' · already in closet' : ' · not in your closet yet'}</div></div>
+    <div class="row" style="gap:6px">${it ? `<button class="btn sm dark" data-act="sug-ok" data-id="${s.id}">${ic('check', 'sm')}Confirm</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">Choose different item</button>` : `<button class="btn sm dark" data-act="sug-new" data-id="${s.id}">Add new item</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">It\u2019s one I own</button>`}<button class="btn sm ghost" data-act="sug-no" data-id="${s.id}">Dismiss</button></div>
+  </div></div>`; }).join('')}</div>`;
+}
+
+/* --- Tag screen --- */
+V.tag = ({id}) => {
+  const p = post(id);
+  if (!p || !isMine(p)) return notFound();
+  const tags = tagsOf(p.id);
+  const sugs = S.suggestions.filter(s => s.postId === p.id);
+  return `<a class="btn sm ghost" href="#fit-${p.id}" style="margin-left:-10px">${ic('back', 'sm')}Back to fit</a>
+  <div class="fitlayout" style="margin-top:8px">
+    <div><div class="stage tapping" data-act="stage-tap" data-id="${p.id}" role="img" aria-label="${esc(p.alt || 'Your outfit photo')}. Tap a piece of clothing to tag it.">${postImg(p)}
+      ${tags.map(t => `<button class="hs on ${t.vis === 'private' ? 'priv' : ''}" style="left:${t.x * 100}%;top:${t.y * 100}%" data-act="edit-tag" data-id="${t.id}" aria-label="Edit tag: ${esc(itemTitle(tagInfo(t)) || 'item')}"><span></span></button>`).join('')}
+      ${sugs.map(s => `<button class="hs sug" style="left:${s.x * 100}%;top:${s.y * 100}%" data-act="sug-focus" data-id="${s.id}" aria-label="Suggestion: ${esc(s.text)}"><span>?</span></button>`).join('')}
+    </div></div>
+    <div class="stack meta">
+      <h1>Tag clothing</h1>
+      <p class="mut">Tap the hoodie, shoes, jacket or anything else on the photo. Only the category is required.</p>
+      <button class="btn" data-act="tag-list">${ic('plus', 'sm')}Add a tag without tapping the photo</button>
+      ${sugs.length ? `<div class="card pad">${sugPanel(p)}</div>` : !Vision.connected && p.img.startsWith('idb:') ? `<div class="note">${ic('info', 'sm')}<span>AI matching is not connected in this demo. Tag pieces manually.</span></div>` : ''}
+      <section><h2 style="margin-bottom:6px">Tagged in this fit (${tags.length})</h2>
+      ${tags.length ? `<div class="list">${tags.map(t => { const inf = tagInfo(t); return `<button class="li" data-act="edit-tag" data-id="${t.id}"><span class="th">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf?.category)}</div>`}</span><span class="tx"><b>${esc(itemTitle(inf) || 'Untitled item')}</b><small>${esc(inf?.category || '')}${t.itemId ? ' · in closet' : ' · this fit only'}${t.vis === 'private' ? ' · private to you' : ''}</small></span>${ic('edit', 'sm')}</button>`; }).join('')}</div>` : `<p class="mut small">Nothing tagged yet. That\u2019s fine too.</p>`}
+      </section>
+      <a class="btn dark" href="#fit-${p.id}">Done</a>
+    </div></div>`;
+};
+
+/* tag sheet */
+let TD = null; // tag draft
+function openTagSheet(init) {
+  const p = post(init.postId);
+  TD = {mode:'existing', q:'', cat:'', itemId:null, vis:'audience', addToCloset:true, form:{category:'', brand:'', name:'', color:'', notes:'', price:'', size:'', purchasedAt:'', photo:null}, results:null, productId:null, none:false, err:'', ...init};
+  if (TD.tagId) {
+    const t = S.tags.find(x => x.id === TD.tagId);
+    TD.vis = t.vis; TD.x = t.x; TD.y = t.y;
+    if (t.itemId) { TD.mode = 'existing'; TD.itemId = t.itemId; }
+    else { TD.mode = 'new'; TD.addToCloset = false; Object.assign(TD.form, t.standalone || {}); TD.productId = t.standalone?.productId || null; }
+  }
+  const e = sheet({title:TD.tagId ? 'Edit tag' : 'Tag clothing', body:'', onClose:() => { TD = null; }});
+  e.render = drawTagSheet; drawTagSheet();
+}
+function drawTagSheet() {
+  const d = TD, p = post(d.postId);
+  const mine = activeItems(ME).filter(i => (!d.cat || i.category === d.cat) && (!d.q || (i.name + ' ' + i.brand + ' ' + i.category + ' ' + i.color).toLowerCase().includes(d.q.toLowerCase())));
+  const W = wearIndex();
+  const audWord = p.audience === 'private' ? 'Only you can see this fit, so item details stay private either way.' : p.audience === 'friends' ? 'This fit is shared with friends. Choose whether they can see this item\u2019s brand and name.' : 'This fit is public. Choose whether viewers can see this item\u2019s brand and name.';
+  const body = `
+  <div class="seg" role="group" aria-label="Tag type"><button data-act="td-mode" data-v="existing" aria-pressed="${d.mode === 'existing'}">Existing closet item</button><button data-act="td-mode" data-v="new" aria-pressed="${d.mode === 'new'}">Add new item</button></div>
+  ${d.mode === 'existing' ? `
+    <div class="search">${ic('search', 'sm')}<label class="sr" for="td-q">Search your closet</label><input id="td-q" type="search" data-on="td-q" value="${esc(d.q)}" placeholder="Search brand, name or category"></div>
+    <label class="f"><span class="sr">Filter by category</span><select id="td-cat" data-on="td-cat"><option value="">All categories</option>${CATS.map(c => `<option ${d.cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    <div class="list" role="listbox" aria-label="Your closet items">${mine.length ? mine.map(i => `<button class="li" role="option" data-act="td-pick" data-id="${i.id}" aria-pressed="${d.itemId === i.id}" aria-selected="${d.itemId === i.id}"><span class="th">${itemPic(i)}</span><span class="tx"><b>${esc(itemTitle(i))}</b><small>${esc(noBrand(i.brand) ? 'No brand' : i.brand)} · ${esc(i.category)} · ${plural(W.count.get(i.id) || 0, 'wear')}</small></span>${d.itemId === i.id ? ic('check') : ''}</button>`).join('') : `<p class="mut small" style="padding:12px 0">No closet items match. Try another search or add a new item.</p>`}</div>
+  ` : itemFormHtml(d, 'td')}
+  <fieldset style="border:0;padding:0;margin:0" class="stack"><legend class="small" style="font-weight:600;margin-bottom:6px">Who can see this item\u2019s details?</legend>
+    <p class="xs mut" style="margin-top:-4px">${audWord}</p>
+    <label class="opt"><input type="radio" name="tdv" value="audience" data-on="td-vis" ${d.vis === 'audience' ? 'checked' : ''}><span><b>${ic('eye', 'sm')}Anyone who can see this fit</b><span class="small mut">Shows the tag, brand and product to the fit\u2019s audience (${AUD[p.audience].label}).</span></span></label>
+    <label class="opt"><input type="radio" name="tdv" value="private" data-on="td-vis" ${d.vis === 'private' ? 'checked' : ''}><span><b>${ic('lock', 'sm')}Private to me</b><span class="small mut">The tag is hidden from everyone else, including its count and links.</span></span></label>
+  </fieldset>
+  ${d.err ? `<p class="err" role="alert">${esc(d.err)}</p>` : ''}`;
+  const foot = `${d.tagId ? `<button class="btn bad" data-act="td-remove">${ic('trash', 'sm')}Remove tag</button>` : ''}<button class="btn dark" data-act="td-save">${d.tagId ? 'Save changes' : 'Save tag'}</button>`;
+  setSheet(body, foot);
+}
+function itemFormHtml(d, pre) {
+  const f = d.form;
+  return `
+  <label class="f">Category <small>Required</small><select id="${pre}-category" data-on="${pre}-f" data-k="category" required><option value="">Choose a category</option>${CATS.map(c => `<option ${f.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+  <label class="f">Brand <small>Optional. Pick one or type your own.</small><input id="${pre}-brand" type="text" list="brandlist" data-on="${pre}-f" data-k="brand" value="${esc(f.brand)}" placeholder="e.g. Nike, Uniqlo, vintage" autocomplete="off"></label>
+  <div class="two"><label class="f">Item name <small>Optional</small><input id="${pre}-name" type="text" data-on="${pre}-f" data-k="name" value="${esc(f.name)}" maxlength="60" placeholder="Gray hoodie"></label>
+  <label class="f">Color <small>Optional</small><input id="${pre}-color" type="text" data-on="${pre}-f" data-k="color" value="${esc(f.color)}" maxlength="30" placeholder="Gray"></label></div>
+  <details class="more"><summary>More details</summary><div class="stack">
+    <div class="two"><label class="f">Size<input id="${pre}-size" type="text" data-on="${pre}-f" data-k="size" value="${esc(f.size)}" maxlength="20"></label>
+    <label class="f">Price paid<input id="${pre}-price" type="number" min="0" step="0.01" inputmode="decimal" data-on="${pre}-f" data-k="price" value="${esc(f.price)}"></label></div>
+    <label class="f">Date purchased<input id="${pre}-purchasedAt" type="date" data-on="${pre}-f" data-k="purchasedAt" value="${esc(f.purchasedAt)}"></label>
+    <label class="f">Notes <small>Only you see notes</small><textarea id="${pre}-notes" data-on="${pre}-f" data-k="notes" maxlength="200">${esc(f.notes)}</textarea></label>
+    <div class="row">${f.photo ? `<span class="th" style="width:56px;height:56px;border-radius:10px;overflow:hidden">${thumb(f.photo, 'Item photo')}</span>` : ''}<button class="btn sm" data-act="${pre}-photo">${ic('image', 'sm')}${f.photo ? 'Replace photo' : 'Add item photo'}</button>${f.photo ? `<button class="btn sm ghost" data-act="${pre}-nophoto">Remove</button>` : ''}</div>
+  </div></details>
+  ${d.cropOffer ? `<label class="opt"><input type="checkbox" data-on="${pre}-crop" ${f.photo === d.cropOffer ? 'checked' : ''}><span><b>Use a crop from this fit as the item photo</b><span class="small mut">Only with your OK. You can replace it later.</span></span></label>` : ''}
+  ${productBlock(d, pre)}
+  ${pre === 'td' ? `<label class="sw"><input type="checkbox" data-on="td-closet" ${d.addToCloset ? 'checked' : ''}>Add to my closet<span class="xs mut" style="font-weight:400">${d.addToCloset ? 'Counts as a wear for this fit' : 'Tag this fit only'}</span></label>` : ''}`;
+}
+function productBlock(d, pre) {
+  if (!me().productLookup) return `<p class="xs mut">Product lookup is turned off in Settings. Brand-only tags work fine.</p>`;
+  const sel = d.productId && product(d.productId);
+  if (sel) return `<div class="prod"><div class="th">${sel.photo ? thumb(sel.photo, sel.name) : `<div class="ph">${catIcon(sel.category)}</div>`}</div><div><b>${esc(sel.name)}</b><div class="xs mut">Confirmed by you · demo catalog listing</div><button class="btn sm ghost" data-act="${pre}-unprod" style="margin-left:-12px">Change</button></div></div>`;
+  return `<div class="stack" style="gap:8px"><button class="btn" data-act="${pre}-find">${ic('search', 'sm')}Find this product <span class="xs mut">optional</span></button>
+  ${d.results ? (d.results.length ? `<p class="xs mut">${ic('spark', 'sm')} Simulated lookup in a demo catalog, not live store results. Pick one only if it\u2019s exactly yours.</p>
+    ${d.results.map(r => `<div class="prod"><div class="th">${r.photo ? thumb(r.photo, r.name) : `<div class="ph">${catIcon(r.category)}</div>`}</div><div><b>${esc(r.name)}</b><div class="xs mut">${esc(r.why)} · ${esc(r.color)} · ${esc(r.retailer)} · no price shown</div><button class="btn sm" data-act="${pre}-prod" data-id="${r.id}" style="margin-top:6px">This is mine</button></div></div>`).join('')}
+    <button class="btn sm ghost" data-act="${pre}-none">None of these</button>` : `<p class="small mut">No likely matches in the demo catalog. The tag will show the brand only.</p>`) : ''}
+  ${d.none ? `<p class="xs mut">OK, no exact product. Viewers will see “Brand only”.</p>` : ''}</div>`;
+}
+
+/* --- Fit detail --- */
+V.fit = ({id}) => {
+  const p = post(id);
+  const viewer = isMine(p || {}) ? ({me:ME, friend:FRIEND_PREVIEW, public:ANON}[ui.fitAs] || ME) : ME;
+  if (!p || !canViewOutfit(ME, p)) return notFound('This fit isn\u2019t available. It may be private or deleted.');
+  const a = user(p.authorId), mine = isMine(p), preview = mine && viewer !== ME;
+  if (preview && !canViewOutfit(viewer, p)) return `${previewBanner('fit')}<div class="empty"><h3>Hidden from this viewer</h3><p>${ui.fitAs === 'friend' ? 'A friend' : 'Someone who isn\u2019t your friend'} can\u2019t see this fit because it\u2019s set to ${AUD[p.audience].label}.</p></div>`;
+  const tags = visibleTags(viewer, p), liked = S.reactions.some(r => r.postId === p.id && r.userId === ME), saved = S.saved.includes(p.id);
+  const cms = S.comments.filter(c => c.postId === p.id);
+  const likes = S.reactions.filter(r => r.postId === p.id);
+  return `${preview ? previewBanner('fit') : ''}<a class="btn sm ghost" href="${mine ? '#profile' : '#today'}" style="margin-left:-10px">${ic('back', 'sm')}Back</a>
+  <div class="fitlayout" style="margin-top:8px">
+    <div class="stage ${ui.showTags ? '' : 'hidehs'}">${postImg(p)}
+      ${tags.map(t => `<button class="hs ${t.vis === 'private' ? 'priv' : ''}" style="left:${t.x * 100}%;top:${t.y * 100}%" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}" aria-label="${esc(itemTitle(tagInfo(t)) || 'Tagged item')}"><span></span></button>`).join('')}
+    </div>
+    <div class="stack meta mag">
+      <a class="who" href="${mine ? '#profile' : '#user-' + a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>@${esc(a.handle)} · ${fmtDay(p.date, {weekday:'long', month:'long', day:'numeric'})}</small></span></a>
+      ${p.caption ? `<h1>${esc(p.caption)}</h1>` : ''}
+      <div class="row">${mine && !preview ? audPill(p.audience) : ''}${p.styles.map(s => `<span class="pill">${esc(s)}</span>`).join('')}</div>
+      ${!mine ? `<div class="row"><button class="btn sm" data-act="like" data-id="${p.id}" aria-pressed="${liked}">${ic('heart', 'sm')}${liked ? 'Liked' : 'Like'}</button><button class="btn sm" data-act="save" data-id="${p.id}" aria-pressed="${saved}">${ic('save', 'sm')}${saved ? 'Saved' : 'Save'}</button></div>` : !preview ? `<p class="small mut">${likes.length ? `Liked by ${likes.map(r => esc(user(r.userId).name)).join(', ')}` : 'No likes yet'} · only you see this</p>` : ''}
+      <section class="card pad stack" style="gap:6px">
+        <div class="row between"><h2>Items in this fit</h2>${tags.length ? `<label class="sw small"><input type="checkbox" data-on="show-tags" ${ui.showTags ? 'checked' : ''}>Show on photo</label>` : ''}</div>
+        ${tags.length ? `<div class="list">${tags.map(t => { const inf = tagInfo(t), pr = inf?.productId && product(inf.productId); return `<button class="li" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}"><span class="th">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf?.category)}</div>`}</span><span class="tx"><b>${esc(itemTitle(inf))}</b><small>${esc(noBrand(inf?.brand) ? 'No brand' : inf.brand)} · ${esc(inf?.category)} · ${pr ? 'Product confirmed' : 'Brand only'}${t.vis === 'private' ? ' · private to you' : ''}</small></span>${ic('next', 'sm')}</button>`; }).join('')}</div>` : `<p class="small mut">${mine ? 'No clothing tagged yet.' : 'No items shared for this fit.'}</p>`}
+        ${mine && !preview ? `<a class="btn sm" href="#tag-${p.id}" style="justify-self:start">${ic('tag', 'sm')}${tagsOf(p.id).length ? 'Edit tags' : 'Tag clothing'}</a>` : ''}
+      </section>
+      ${mine && !preview ? `<section class="card pad stack">
+        <label class="f">Audience<select id="fit-aud" data-on="fit-aud" data-id="${p.id}">${Object.entries(AUD).map(([k, v]) => `<option value="${k}" ${p.audience === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select><small>${AUD[p.audience].desc}</small></label>
+        <div><p class="small" style="font-weight:600;margin-bottom:6px">Preview this fit as</p><div class="seg" role="group" aria-label="Preview as">${[['me','Just me'],['friend','A friend'],['public','Public']].map(([k, l]) => `<button data-act="fit-as" data-v="${k}" aria-pressed="${ui.fitAs === k}">${l}</button>`).join('')}</div></div>
+        <button class="btn bad" data-act="del-post" data-id="${p.id}" style="justify-self:start">${ic('trash', 'sm')}Delete fit</button>
+      </section>` : ''}
+      ${!preview && (p.audience !== 'private' || cms.length) ? `<section class="stack" style="gap:8px"><h2>Comments</h2>
+        ${cms.length ? cms.map(c => `<p class="cm"><b>${esc(user(c.userId).name)}</b>${esc(c.text)} <span class="xs mut">${rel(c.at)}</span>${c.userId === ME ? ` <button class="btn sm ghost" data-act="del-comment" data-id="${c.id}" aria-label="Delete your comment">${ic('trash', 'sm')}</button>` : ''}</p>`).join('') : '<p class="small mut">No comments yet.</p>'}
+        ${p.audience !== 'private' ? `<form class="cform" data-form="comment" data-id="${p.id}"><label class="sr" for="cmf-${p.id}">Add a comment</label><input id="cmf-${p.id}" type="text" maxlength="200" placeholder="Add a comment" autocomplete="off"><button class="btn sm">Post</button></form>` : ''}</section>` : ''}
+    </div></div>`;
+};
+function previewBanner(kind) {
+  const who = kind === 'fit' ? ui.fitAs : ui.viewAs;
+  const act = kind === 'fit' ? 'fit-as' : 'view-as';
+  return `<div class="banner" role="status">${ic('eye', 'sm')}<span style="flex:1 1 220px">Previewing as ${who === 'friend' ? 'a friend (Jordan)' : 'someone who isn\u2019t your friend'}. Private items and counts are hidden.</span><span class="row" style="gap:6px"><button class="btn sm" data-act="${act}" data-v="${who === 'friend' ? 'public' : 'friend'}">View as ${who === 'friend' ? 'public' : 'a friend'}</button><button class="btn sm" data-act="${act}" data-v="me">Exit preview</button></span></div>`;
+}
+function notFound(msg = 'That page doesn\u2019t exist.') { return `<div class="empty" style="margin-top:30px"><h3>Not found</h3><p>${esc(msg)}</p><a class="btn" href="#today">Go to Today</a></div>`; }
+
+function openTagView(t, viewer) {
+  const p = post(t.postId), inf = tagInfo(t), mine = isMine(p) && viewer === ME;
+  if (!canViewTag(viewer, t, p)) return;
+  const pr = inf?.productId && product(inf.productId);
+  const q = encodeURIComponent([noBrand(inf.brand) ? '' : inf.brand, inf.color, inf.name || inf.category].filter(Boolean).join(' '));
+  const W = t.itemId ? wearIndex(item(t.itemId)?.ownerId) : null;
+  sheet({title:itemTitle(inf) || inf.category, body:`
+    <div style="width:140px;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--soft)">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf.category)}</div>`}</div>
+    <dl class="kv"><dt>Category</dt><dd>${esc(inf.category)}</dd><dt>Brand</dt><dd>${esc(noBrand(inf.brand) ? 'No brand / vintage' : inf.brand)}</dd>${inf.color ? `<dt>Color</dt><dd>${esc(inf.color)}</dd>` : ''}${inf.name ? `<dt>Name</dt><dd>${esc(inf.name)}</dd>` : ''}${mine && W ? `<dt>Your wears</dt><dd>${W.count.get(t.itemId) || 0}</dd>` : ''}</dl>
+    ${pr ? `<div class="prod"><div class="th">${pr.photo ? thumb(pr.photo, pr.name) : `<div class="ph">${catIcon(pr.category)}</div>`}</div><div><b>${esc(pr.name)}</b><div class="xs mut">Confirmed by ${mine ? 'you' : esc(user(p.authorId).name)} · Demo catalog listing. No live store link, price or stock in this prototype.</div></div></div>`
+      : `<div class="note">${ic('info', 'sm')}<span><b>Brand only.</b> The exact product hasn\u2019t been identified.</span></div>`}
+    <a class="btn" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener noreferrer">${ic('out', 'sm')}Search for similar <span class="xs mut">opens Google Shopping</span></a>
+    <p class="xs mut">Friday Looks doesn\u2019t earn anything from this link today. If affiliate links are added later, they\u2019ll be labeled.</p>`,
+    foot: mine ? `${t.itemId ? `<a class="btn" href="#item-${t.itemId}" data-act="close-then">Open in closet</a>` : ''}<a class="btn dark" href="#tag-${p.id}" data-act="close-then">Edit tags</a>`
+      : !isMine(p) ? `<button class="btn" data-act="inspo" data-id="${t.id}">${ic('save', 'sm')}Save to inspiration</button><button class="btn dark" data-act="own-this" data-id="${t.id}">I own this</button>` : ''
+  });
+}
+
+/* --- Closet --- */
+V.insights = () => { ui.closetTab = 'insights'; return V.closet(); };
+V.closet = () => {
+  const all = S.items.filter(i => i.ownerId === ME), act = all.filter(i => !i.archivedAt), W = wearIndex();
+  const head = `<div class="row between" style="align-items:flex-end"><div><h1>Closet</h1><p class="mut">${plural(act.length, 'item')} in your current wardrobe</p></div>
+    <div class="row"><a class="btn sm" href="#haul">${ic('bag', 'sm')}Add new finds</a><button class="btn sm dark" data-act="add-item">${ic('plus', 'sm')}Add item</button></div></div>
+    <div class="seg" role="group" aria-label="Closet view" style="margin-top:16px"><button data-act="ctab" data-v="items" aria-pressed="${ui.closetTab === 'items'}">All items</button><button data-act="ctab" data-v="insights" aria-pressed="${ui.closetTab === 'insights'}">Insights</button></div>`;
+  if (ui.closetTab === 'insights') return head + insightsHtml();
+  const brands = [...new Set(act.map(i => noBrand(i.brand) ? 'No brand / vintage' : i.brand.trim()))].sort();
+  const colors = [...new Set(act.map(i => i.color).filter(Boolean))].sort();
+  let list = (ui.showArch ? all : act).filter(i => {
+    if (ui.ccat && (ui.ccat.startsWith('g:') ? GROUP[i.category] !== ui.ccat.slice(2) : i.category !== ui.ccat)) return false;
+    if (ui.cbrand && (noBrand(i.brand) ? 'No brand / vintage' : i.brand.trim()) !== ui.cbrand) return false;
+    if (ui.ccolor && i.color !== ui.ccolor) return false;
+    if (ui.cq && !(i.name + ' ' + i.brand + ' ' + i.category + ' ' + i.color).toLowerCase().includes(ui.cq.toLowerCase())) return false;
+    return true;
+  });
+  const sorters = {recent:(a, b) => b.createdAt.localeCompare(a.createdAt), last:(a, b) => (W.last.get(b.id) || '').localeCompare(W.last.get(a.id) || ''), most:(a, b) => (W.count.get(b.id) || 0) - (W.count.get(a.id) || 0), least:(a, b) => (W.count.get(a.id) || 0) - (W.count.get(b.id) || 0), az:(a, b) => itemTitle(a).localeCompare(itemTitle(b))};
+  list.sort(sorters[ui.csort]);
+  return head + `
+  <div class="stack" style="margin-top:14px">
+    <div class="search">${ic('search', 'sm')}<label class="sr" for="cq">Search your closet</label><input id="cq" type="search" data-on="cq" value="${esc(ui.cq)}" placeholder="Search brand, category or item"></div>
+    <div class="filters">
+      <label><span class="sr">Category</span><select id="ccat" data-on="cfilter" data-k="ccat"><option value="">All categories</option>${['Tops','Bottoms','Outerwear','Shoes','Accessories'].map(g => `<option value="g:${g}" ${ui.ccat === 'g:' + g ? 'selected' : ''}>${g} (all)</option>`).join('')}${CATS.map(c => `<option ${ui.ccat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label><span class="sr">Brand</span><select id="cbrand" data-on="cfilter" data-k="cbrand"><option value="">All brands</option>${brands.map(b => `<option ${ui.cbrand === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+      <label><span class="sr">Color</span><select id="ccolor" data-on="cfilter" data-k="ccolor"><option value="">All colors</option>${colors.map(c => `<option ${ui.ccolor === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label><span class="sr">Sort</span><select id="csort" data-on="cfilter" data-k="csort">${[['recent','Recently added'],['last','Last worn'],['most','Most worn'],['least','Least worn'],['az','A to Z']].map(([v, l]) => `<option value="${v}" ${ui.csort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    </div>
+    <div class="row between"><span class="small mut">${plural(list.length, 'item')} shown</span><label class="sw small"><input type="checkbox" data-on="show-arch" ${ui.showArch ? 'checked' : ''}>Show archived</label></div>
+  </div>
+  ${list.length ? `<div class="closet" style="margin-top:12px">${list.map(i => { const n = W.count.get(i.id) || 0; return `<a class="ci ${i.archivedAt ? 'arch' : ''}" href="#item-${i.id}"><div class="pic">${itemPic(i)}</div><b>${esc(itemTitle(i))}</b><small>${esc(noBrand(i.brand) ? 'No brand' : i.brand)} · ${esc(i.category)}${i.archivedAt ? ' · archived' : ''}</small><div class="w">${n ? `${plural(n, 'wear')} <span class="mut" style="font-weight:500">· ${wornText(W.last.get(i.id)).replace('Last worn ', '')}</span>` : '<span class="mut" style="font-weight:500">Not worn yet</span>'}</div></a>`; }).join('')}</div>`
+    : `<div class="empty" style="margin-top:12px"><h3>${act.length ? 'No matches' : 'Your closet is empty'}</h3><p>${act.length ? 'Try a different search or clear the filters.' : 'Add your first piece, or tag clothing on a fit.'}</p>${act.length ? '<button class="btn" data-act="clear-filters">Clear filters</button>' : '<button class="btn lime" data-act="add-item">Add item</button>'}</div>`}`;
+};
+
+function insightsHtml() {
+  const per = ui.period, W = wearIndex(ME, per), act = activeItems(ME);
+  const posts = S.posts.filter(p => p.authorId === ME && (!sinceFor(per) || p.date >= sinceFor(per)));
+  const days = outfitDays(ME, per);
+  const worn = act.map(i => ({i, n:W.count.get(i.id) || 0})).filter(x => x.n).sort((a, b) => b.n - a.n || itemTitle(a.i).localeCompare(itemTitle(b.i)));
+  const allW = wearIndex(ME, 'all');
+  const recent = act.filter(i => allW.last.has(i.id)).sort((a, b) => allW.last.get(b.id).localeCompare(allW.last.get(a.id))).slice(0, 4);
+  const zero = act.filter(i => !(W.count.get(i.id)));
+  const br = brandRank(ME, ui.brandMode, ui.brandMode === 'owned' ? 'all' : per);
+  const max = Math.max(1, ...br.rows.map(r => r.n));
+  const groups = ['Tops','Bottoms','Outerwear','Shoes','Accessories','Dresses','Other'].map(g => [g, act.filter(i => GROUP[i.category] === g).length]).filter(x => x[1]);
+  const gmax = Math.max(1, ...groups.map(g => g[1]));
+  const heat = [...Array(35)].map((_, i) => ymd(ago(34 - i)));
+  const lead = heat[0], pad0 = (parseYmd(lead).getDay() + 6) % 7;
+  const priced = act.filter(i => i.price > 0), cpw = priced.filter(i => allW.count.get(i.id)).map(i => ({i, n:allW.count.get(i.id), c:i.price / allW.count.get(i.id)})).sort((a, b) => a.c - b.c);
+  const u = me(), perLbl = {all:'all time', '30':'the last 30 days', '7':'the last 7 days'}[per];
+  const fav = worn[0];
+  return `<div class="stack" style="margin-top:16px;gap:18px">
+  <div class="seg" role="group" aria-label="Time period for wear stats"><button data-act="period" data-v="all" aria-pressed="${per === 'all'}">All time</button><button data-act="period" data-v="30" aria-pressed="${per === '30'}">30 days</button><button data-act="period" data-v="7" aria-pressed="${per === '7'}">7 days</button></div>
+  ${fav ? `<p style="font-size:20px;font-weight:600;letter-spacing:-.01em">Your most-worn piece over ${perLbl} is your <span style="background:var(--lime);color:var(--on-lime);padding:0 6px;border-radius:6px">${esc(itemTitle(fav.i))}</span>.</p>` : `<p class="mut">No wears logged in ${perLbl} yet.</p>`}
+  <div class="stats"><div class="stat"><b>${act.length}</b><small>Items in current inventory</small></div><div class="stat"><b>${posts.length}</b><small>Fits logged · ${per === 'all' ? 'all time' : per + ' days'}</small></div><div class="stat"><b>${days.size}</b><small>Days with a fit · ${per === 'all' ? 'all time' : per + ' days'}</small></div></div>
+  <section class="card pad"><div class="row between"><h2>Outfit log</h2><span class="small mut">${heat.filter(d => days.has(d) || outfitDays().has(d)).length} of the last 35 days</span></div>
+    <div class="heat" style="margin-top:12px">${['M','T','W','T','F','S','S'].map(d => `<span class="wd">${d}</span>`).join('')}${'<span style="background:none"></span>'.repeat(pad0)}${heat.map(d => `<span class="${outfitDays().has(d) ? 'on' : ''} ${d === today() ? 'today' : ''}" title="${fmtDay(d)}${outfitDays().has(d) ? ': fit logged' : ''}">${parseYmd(d).getDate()}</span>`).join('')}</div></section>
+  <section class="card pad"><div class="row between"><h2>Top brands</h2><div class="seg" role="group" aria-label="Rank brands by" style="min-width:220px"><button data-act="brand-mode" data-v="wears" aria-pressed="${ui.brandMode === 'wears'}">By wears</button><button data-act="brand-mode" data-v="owned" aria-pressed="${ui.brandMode === 'owned'}">By items owned</button></div></div>
+    <p class="xs mut" style="margin:6px 0 12px">${ui.brandMode === 'owned' ? 'Current inventory, archived items excluded.' : 'Confirmed wears over ' + perLbl + '. Each fit counts once per item.'}</p>
+    ${br.rows.length ? `<div class="bars">${br.rows.slice(0, 6).map(r => `<div class="bar ${r.rank === 1 ? 'top' : ''}"><span class="rk">${r.rank}</span><div class="t"><span>${esc(r.brand)}</span><div class="tr"><i style="width:${r.n / max * 100}%"></i></div></div><span class="n">${r.n}</span></div>`).join('')}</div>` : '<p class="small mut">Nothing to rank yet.</p>'}
+    ${br.unknown ? `<p class="xs mut" style="margin-top:10px">No brand / vintage: ${br.unknown} ${ui.brandMode === 'owned' ? 'items' : 'wears'}, kept out of the ranking.</p>` : ''}</section>
+  <section class="card pad"><h2>Most worn</h2><div class="bars" style="margin-top:12px">${worn.slice(0, 5).map((x, k) => `<div class="bar ${k === 0 ? 'top' : ''}"><span class="rk">${k + 1}</span><div class="t"><span><a href="#item-${x.i.id}">${esc(itemTitle(x.i))}</a></span><div class="tr"><i style="width:${x.n / worn[0].n * 100}%"></i></div></div><span class="n">${x.n}</span></div>`).join('') || '<p class="small mut">No wears in this period.</p>'}</div></section>
+  <div class="two" style="align-items:start">
+    <section class="card pad"><h3>Recently worn</h3><div class="list" style="margin-top:6px">${recent.map(i => `<a class="li" href="#item-${i.id}" style="text-decoration:none"><span class="th">${itemPic(i)}</span><span class="tx"><b>${esc(itemTitle(i))}</b><small>${wornText(allW.last.get(i.id))}</small></span></a>`).join('')}</div></section>
+    <section class="card pad"><h3>Not worn ${per === 'all' ? 'yet' : 'in ' + per + ' days'} (${zero.length})</h3><div class="list" style="margin-top:6px">${zero.slice(0, 5).map(i => `<a class="li" href="#item-${i.id}" style="text-decoration:none"><span class="th">${itemPic(i)}</span><span class="tx"><b>${esc(itemTitle(i))}</b><small>${esc(i.category)}</small></span></a>`).join('') || '<p class="small mut">Everything got worn.</p>'}</div></section>
+  </div>
+  <section class="card pad"><div class="row between"><h2>By category</h2><span class="xs mut">Current inventory</span></div><div class="bars" style="margin-top:12px">${groups.map(([g, n]) => `<div class="bar" style="grid-template-columns:minmax(0,1fr) auto"><div class="t"><span>${g}</span><div class="tr"><i style="width:${n / gmax * 100}%"></i></div></div><span class="n">${n}</span></div>`).join('')}</div></section>
+  <section class="card pad"><div class="row between"><h2>Cost per wear</h2><span class="pill">${ic('lock')}Private</span></div>
+    <p class="xs mut" style="margin:4px 0 10px">Only items with a price you entered and at least one wear. ${act.length - priced.length} items have no price and are left out.</p>
+    ${cpw.length ? `<div class="list">${cpw.map(x => `<div class="li" style="cursor:default"><span class="th">${itemPic(x.i)}</span><span class="tx"><b>${esc(itemTitle(x.i))}</b><small>${money(x.i.price)} · ${plural(x.n, 'wear')}</small></span><b>${money(x.c)}</b></div>`).join('')}</div>` : '<p class="small mut">Add prices to items to see this.</p>'}</section>
+  <section class="card pad stack"><h2>Show on your profile</h2><p class="small mut">Off by default. Only items you\u2019ve shared, worn in fits people can see, count toward what others see. Private items and spending never appear.</p>
+    <label class="sw"><input type="checkbox" data-on="share" data-k="shareWear" ${u.shareWear ? 'checked' : ''}>Show top brands by wears</label>
+    <label class="sw"><input type="checkbox" data-on="share" data-k="shareOwned" ${u.shareOwned ? 'checked' : ''}>Show top brands by items owned</label>
+    <button class="btn sm" data-act="preview-public" style="justify-self:start">${ic('eye', 'sm')}Preview public profile</button></section>
+  </div>`;
+}
+
+V.item = ({id}) => {
+  const it = item(id);
+  if (!it || it.ownerId !== ME) return notFound('That item isn\u2019t in your closet.');
+  const W = wearIndex(), n = W.count.get(it.id) || 0, pr = it.productId && product(it.productId);
+  const fits = [...(W.posts.get(it.id) || [])].map(post).sort((a, b) => b.date.localeCompare(a.date));
+  return `<a class="btn sm ghost" href="#closet" style="margin-left:-10px">${ic('back', 'sm')}Closet</a>
+  <div class="fitlayout" style="margin-top:8px">
+    <div style="aspect-ratio:1;border-radius:var(--r);overflow:hidden;background:var(--soft)">${itemPic(it)}</div>
+    <div class="stack meta">
+      <div><p class="mut small">${esc(noBrand(it.brand) ? 'No brand / vintage' : it.brand)} · ${esc(it.category)}${it.archivedAt ? ' · archived' : ''}</p><h1 style="margin-top:4px">${esc(itemTitle(it))}</h1></div>
+      <div class="stats"><div class="stat"><b>${n}</b><small>Confirmed wears</small></div><div class="stat"><b style="font-size:18px">${W.first.get(it.id) ? fmtDay(W.first.get(it.id)) : '—'}</b><small>First worn</small></div><div class="stat"><b style="font-size:18px">${W.last.get(it.id) ? fmtDay(W.last.get(it.id)) : '—'}</b><small>Last worn</small></div></div>
+      ${!n ? `<p class="small mut">No wears logged yet. It\u2019ll count the first time you tag it in a fit.</p>` : ''}
+      ${fits.length ? `<section><h3 style="margin-bottom:8px">Recent fits</h3><div class="chips">${fits.slice(0, 8).map(p => `<a href="#fit-${p.id}" class="tile" style="width:84px;flex:none">${postImg(p)}</a>`).join('')}</div></section>` : ''}
+      <dl class="kv card pad">${it.color ? `<dt>Color</dt><dd>${esc(it.color)}</dd>` : ''}${it.size ? `<dt>Size</dt><dd>${esc(it.size)}</dd>` : ''}${it.price ? `<dt>Price</dt><dd>${money(it.price)} <span class="xs mut">private</span></dd>` : ''}${it.purchasedAt ? `<dt>Purchased</dt><dd>${fmtDay(it.purchasedAt, {month:'short', day:'numeric', year:'numeric'})}</dd>` : ''}<dt>Added</dt><dd>${new Date(it.createdAt).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'})}</dd>${it.notes ? `<dt>Notes</dt><dd>${esc(it.notes)}</dd>` : ''}</dl>
+      ${pr ? `<div class="prod"><div class="th">${pr.photo ? thumb(pr.photo, pr.name) : `<div class="ph">${catIcon(pr.category)}</div>`}</div><div><b>${esc(pr.name)}</b><div class="xs mut">Confirmed match · demo catalog, no live link</div><button class="btn sm ghost" data-act="unlink-prod" data-id="${it.id}" style="margin-left:-12px">Remove match</button></div></div>`
+        : `<div class="note">${ic('info', 'sm')}<span style="flex:1">Brand only. No exact product confirmed.</span>${me().productLookup ? `<button class="btn sm" data-act="find-for-item" data-id="${it.id}">Find product</button>` : ''}</div>`}
+      <fieldset style="border:0;padding:0;margin:0" class="stack"><legend class="small" style="font-weight:600;margin-bottom:6px">Item details on shared fits</legend>
+        <label class="opt"><input type="radio" name="ish" value="audience" data-on="item-share" data-id="${it.id}" ${it.share === 'audience' ? 'checked' : ''}><span><b>${ic('eye', 'sm')}Follow each fit\u2019s audience</b><span class="small mut">People who can see a fit can see this item\u2019s tag.</span></span></label>
+        <label class="opt"><input type="radio" name="ish" value="private" data-on="item-share" data-id="${it.id}" ${it.share === 'private' ? 'checked' : ''}><span><b>${ic('lock', 'sm')}Private to me</b><span class="small mut">Hidden on every fit, and left out of profile brand stats.</span></span></label>
+      </fieldset>
+      <div class="row"><button class="btn sm" data-act="edit-item" data-id="${it.id}">${ic('edit', 'sm')}Edit</button><button class="btn sm" data-act="merge-item" data-id="${it.id}">${ic('merge', 'sm')}Merge duplicate</button><button class="btn sm" data-act="archive-item" data-id="${it.id}">${ic('archive', 'sm')}${it.archivedAt ? 'Unarchive' : 'Archive'}</button><button class="btn sm bad" data-act="del-item" data-id="${it.id}">${ic('trash', 'sm')}Delete</button></div>
+    </div></div>`;
+};
+
+/* item add / edit sheet */
+let IF = null;
+function openItemSheet(existing, preset = {}) {
+  const it = existing ? item(existing) : null;
+  IF = {id:existing, form:it ? {category:it.category, brand:it.brand, name:it.name, color:it.color, notes:it.notes, price:it.price ?? '', size:it.size, purchasedAt:it.purchasedAt, photo:it.photo} : {category:'', brand:'', name:'', color:'', notes:'', price:'', size:'', purchasedAt:'', photo:null, ...preset.form}, productId:it?.productId || preset.productId || null, results:null, none:false, err:'', cropOffer:preset.cropOffer, onSave:preset.onSave};
+  const e = sheet({title:it ? 'Edit item' : 'Add item', body:'', onClose:() => { IF = null; }});
+  e.render = drawItemSheet; drawItemSheet();
+}
+function drawItemSheet() {
+  setSheet(itemFormHtml(IF, 'if') + (IF.err ? `<p class="err" role="alert">${esc(IF.err)}</p>` : '') + (!IF.id ? `<p class="xs mut">New items start with zero wears. They count once you tag them in a fit.</p>` : ''), `<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="if-save">${IF.id ? 'Save changes' : 'Add to closet'}</button>`);
+}
+function newItemFrom(f, productId) {
+  return {id:uid('c'), ownerId:ME, photo:f.photo || null, category:f.category, brand:(f.brand || '').trim(), name:(f.name || '').trim(), color:(f.color || '').trim(), notes:(f.notes || '').trim(), size:(f.size || '').trim(), price:f.price === '' || f.price == null ? null : Math.max(0, Number(f.price)), purchasedAt:f.purchasedAt || '', createdAt:new Date().toISOString(), archivedAt:null, productId:productId || null, share:'audience'};
+}
+
+/* --- Haul --- */
+V.haul = () => {
+  const f = ui.haulForm, d = {form:f, productId:f.productId, results:ui.haulResults, none:ui.haulNone};
+  return `<a class="btn sm ghost" href="#closet" style="margin-left:-10px">${ic('back', 'sm')}Closet</a>
+  <h1 style="margin-top:6px">Add new finds</h1>
+  <p class="mut">Just went shopping? Add one piece or a whole haul. Only the category is required. New items start with zero wears.</p>
+  <div class="fitlayout" style="margin-top:16px">
+    <section class="card pad stack"><h2>${ui.haulEdit ? 'Edit item' : 'Add an item'}</h2>${itemFormHtml(d, 'hf')}
+      ${ui.haulErr ? `<p class="err" role="alert">${esc(ui.haulErr)}</p>` : ''}
+      <div class="row"><button class="btn dark" data-act="haul-add" style="flex:1">${ui.haulEdit ? 'Update item' : `${ic('plus', 'sm')}Add to list`}</button>${ui.haulEdit ? '<button class="btn" data-act="haul-cancel">Cancel</button>' : ''}</div>
+    </section>
+    <section class="stack meta"><div class="row between"><h2>Review (${ui.haul.length})</h2>${ui.haul.length ? '<button class="btn sm ghost" data-act="haul-clear">Clear list</button>' : ''}</div>
+      ${ui.haul.length ? `<div>${ui.haul.map(h => `<div class="haul-row"><span class="th">${h.photo ? thumb(h.photo, '') : `<div class="ph">${catIcon(h.category)}</div>`}</span><span><b>${esc(itemTitle(h) || h.category)}</b><div class="xs mut">${esc(h.brand || 'No brand')} · ${esc(h.category)}${h.productId ? ' · product confirmed' : ''}</div></span><span class="row" style="gap:2px"><button class="ib" data-act="haul-edit" data-id="${h.tmp}" aria-label="Edit ${esc(itemTitle(h))}">${ic('edit', 'sm')}</button><button class="ib" data-act="haul-del" data-id="${h.tmp}" aria-label="Remove ${esc(itemTitle(h))}">${ic('trash', 'sm')}</button></span></div>`).join('')}</div>
+      <button class="btn lime" data-act="haul-save">${ic('check')}Add ${plural(ui.haul.length, 'item')} to closet</button>
+      <p class="xs mut">Your new finds stay private. Sharing a haul post isn\u2019t part of this prototype.</p>`
+      : `<div class="empty"><h3>Nothing added yet</h3><p>Items you add appear here so you can check them before saving.</p></div>`}
+    </section></div>`;
+};
+
+/* --- Discover --- */
+V.discover = () => {
+  const q = ui.dq.trim().toLowerCase();
+  const list = S.posts.filter(p => p.audience === 'public' && canViewOutfit(ME, p) && canViewOutfit(ANON, p))
+    .filter(p => ui.dfilter === 'All' || p.styles.includes(ui.dfilter))
+    .filter(p => {
+      if (!q) return true;
+      const a = user(p.authorId);
+      const hay = [a.name, a.handle, p.caption, ...p.styles, ...visibleTags(ANON, p).map(t => { const i = tagInfo(t); return `${i.brand} ${i.name} ${i.category}`; })].join(' ').toLowerCase();
+      return hay.includes(q);
+    }).sort((a, b) => b.at.localeCompare(a.at));
+  return `<h1>Discover</h1><p class="mut">Fits people chose to make public. Friends stay your home feed.</p>
+  <div class="search" style="margin-top:16px">${ic('search', 'sm')}<label class="sr" for="dq">Search public fits</label><input id="dq" type="search" data-on="dq" value="${esc(ui.dq)}" placeholder="Search brands, styles or @usernames"></div>
+  <div class="chips" style="margin-top:10px" role="group" aria-label="Style filter">${['All', ...STYLES].map(s => `<button class="chip" data-act="dfilter" data-v="${s}" aria-pressed="${ui.dfilter === s}">${s}</button>`).join('')}</div>
+  ${list.length ? `<div class="grid g3" style="margin-top:10px">${list.map(p => { const a = user(p.authorId); return `<a class="tile" href="#fit-${p.id}" aria-label="${esc(a.name)}: ${esc(p.caption || 'outfit')}">${postImg(p)}<div class="cap"><span class="pill">${esc(a.name)}</span>${visibleTags(ANON, p).length ? `<span class="pill">${ic('tag')}${visibleTags(ANON, p).length}</span>` : ''}</div></a>`; }).join('')}</div>
+  <p class="demo" style="justify-content:center;margin-top:16px">${plural(list.length, 'public fit')}. That\u2019s all for now.</p>`
+    : `<div class="empty" style="margin-top:12px"><h3>No public fits match</h3><p>Try another style or search. Private and friends-only fits never show here.</p><button class="btn" data-act="clear-discover">Clear search</button></div>`}`;
+};
+
+/* --- Profiles --- */
+V.profile = () => {
+  const viewer = {me:ME, friend:FRIEND_PREVIEW, public:ANON}[ui.viewAs];
+  return (ui.viewAs !== 'me' ? previewBanner('profile') : '') + profileHtml(ME, viewer);
+};
+V.user = ({id}) => id === ME ? V.profile() : (S.users.some(u => u.id === id) ? profileHtml(id, ME) : notFound());
+function profileHtml(uid0, viewer) {
+  const u = user(uid0), own = viewer === uid0, isMeProfile = uid0 === ME;
+  const posts = S.posts.filter(p => p.authorId === uid0 && canViewOutfit(viewer, p) && (!own || ui.paud === 'all' || p.audience === ui.paud)).sort((a, b) => b.at.localeCompare(a.at));
+  const fcount = friendIds(uid0).length;
+  const showFriends = own || (u.showFriends && (viewer !== ANON || u.showFriends));
+  const f = friendship(ME, uid0);
+  let action = '';
+  if (isMeProfile && own) action = `<button class="btn sm" data-act="edit-profile">${ic('edit', 'sm')}Edit profile</button><a class="btn sm" href="#settings">${ic('gear', 'sm')}Settings</a>`;
+  else if (!isMeProfile) {
+    if (!f) action = u.allowRequests ? `<button class="btn sm lime" data-act="add-friend" data-id="${uid0}">${ic('plus', 'sm')}Add friend</button>` : `<span class="small mut">Not accepting requests</span>`;
+    else if (f.status === 'pending' && f.a === ME) action = `<button class="btn sm" data-act="cancel-req" data-id="${f.id}">Requested · Cancel</button>`;
+    else if (f.status === 'pending') action = `<button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept request</button><button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button>`;
+    else if (f.status === 'accepted') action = `<span class="pill">${ic('check')}Friends</span><button class="btn sm ghost" data-act="unfriend" data-id="${uid0}">Remove friend</button>`;
+  }
+  const showW = own || u.shareWear, showO = own || u.shareOwned;
+  const bw = showW ? brandRank(uid0, 'wears', 'all', own ? uid0 : viewer) : null, bo = showO ? brandRank(uid0, 'owned', 'all', own ? uid0 : viewer) : null;
+  const bcard = (title, r, on) => `<div class="bc"><h3><span>${title}</span>${own ? `<span>${on ? 'On profile' : 'Only you'}</span>` : ''}</h3>${r && r.rows.length ? `<ol>${r.rows.slice(0, 3).map(x => `<li>${esc(x.brand)}</li>`).join('')}</ol>` : '<p class="small mut" style="margin-top:6px">Nothing shared yet.</p>'}</div>`;
+  const tabs = own ? [['outfits','Outfits'],['calendar','Calendar'],['saved','Saved']] : [['outfits','Outfits']];
+  const tab = own ? ui.ptab : 'outfits';
+  return `<div class="prof">${av(u, 'lg')}<div><h1 style="font-size:28px">${esc(u.name)}</h1><p class="mut">@${esc(u.handle)}</p>${u.bio ? `<p style="margin-top:6px">${esc(u.bio)}</p>` : ''}</div></div>
+  <p class="small mut" style="margin-top:12px">${plural(S.posts.filter(p => p.authorId === uid0 && canViewOutfit(viewer, p)).length, 'fit')}${own ? ' logged' : ' shared'}${showFriends && (own || u.showFriends) ? ` · ${plural(fcount, 'friend')}` : ''}</p>
+  <div class="row" style="margin-top:12px">${action}</div>
+  ${isMeProfile && own && ui.viewAs === 'me' ? `<div style="margin-top:14px"><p class="small" style="font-weight:600;margin-bottom:6px">View your profile as</p><div class="seg" role="group" aria-label="View profile as"><button data-act="view-as" data-v="me" aria-pressed="true">Just me</button><button data-act="view-as" data-v="friend" aria-pressed="false">A friend</button><button data-act="view-as" data-v="public" aria-pressed="false">Public</button></div></div>` : ''}
+  ${showW || showO ? `<div class="brandcards">${showW ? bcard('Most worn', bw, u.shareWear) : ''}${showO ? bcard('Most owned', bo, u.shareOwned) : ''}</div>${own && isMeProfile && ui.viewAs === 'me' ? '<p class="xs mut" style="margin-top:6px">Change what others see in Closet → Insights.</p>' : ''}` : ''}
+  ${tabs.length > 1 ? `<div class="seg" role="group" aria-label="Profile section" style="margin-top:20px">${tabs.map(([k, l]) => `<button data-act="ptab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>` : '<div style="margin-top:20px"></div>'}
+  ${tab === 'outfits' ? `${own ? `<div class="chips" style="margin-top:12px" role="group" aria-label="Filter by audience">${[['all','All'],['private','Just me'],['friends','Friends'],['public','Public']].map(([k, l]) => `<button class="chip" data-act="paud" data-v="${k}" aria-pressed="${ui.paud === k}">${l}</button>`).join('')}</div>` : ''}
+    ${posts.length ? `<div class="grid g3" style="margin-top:10px">${posts.map(p => `<a class="tile" href="#fit-${p.id}" aria-label="Fit from ${fmtDay(p.date)}">${postImg(p)}<div class="cap"><span class="pill">${fmtDay(p.date)}</span>${own ? `<span class="pill">${ic(AUD[p.audience].icon)}${AUD[p.audience].label}</span>` : ''}</div></a>`).join('')}</div>`
+      : `<div class="empty" style="margin-top:12px"><h3>${own ? 'No fits here' : 'No shared fits'}</h3><p>${own ? (ui.paud === 'all' ? 'Post your first fit check to start your diary.' : 'No fits with this audience.') : areFriends(ME, uid0) ? 'They haven\u2019t shared anything yet.' : 'Become friends to see fits they share with friends.'}</p></div>`}`
+    : tab === 'calendar' ? calendarHtml() : savedHtml()}`;
+}
+function calendarHtml() {
+  const base = ui.calMonth ? parseYmd(ui.calMonth) : new Date(); base.setDate(1);
+  const y = base.getFullYear(), m = base.getMonth(), days = new Date(y, m + 1, 0).getDate(), lead = (base.getDay() + 6) % 7;
+  const byDay = new Map(); S.posts.filter(p => p.authorId === ME).forEach(p => { if (!byDay.has(p.date)) byDay.set(p.date, []); byDay.get(p.date).push(p); });
+  const sel = ui.calDay && byDay.get(ui.calDay);
+  const mk = n => ymd(new Date(y, m, n));
+  const cnt = [...Array(days)].filter((_, i) => byDay.has(mk(i + 1))).length;
+  return `<div class="card pad" style="margin-top:12px"><div class="row between"><button class="ib" data-act="cal" data-v="-1" aria-label="Previous month">${ic('back')}</button><h2>${base.toLocaleDateString('en-US', {month:'long', year:'numeric'})}</h2><button class="ib" data-act="cal" data-v="1" aria-label="Next month">${ic('next')}</button></div>
+  <p class="small mut" style="text-align:center;margin:2px 0 12px">${plural(cnt, 'day')} with a fit</p>
+  <div class="cal">${['M','T','W','T','F','S','S'].map(d => `<span>${d}</span>`).join('')}${'<span></span>'.repeat(lead)}${[...Array(days)].map((_, i) => { const d = mk(i + 1), ps = byDay.get(d); return ps ? `<button data-act="cal-day" data-v="${d}" class="${d === today() ? 'td' : ''}" aria-label="${fmtDay(d)}: ${plural(ps.length, 'fit')}">${postImg(ps[0])}<b>${i + 1}</b></button>` : `<button class="no ${d === today() ? 'td' : ''}" disabled aria-label="${fmtDay(d)}: no fit"><b>${i + 1}</b></button>`; }).join('')}</div></div>
+  ${sel ? `<section class="sec"><h2>${fmtDay(ui.calDay, {weekday:'long', month:'long', day:'numeric'})}</h2><div class="grid g3" style="margin-top:10px">${sel.map(p => `<a class="tile" href="#fit-${p.id}">${postImg(p)}<div class="cap"><span class="pill">${ic(AUD[p.audience].icon)}${AUD[p.audience].label}</span></div></a>`).join('')}</div></section>` : ''}`;
+}
+function savedHtml() {
+  const ps = S.saved.map(post).filter(p => p && canViewOutfit(ME, p));
+  return `<p class="small mut" style="margin-top:12px">${ic('lock', 'sm')} Saved fits and inspiration are private to you.</p>
+  ${ps.length ? `<div class="grid g3" style="margin-top:10px">${ps.map(p => `<a class="tile" href="#fit-${p.id}">${postImg(p)}<div class="cap"><span class="pill">${esc(user(p.authorId).name)}</span></div></a>`).join('')}</div>` : '<div class="empty" style="margin-top:10px"><h3>No saved fits</h3><p>Tap the bookmark on a fit to keep it here.</p></div>'}
+  <section class="sec"><h2>Inspiration items (${S.inspo.length})</h2><p class="small mut" style="margin-top:4px">Pieces from other people\u2019s fits. These are not in your closet.</p>
+  ${S.inspo.length ? `<div class="list" style="margin-top:8px">${S.inspo.map(x => `<div class="li" style="cursor:default"><span class="th"><div class="ph">${catIcon(x.category)}</div></span><span class="tx"><b>${esc(itemTitle(x))}</b><small>${esc(x.brand || 'No brand')} · from ${esc(user(x.from).name)}</small></span><button class="btn sm ghost" data-act="inspo-del" data-id="${x.id}">Remove</button></div>`).join('')}</div>` : ''}</section>`;
+}
+
+/* --- People --- */
+V.people = () => {
+  const q = ui.pq.trim().toLowerCase();
+  const incoming = pendingIn(), sent = S.friendships.filter(f => f.status === 'pending' && f.a === ME);
+  const fr = friendIds(ME).map(user);
+  const others = S.users.filter(u => u.id !== ME && !friendship(ME, u.id));
+  const results = q ? S.users.filter(u => u.id !== ME && (u.name + ' ' + u.handle).toLowerCase().includes(q)) : null;
+  const row = (u, act) => `<div class="li" style="cursor:default"><a class="who" href="#user-${u.id}" style="text-decoration:none;flex:1">${av(u)}<span><b>${esc(u.name)}</b><small>@${esc(u.handle)}</small></span></a>${act}</div>`;
+  const actFor = u => { const f = friendship(ME, u.id); if (!f) return `<button class="btn sm lime" data-act="add-friend" data-id="${u.id}">Add</button>`; if (f.status === 'accepted') return '<span class="pill">Friends</span>'; if (f.a === ME) return `<button class="btn sm" data-act="cancel-req" data-id="${f.id}">Cancel request</button>`; return `<button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button>`; };
+  const fids = friendIds(ME).map(user), t = today();
+  const posted = fids.map(u => ({u, p:S.posts.filter(x => x.authorId === u.id && x.date === t && canViewOutfit(ME, x)).sort((a, b) => b.at.localeCompare(a.at))[0]}));
+  posted.sort((a, b) => (b.p ? 1 : 0) - (a.p ? 1 : 0));
+  return `<h1>Friends</h1><p class="mut">Who you share fits with. Everyone here is a fictional demo account.</p>
+  ${fids.length ? `<section class="sec"><header><h2>Wearing today</h2><span class="small mut">${posted.filter(x => x.p).length} of ${fids.length} posted</span></header>
+  <div class="chips wt">${posted.map(({u, p}) => p ? `<a class="wtile" href="#fit-${p.id}">${postImg(p)}<span>${esc(u.name)}</span></a>` : `<a class="wtile none" href="#user-${u.id}"><div>Not yet</div><span>${esc(u.name)}</span></a>`).join('')}</div></section>` : ''}
+  <div class="search" style="margin-top:16px">${ic('search', 'sm')}<label class="sr" for="pq">Search people</label><input id="pq" type="search" data-on="pq" value="${esc(ui.pq)}" placeholder="Search by name or @username"></div>
+  ${results ? `<section class="sec"><h2>Results</h2><div class="list" style="margin-top:6px">${results.length ? results.map(u => row(u, actFor(u))).join('') : '<p class="mut small" style="padding:10px 0">No one matches that search.</p>'}</div></section>` : ''}
+  ${incoming.length ? `<section class="sec"><h2>Requests</h2><div class="list" style="margin-top:6px">${incoming.map(f => row(user(f.a), `<button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button>`)).join('')}</div></section>` : ''}
+  ${sent.length ? `<section class="sec"><h2>Sent</h2><div class="list" style="margin-top:6px">${sent.map(f => row(user(f.b), `<button class="btn sm" data-act="cancel-req" data-id="${f.id}">Cancel</button>`)).join('')}</div></section>` : ''}
+  <section class="sec"><h2>Friends (${fr.length})</h2><div class="list" style="margin-top:6px">${fr.length ? fr.map(u => row(u, `<button class="btn sm ghost" data-act="unfriend" data-id="${u.id}">Remove</button>`)).join('') : '<div class="empty"><h3>No friends yet</h3><p>Add someone below to start a friends feed.</p></div>'}</div></section>
+  ${others.filter(u => !friendship(ME, u.id)).length ? `<section class="sec"><h2>People you might know</h2><div class="list" style="margin-top:6px">${others.map(u => row(u, actFor(u))).join('')}</div></section>` : ''}`;
+};
+
+/* --- Activity --- */
+V.activity = () => {
+  const ns = [...S.notifications].sort((a, b) => b.at.localeCompare(a.at));
+  return `<div class="row between"><h1>Activity</h1><div class="row">${ns.some(n => !n.read) ? '<button class="btn sm" data-act="read-all">Mark all read</button>' : ''}${ns.length ? '<button class="btn sm ghost" data-act="clear-notifs">Clear all</button>' : ''}</div></div>
+  ${ns.length ? `<div style="margin-top:12px">${ns.map(n => { const u = n.userId ? user(n.userId) : null; const href = n.postId ? '#fit-' + n.postId : n.type === 'request' ? '#people' : n.userId ? '#user-' + n.userId : '#post';
+    return `<div class="notif ${n.read ? '' : 'unread'}">${u ? av(u, 'sm') : `<span class="av sm" style="background:var(--lime)">${ic('sun', 'sm')}</span>`}<div class="tx"><a href="${href}" data-act="notif-open" data-id="${n.id}" style="text-decoration:none">${u ? `<b>${esc(u.name)}</b> ` : ''}${esc(n.text)}</a><div class="xs mut">${rel(n.at)}</div></div><button class="btn sm ghost" data-act="notif-toggle" data-id="${n.id}">${n.read ? 'Mark unread' : 'Mark read'}</button></div>`; }).join('')}</div>`
+    : '<div class="empty" style="margin-top:14px"><h3>All clear</h3><p>Likes, comments and friend requests will show up here.</p></div>'}
+  <p class="demo" style="margin-top:16px">Notifications here are local demo data. No push notifications are sent.</p>`;
+};
+
+/* --- Settings --- */
+V.settings = () => {
+  const u = me();
+  const sw = (k, label, hint = '') => `<label class="sw"><input type="checkbox" data-on="set" data-k="${k}" ${u[k] ? 'checked' : ''}><span>${label}${hint ? `<span class="xs mut" style="display:block;font-weight:400">${hint}</span>` : ''}</span></label>`;
+  return `<h1>Settings</h1>
+  <section class="sec card pad stack"><h2>Default audience</h2><p class="small mut">Applies to new fits only. Fits you already posted keep their audience.</p>
+    ${Object.entries(AUD).map(([k, a]) => `<label class="opt"><input type="radio" name="defaud" value="${k}" data-on="def-aud" ${u.defaultAudience === k ? 'checked' : ''}><span><b>${ic(a.icon, 'sm')}${a.label}</b><span class="small mut">${a.desc}</span></span></label>`).join('')}</section>
+  <section class="sec card pad stack"><h2>Morning reminder</h2>
+    ${sw('reminderOn', 'Remind me to take a fit check')}
+    <label class="f">Reminder time<input id="remtime" type="time" data-on="rem-time" value="${esc(u.reminderTime)}" ${u.reminderOn ? '' : 'disabled'}></label>
+    <div class="note">${ic('info', 'sm')}<span>This web prototype can\u2019t send reliable background notifications, so the reminder only shows on the Today screen. The mobile app would use opt-in push.</span></div></section>
+  <section class="sec card pad stack"><h2>Profile and sharing</h2>
+    ${sw('shareWear', 'Show top brands by wears', 'Off by default')}${sw('shareOwned', 'Show top brands by items owned', 'Off by default')}
+    ${sw('showFriends', 'Show my friend count on my profile')}${sw('allowRequests', 'Allow friend requests')}
+    <p class="small mut">Closet insights, prices and private fits are always private.</p></section>
+  <section class="sec card pad stack"><h2>AI and lookups</h2>
+    ${sw('aiSuggest', 'Closet match suggestions', 'Simulated for the demo photo only. Nothing is sent anywhere.')}
+    ${sw('productLookup', 'Product lookup', 'Searches a built-in demo catalog. No live store search.')}
+    ${sw('imageConsent', 'Allow future image processing', 'Off. No image service is connected in this prototype.')}</section>
+  <section class="sec card pad stack"><h2>Demo data</h2>
+    <p class="small mut">Everything is saved in this browser only. There\u2019s no account, sign-in, payment or upload.</p>
+    <div class="row"><button class="btn sm" data-act="onboarding">${ic('spark', 'sm')}Preview onboarding</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy data as JSON</button><button class="btn sm bad" data-act="reset">${ic('trash', 'sm')}Reset demo</button></div>
+  </section>
+  <section class="sec stack small mut"><h2 style="color:var(--ink)">About this prototype</h2>
+    <a class="btn sm" href="index.html" style="justify-self:start;color:var(--ink)">${ic('back', 'sm')}Friday Looks homepage</a>
+    <p><b>Simulated:</b> closet match suggestions, product lookup (demo catalog), notifications and reminders, all other people and their activity.</p>
+    <p><b>Would need a real backend:</b> accounts and sign-in, server-side privacy enforcement, secure image storage, real friend graph, moderation and reporting, blocking, push notifications, licensed product search.</p>
+    <p><b>Photos:</b> sample outfit and clothing photos from Pexels (free license). People shown are not the fictional users.</p></section>`;
+};
+
+/* --- onboarding --- */
+let OB = null;
+function openOnboarding() {
+  const u = me(); OB = {step:1, name:u.name, handle:u.handle, aud:u.defaultAudience, remOn:u.reminderOn, time:u.reminderTime, err:''};
+  const e = sheet({title:'Welcome to Friday Looks', body:'', onClose:() => { OB = null; }}); e.render = drawOb; drawOb();
+}
+function drawOb() {
+  const d = OB, steps = `<div class="steps" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${d.step >= i ? 'on' : ''}"></i>`).join('')}</div>`;
+  let body = steps;
+  if (d.step === 1) body += `<p class="mut">Step 1 of 3 · This is a demo account. Nothing is collected.</p><label class="f">Display name<input id="ob-name" type="text" data-on="ob" data-k="name" value="${esc(d.name)}" maxlength="30"></label><label class="f">Username<input id="ob-handle" type="text" data-on="ob" data-k="handle" value="${esc(d.handle)}" maxlength="20"></label>`;
+  if (d.step === 2) body += `<p class="mut">Step 2 of 3 · Who should see new fits by default? You can change it on every post.</p>${Object.entries(AUD).map(([k, a]) => `<label class="opt"><input type="radio" name="obaud" value="${k}" data-on="ob" data-k="aud" ${d.aud === k ? 'checked' : ''}><span><b>${ic(a.icon, 'sm')}${a.label}${k === 'private' ? ' <span class="xs mut">(recommended)</span>' : ''}</b><span class="small mut">${a.desc}</span></span></label>`).join('')}`;
+  if (d.step === 3) body += `<p class="mut">Step 3 of 3 · A gentle morning nudge. Optional.</p><label class="sw"><input type="checkbox" data-on="ob" data-k="remOn" ${d.remOn ? 'checked' : ''}>Morning reminder</label><label class="f">Time<input id="ob-time" type="time" data-on="ob" data-k="time" value="${esc(d.time)}"></label><p class="xs mut">Simulated in the website. Your browser won\u2019t ask for notification permission.</p>`;
+  if (d.err) body += `<p class="err" role="alert">${esc(d.err)}</p>`;
+  setSheet(body, `${d.step > 1 ? '<button class="btn" data-act="ob-back">Back</button>' : '<button class="btn ghost" data-act="close">Skip</button>'}<button class="btn ${d.step === 3 ? 'lime' : 'dark'}" data-act="ob-next">${d.step === 3 ? 'Get started' : 'Continue'}</button>`);
+}
+
+/* ---------- actions ---------- */
+const A = {};
+const H = {};
+const rerender = () => { const top = stack[stack.length - 1]; render(); if (top?.render) top.render(); };
+const go = h => { if (location.hash === h) render(); else location.hash = h; };
+function notify(type, userId, text, postId) { S.notifications.push({id:uid('n'), type, userId, text, postId, at:new Date().toISOString(), read:false}); }
+
+A.close = () => closeSheet();
+A['close-then'] = el => { closeSheet(true); go(el.getAttribute('href')); };
+A['dismiss-rem'] = () => { S.remDismissed = today(); save(); render(); };
+A.like = el => {
+  const id = el.dataset.id, i = S.reactions.findIndex(r => r.postId === id && r.userId === ME);
+  if (i >= 0) S.reactions.splice(i, 1); else S.reactions.push({postId:id, userId:ME});
+  save(); render();
+};
+A.save = el => { const id = el.dataset.id, i = S.saved.indexOf(id); if (i >= 0) { S.saved.splice(i, 1); toast('Removed from saved'); } else { S.saved.push(id); toast('Saved to your profile'); } save(); render(); };
+A['del-comment'] = el => { S.comments = S.comments.filter(c => c.id !== el.dataset.id); save(); render(); toast('Comment deleted'); };
+
+/* friends */
+A.accept = el => { const f = S.friendships.find(x => x.id === el.dataset.id); if (!f) return; f.status = 'accepted'; f.at = new Date().toISOString(); S.notifications.forEach(n => { if (n.type === 'request' && n.userId === f.a) n.read = true; }); save(); render(); toast(`You and ${user(f.a).name} are now friends`); };
+A.decline = el => { const f = S.friendships.find(x => x.id === el.dataset.id); if (!f) return; S.friendships = S.friendships.filter(x => x !== f); save(); render(); toast('Request declined'); };
+A['add-friend'] = el => {
+  const id = el.dataset.id; if (friendship(ME, id)) return;
+  S.friendships.push({id:uid('f'), a:ME, b:id, status:'pending', by:ME, at:new Date().toISOString()});
+  save(); render(); toast(`Request sent to ${user(id).name}`);
+};
+A['cancel-req'] = el => { S.friendships = S.friendships.filter(x => x.id !== el.dataset.id); save(); render(); toast('Request canceled'); };
+A.unfriend = async el => {
+  const u = user(el.dataset.id);
+  if (!await confirmBox({title:`Remove ${u.name}?`, text:`${u.name} won\u2019t see your friends-only fits anymore, and you won\u2019t see theirs. They aren\u2019t notified.`, ok:'Remove friend', danger:true})) return;
+  S.friendships = S.friendships.filter(f => f !== friendship(ME, u.id)); save(); render(); toast(`Removed ${u.name}`);
+};
+
+/* posting */
+A.pick = async el => {
+  const r = await intakeImage(await pickFile(!!el.dataset.cam));
+  const d = ui.draft;
+  if (r.cancel) return;
+  if (r.error) { d.err = r.error; render(); toast(r.error, true); return; }
+  if (d.img && d.img.startsWith('idb:')) { idbDel(d.img.slice(4)); }
+  Object.assign(d, {img:r.ref, step:2, err:'', demo:false}); render();
+};
+A['demo-photo'] = () => { Object.assign(ui.draft, {img:'alex-hero', step:2, err:'', demo:true}); render(); };
+A['fit-mode'] = el => { ui.draft.fit = el.dataset.v; render(); };
+A.style = el => { const d = ui.draft, v = el.dataset.v; d.styles = d.styles.includes(v) ? d.styles.filter(s => s !== v) : [...d.styles, v]; render(); };
+A['remove-photo'] = () => { const d = ui.draft; if (d.img?.startsWith('idb:')) idbDel(d.img.slice(4)); Object.assign(d, {img:null, step:1}); render(); };
+A.step = el => { const d = ui.draft; if (+el.dataset.v > 1 && !d.img) return; d.step = +el.dataset.v; render(); };
+A.discard = async () => {
+  if (!await confirmBox({title:'Discard this fit?', text:'The photo and caption will be removed. Nothing was posted.', ok:'Discard', danger:true})) return;
+  const d = ui.draft; if (d.img?.startsWith('idb:')) idbDel(d.img.slice(4));
+  ui.draft = null; render(); toast('Draft discarded');
+};
+A.publish = () => {
+  const d = ui.draft; if (!d.img) return;
+  const now = new Date(), date = ymd(now);
+  const p = {id:uid('p'), authorId:ME, img:d.img, at:now.toISOString(), date, caption:d.caption.trim(), audience:d.audience, styles:d.styles, primary:!S.posts.some(x => x.authorId === ME && x.date === date), alt:d.demo ? 'Gray hoodie, gray sweatpants and high-top sneakers' : 'Your outfit photo', updatedAt:now.toISOString()};
+  S.posts.push(p);
+  S.suggestions.push(...Vision.suggest(p));
+  save(); d.step = 4; d.postId = p.id; render();
+  toast('Fit check posted');
+};
+A['post-done'] = () => { const id = ui.draft?.postId; ui.draft = null; go(id ? '#fit-' + id : '#today'); };
+
+/* suggestions */
+const sug = id => S.suggestions.find(s => s.id === id);
+A['sug-ok'] = el => {
+  const s = sug(el.dataset.id); if (!s) return;
+  S.tags.push({id:uid('t'), postId:s.postId, itemId:s.itemId, standalone:null, x:s.x, y:s.y, vis:'audience', createdAt:new Date().toISOString()});
+  S.suggestions = S.suggestions.filter(x => x !== s); save(); render();
+  toast(`Confirmed: ${itemTitle(item(s.itemId))} now has ${wearIndex().count.get(s.itemId)} wears`);
+};
+A['sug-no'] = el => { S.suggestions = S.suggestions.filter(x => x.id !== el.dataset.id); save(); render(); toast('Suggestion dismissed'); };
+A['sug-other'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'existing', cat:s.itemId ? item(s.itemId).category : s.category}); };
+A['sug-new'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'new', cropOffer:s.photo, form:{category:s.category, brand:'', name:'', color:s.color, notes:'', price:'', size:'', purchasedAt:'', photo:null}}); };
+A['sug-focus'] = el => { const s = sug(el.dataset.id); s.itemId ? A['sug-other'](el) : A['sug-new'](el); };
+
+/* tagging */
+A['stage-tap'] = (el, e) => {
+  if (e.target.closest('.hs')) return;
+  const r = el.querySelector('img').getBoundingClientRect();
+  const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  openTagSheet({postId:el.dataset.id, x:+x.toFixed(3), y:+y.toFixed(3)});
+};
+A['tag-list'] = () => openTagSheet({postId:route().id, x:.5, y:.5});
+A['edit-tag'] = el => { const t = S.tags.find(x => x.id === el.dataset.id); openTagSheet({postId:t.postId, tagId:t.id}); };
+A['td-mode'] = el => { TD.mode = el.dataset.v; TD.err = ''; drawTagSheet(); };
+A['td-pick'] = el => { TD.itemId = el.dataset.id; TD.err = ''; drawTagSheet(); };
+A['td-find'] = () => { const f = TD.form; TD.results = ProductSearch.search({text:f.name, category:f.category, brand:f.brand, color:f.color}); TD.none = false; drawTagSheet(); };
+A['td-prod'] = el => { TD.productId = el.dataset.id; TD.results = null; drawTagSheet(); };
+A['td-none'] = () => { TD.productId = null; TD.results = null; TD.none = true; drawTagSheet(); };
+A['td-unprod'] = () => { TD.productId = null; drawTagSheet(); };
+A['td-photo'] = async () => { const r = await intakeImage(await pickFile(false), 800); if (r.ref) { TD.form.photo = r.ref; drawTagSheet(); } else if (r.error) toast(r.error, true); };
+A['td-nophoto'] = () => { TD.form.photo = null; drawTagSheet(); };
+A['td-remove'] = async () => {
+  const t = S.tags.find(x => x.id === TD.tagId);
+  if (!await confirmBox({title:'Remove this tag?', text:t.itemId ? 'The item stays in your closet. This fit will no longer count as a wear for it.' : 'The tag will be removed from this fit.', ok:'Remove tag', danger:true})) return;
+  S.tags = S.tags.filter(x => x !== t); save(); closeSheet(true); TD = null; render(); toast('Tag removed');
+};
+A['td-save'] = () => {
+  const d = TD, p = post(d.postId);
+  let itemId = null, standalone = null;
+  if (d.mode === 'existing') { if (!d.itemId) { d.err = 'Choose an item from your closet, or switch to Add new item.'; return drawTagSheet(); } itemId = d.itemId; }
+  else {
+    if (!d.form.category) { d.err = 'Choose a category. Everything else is optional.'; drawTagSheet(); document.getElementById('td-category')?.focus(); return; }
+    if (d.addToCloset) { const it = newItemFrom(d.form, d.productId); S.items.push(it); itemId = it.id; }
+    else standalone = {category:d.form.category, brand:(d.form.brand || '').trim(), name:(d.form.name || '').trim(), color:(d.form.color || '').trim(), productId:d.productId || null};
+  }
+  const dup = itemId && S.tags.some(t => t.postId === p.id && t.itemId === itemId && t.id !== d.tagId);
+  if (d.tagId) Object.assign(S.tags.find(t => t.id === d.tagId), {itemId, standalone, vis:d.vis});
+  else S.tags.push({id:uid('t'), postId:p.id, itemId, standalone, x:d.x, y:d.y, vis:d.vis, createdAt:new Date().toISOString()});
+  if (d.sugId) S.suggestions = S.suggestions.filter(s => s.id !== d.sugId);
+  save(); closeSheet(true); TD = null; render();
+  if (itemId) { const n = wearIndex().count.get(itemId); toast(dup ? `Already tagged here. Still counts once (${plural(n, 'wear')})` : `Tagged. ${itemTitle(item(itemId))}: ${plural(n, 'wear')}`); }
+  else toast('Tagged on this fit only');
+};
+
+/* fit detail */
+A['open-tag'] = el => openTagView(S.tags.find(t => t.id === el.dataset.id), el.dataset.viewer || ME);
+A['fit-as'] = el => { ui.fitAs = el.dataset.v; render(); };
+A['del-post'] = async el => {
+  const p = post(el.dataset.id);
+  if (!await confirmBox({title:'Delete this fit?', text:'The photo, its tags, likes and comments will be deleted, and wear counts update. Closet items stay. This can\u2019t be undone.', ok:'Delete fit', danger:true})) return;
+  S.posts = S.posts.filter(x => x !== p); S.tags = S.tags.filter(t => t.postId !== p.id);
+  S.reactions = S.reactions.filter(r => r.postId !== p.id); S.comments = S.comments.filter(c => c.postId !== p.id);
+  S.suggestions = S.suggestions.filter(s => s.postId !== p.id); S.saved = S.saved.filter(x => x !== p.id);
+  if (p.img.startsWith('idb:') && !S.posts.some(x => x.img === p.img)) idbDel(p.img.slice(4));
+  if (p.primary) { const next = S.posts.filter(x => x.authorId === ME && x.date === p.date).sort((a, b) => a.at.localeCompare(b.at))[0]; if (next) next.primary = true; }
+  save(); ui.fitAs = 'me'; go('#profile'); toast('Fit deleted');
+};
+A.inspo = el => {
+  const t = S.tags.find(x => x.id === el.dataset.id), inf = tagInfo(t), p = post(t.postId);
+  S.inspo.push({id:uid('s'), from:p.authorId, postId:p.id, category:inf.category, brand:inf.brand, name:inf.name, color:inf.color});
+  save(); closeSheet(); toast('Saved to inspiration. It\u2019s not added to your closet.');
+};
+A['own-this'] = async el => {
+  const t = S.tags.find(x => x.id === el.dataset.id), inf = tagInfo(t);
+  closeSheet(true);
+  if (!await confirmBox({title:'Add to your closet?', text:`This creates a new item in your closet: ${itemTitle(inf)}${noBrand(inf.brand) ? '' : ' by ' + inf.brand}. It starts with zero wears. Nothing changes for ${user(post(t.postId).authorId).name}.`, ok:'Add to my closet'})) return;
+  const it = newItemFrom({category:inf.category, brand:inf.brand, name:inf.name, color:inf.color}, inf.productId); S.items.push(it); save(); render(); toast('Added to your closet');
+};
+
+/* closet */
+A.ctab = el => { ui.closetTab = el.dataset.v; go('#closet'); render(); };
+A['clear-filters'] = () => { Object.assign(ui, {cq:'', ccat:'', cbrand:'', ccolor:''}); render(); };
+A.period = el => { ui.period = el.dataset.v; render(); };
+A['brand-mode'] = el => { ui.brandMode = el.dataset.v; render(); };
+A['preview-public'] = () => { ui.viewAs = 'public'; go('#profile'); };
+A['add-item'] = () => openItemSheet(null, {onSave:it => go('#item-' + it.id)});
+A['edit-item'] = el => openItemSheet(el.dataset.id);
+A['if-find'] = () => { const f = IF.form; IF.results = ProductSearch.search({text:f.name, category:f.category, brand:f.brand, color:f.color}); IF.none = false; drawItemSheet(); };
+A['if-prod'] = el => { IF.productId = el.dataset.id; IF.results = null; drawItemSheet(); };
+A['if-none'] = () => { IF.productId = null; IF.results = null; IF.none = true; drawItemSheet(); };
+A['if-unprod'] = () => { IF.productId = null; drawItemSheet(); };
+A['if-photo'] = async () => { const r = await intakeImage(await pickFile(false), 800); if (r.ref) { IF.form.photo = r.ref; drawItemSheet(); } else if (r.error) toast(r.error, true); };
+A['if-nophoto'] = () => { IF.form.photo = null; drawItemSheet(); };
+A['if-save'] = () => {
+  const f = IF.form;
+  if (!f.category) { IF.err = 'Choose a category. Everything else is optional.'; drawItemSheet(); document.getElementById('if-category')?.focus(); return; }
+  let it;
+  if (IF.id) { it = item(IF.id); Object.assign(it, {category:f.category, brand:(f.brand || '').trim(), name:(f.name || '').trim(), color:(f.color || '').trim(), notes:(f.notes || '').trim(), size:(f.size || '').trim(), price:f.price === '' || f.price == null ? null : Math.max(0, Number(f.price)), purchasedAt:f.purchasedAt || '', photo:f.photo || null, productId:IF.productId}); }
+  else { it = newItemFrom(f, IF.productId); S.items.push(it); }
+  const cb = IF.onSave, editing = IF.id;
+  save(); closeSheet(true); IF = null; render();
+  toast(editing ? 'Item updated. Past tags stay linked.' : 'Added to your closet');
+  if (cb) cb(it);
+};
+A['find-for-item'] = el => { openItemSheet(el.dataset.id); A['if-find'](); };
+A['unlink-prod'] = el => { item(el.dataset.id).productId = null; save(); render(); toast('Product match removed. Brand-only now.'); };
+A['archive-item'] = el => { const it = item(el.dataset.id); it.archivedAt = it.archivedAt ? null : new Date().toISOString(); save(); render(); toast(it.archivedAt ? 'Archived. Wear history is kept.' : 'Back in your current closet'); };
+A['del-item'] = async el => {
+  const it = item(el.dataset.id), n = S.tags.filter(t => t.itemId === it.id).length;
+  if (!await confirmBox({title:`Delete ${itemTitle(it)}?`, text:`It leaves your closet and its wear history is removed.${n ? ` The ${plural(n, 'tag')} on your fits will stay as plain tags.` : ''} Archive instead if you just don\u2019t wear it anymore.`, ok:'Delete item', danger:true})) return;
+  S.tags.forEach(t => { if (t.itemId === it.id) { t.itemId = null; t.standalone = {category:it.category, brand:it.brand, name:it.name, color:it.color, productId:it.productId}; } });
+  S.items = S.items.filter(x => x !== it); if (it.photo?.startsWith('idb:')) idbDel(it.photo.slice(4));
+  save(); go('#closet'); toast('Item deleted');
+};
+A['merge-item'] = el => {
+  const it = item(el.dataset.id), others = activeItems(ME).filter(i => i.id !== it.id).sort((a, b) => (a.category === it.category ? -1 : 1) - (b.category === it.category ? -1 : 1));
+  sheet({title:'Merge a duplicate', body:`<p class="small mut">Pick the duplicate of <b>${esc(itemTitle(it))}</b>. Its tags move here, then the duplicate is deleted. Wear counts combine, counting each fit once.</p>
+    <div class="list">${others.map(o => `<button class="li" data-act="merge-pick" data-a="${it.id}" data-b="${o.id}"><span class="th">${itemPic(o)}</span><span class="tx"><b>${esc(itemTitle(o))}</b><small>${esc(o.brand || 'No brand')} · ${esc(o.category)} · ${plural(wearIndex().count.get(o.id) || 0, 'wear')}</small></span></button>`).join('')}</div>`});
+};
+A['merge-pick'] = async el => {
+  const a = item(el.dataset.a), b = item(el.dataset.b);
+  closeSheet(true);
+  if (!await confirmBox({title:'Merge these items?', text:`${itemTitle(b)} will be merged into ${itemTitle(a)} and deleted. This can\u2019t be undone.`, ok:'Merge', danger:true})) return;
+  S.tags.forEach(t => { if (t.itemId === b.id) t.itemId = a.id; });
+  S.items = S.items.filter(x => x !== b); save(); render(); toast(`Merged. ${itemTitle(a)} now has ${plural(wearIndex().count.get(a.id) || 0, 'wear')}`);
+};
+
+/* haul */
+const hf = () => ui.haulForm;
+A['hf-find'] = () => { const f = hf(); ui.haulResults = ProductSearch.search({text:f.name, category:f.category, brand:f.brand, color:f.color}); ui.haulNone = false; render(); };
+A['hf-prod'] = el => { hf().productId = el.dataset.id; ui.haulResults = null; render(); };
+A['hf-none'] = () => { hf().productId = null; ui.haulResults = null; ui.haulNone = true; render(); };
+A['hf-unprod'] = () => { hf().productId = null; render(); };
+A['hf-photo'] = async () => { const r = await intakeImage(await pickFile(false), 800); if (r.ref) { hf().photo = r.ref; render(); } else if (r.error) toast(r.error, true); };
+A['hf-nophoto'] = () => { hf().photo = null; render(); };
+A['haul-add'] = () => {
+  const f = hf();
+  if (!f.category) { ui.haulErr = 'Choose a category. Everything else is optional.'; render(); document.getElementById('hf-category')?.focus(); return; }
+  if (ui.haulEdit) { Object.assign(ui.haul.find(h => h.tmp === ui.haulEdit), f); toast('Item updated'); }
+  else { ui.haul.push({tmp:uid('h'), ...f}); toast('Added to the list'); }
+  ui.haulForm = {}; ui.haulEdit = null; ui.haulErr = ''; ui.haulResults = null; ui.haulNone = false; render();
+  document.getElementById('hf-category')?.focus();
+};
+A['haul-edit'] = el => { const h = ui.haul.find(x => x.tmp === el.dataset.id); ui.haulForm = {...h}; ui.haulEdit = h.tmp; render(); document.getElementById('hf-category')?.focus(); };
+A['haul-cancel'] = () => { ui.haulForm = {}; ui.haulEdit = null; render(); };
+A['haul-del'] = el => { ui.haul = ui.haul.filter(x => x.tmp !== el.dataset.id); render(); toast('Removed from the list'); };
+A['haul-clear'] = async () => { if (await confirmBox({title:'Clear the list?', text:'Items you haven\u2019t saved will be removed.', ok:'Clear', danger:true})) { ui.haul = []; render(); } };
+A['haul-save'] = () => {
+  const n = ui.haul.length;
+  ui.haul.forEach(h => S.items.push(newItemFrom(h, h.productId)));
+  ui.haul = []; ui.haulForm = {}; save(); ui.closetTab = 'items'; ui.csort = 'recent'; go('#closet');
+  toast(`${plural(n, 'item')} added. Owned counts updated, wears start at zero.`);
+};
+
+/* discover / profile */
+A.dfilter = el => { ui.dfilter = el.dataset.v; render(); };
+A['clear-discover'] = () => { ui.dq = ''; ui.dfilter = 'All'; render(); };
+A['view-as'] = el => { ui.viewAs = el.dataset.v; render(); };
+A.ptab = el => { ui.ptab = el.dataset.v; render(); };
+A.paud = el => { ui.paud = el.dataset.v; render(); };
+A.cal = el => { const b = ui.calMonth ? parseYmd(ui.calMonth) : new Date(); b.setDate(1); b.setMonth(b.getMonth() + Number(el.dataset.v)); ui.calMonth = ymd(b); ui.calDay = null; render(); };
+A['cal-day'] = el => { ui.calDay = el.dataset.v; render(); };
+A['inspo-del'] = el => { S.inspo = S.inspo.filter(x => x.id !== el.dataset.id); save(); render(); };
+A['edit-profile'] = () => {
+  const u = me(); let st = {name:u.name, handle:u.handle, bio:u.bio, color:u.color, err:{}};
+  const colors = ['#F2CC6B','#BFD7EA','#E8C4B8','#D9CFF2','#CFE3C8','#F2DDB0','#F5C8D5','#C9D4D9'];
+  const draw = () => setSheet(`
+    <div class="row">${av({name:st.name || '?', color:st.color}, 'lg')}<div class="row" role="group" aria-label="Avatar color" style="gap:6px">${colors.map(c => `<button class="av sm" style="background:${c};cursor:pointer;${st.color === c ? 'outline:2px solid var(--ink);outline-offset:2px' : ''}" data-act="ep-color" data-v="${c}" aria-label="Avatar color ${c}" aria-pressed="${st.color === c}"></button>`).join('')}</div></div>
+    <label class="f">Display name<input id="ep-name" type="text" data-on="ep" data-k="name" value="${esc(st.name)}" maxlength="30" required>${st.err.name ? `<span class="err">${st.err.name}</span>` : ''}</label>
+    <label class="f">Username <small>3 to 20 letters, numbers, dots or underscores</small><input id="ep-handle" type="text" data-on="ep" data-k="handle" value="${esc(st.handle)}" maxlength="20" autocapitalize="off">${st.err.handle ? `<span class="err">${st.err.handle}</span>` : ''}</label>
+    <label class="f">Bio <small>Optional</small><textarea id="ep-bio" data-on="ep" data-k="bio" maxlength="120">${esc(st.bio)}</textarea></label>`, `<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="ep-save">Save</button>`);
+  const e = sheet({title:'Edit profile', body:''}); e.render = draw; draw();
+  H.ep = el => { st[el.dataset.k] = el.value; };
+  A['ep-color'] = el => { st.color = el.dataset.v; draw(); };
+  A['ep-save'] = () => {
+    st.err = {};
+    if (!st.name.trim()) st.err.name = 'Enter a display name.';
+    const h = st.handle.trim().toLowerCase();
+    if (!/^[a-z0-9._]{3,20}$/.test(h)) st.err.handle = 'Use 3 to 20 letters, numbers, dots or underscores.';
+    else if (S.users.some(x => x.id !== ME && x.handle === h)) st.err.handle = 'That username is taken.';
+    if (Object.keys(st.err).length) return draw();
+    Object.assign(u, {name:st.name.trim(), handle:h, bio:st.bio.trim(), color:st.color}); save(); closeSheet(true); render(); toast('Profile updated');
+  };
+};
+
+/* activity */
+A['notif-toggle'] = el => { const n = S.notifications.find(x => x.id === el.dataset.id); n.read = !n.read; save(); render(); };
+A['notif-open'] = el => { const n = S.notifications.find(x => x.id === el.dataset.id); n.read = true; save(); go(el.getAttribute('href')); };
+A['read-all'] = () => { S.notifications.forEach(n => { n.read = true; }); save(); render(); };
+A['clear-notifs'] = async () => { if (await confirmBox({title:'Clear all activity?', text:'All demo notifications will be removed.', ok:'Clear all', danger:true})) { S.notifications = []; save(); render(); } };
+
+/* settings */
+A.onboarding = () => openOnboarding();
+A['ob-back'] = () => { OB.step--; OB.err = ''; drawOb(); };
+A['ob-next'] = () => {
+  if (OB.step === 1) { const h = OB.handle.trim().toLowerCase(); if (!OB.name.trim()) { OB.err = 'Enter a display name.'; return drawOb(); } if (!/^[a-z0-9._]{3,20}$/.test(h)) { OB.err = 'Usernames use 3 to 20 letters, numbers, dots or underscores.'; return drawOb(); } }
+  OB.err = '';
+  if (OB.step < 3) { OB.step++; return drawOb(); }
+  Object.assign(me(), {name:OB.name.trim(), handle:OB.handle.trim().toLowerCase(), defaultAudience:OB.aud, reminderOn:OB.remOn, reminderTime:OB.time || '08:00'});
+  save(); closeSheet(true); ui.draft = null; go('#post'); toast('All set. Time for your first fit check.');
+};
+A.export = async () => {
+  const json = JSON.stringify(S, null, 2);
+  try { await navigator.clipboard.writeText(json); toast('Demo data copied to clipboard'); }
+  catch (e) { sheet({title:'Your demo data', body:`<p class="small mut">Copying isn\u2019t allowed here. Select the text below and copy it.</p><textarea readonly style="min-height:300px;font-size:12px;font-family:ui-monospace,monospace">${esc(json)}</textarea>`}); }
+};
+A.reset = async () => {
+  if (!await confirmBox({title:'Reset the demo?', text:'Every change you made, including uploaded photos, new items and posts, will be erased and the sample data restored.', ok:'Reset demo', danger:true})) return;
+  await idbClear(); imgCache.clear(); S = seed(); ui = freshUi(); save(); go('#today'); toast('Demo reset');
+};
+
+/* ---------- input handlers ---------- */
+H.caption = el => { ui.draft.caption = el.value; };
+H['draft-aud'] = el => { ui.draft.audience = el.value; };
+H['td-q'] = el => { TD.q = el.value; drawTagSheet(); };
+H['td-cat'] = el => { TD.cat = el.value; drawTagSheet(); };
+H['td-f'] = el => { TD.form[el.dataset.k] = el.value; if (el.dataset.k === 'category') { TD.err = ''; drawTagSheet(); } };
+H['td-vis'] = el => { TD.vis = el.value; };
+H['td-closet'] = el => { TD.addToCloset = el.checked; drawTagSheet(); };
+H['td-crop'] = el => { TD.form.photo = el.checked ? TD.cropOffer : null; drawTagSheet(); };
+H['if-f'] = el => { IF.form[el.dataset.k] = el.value; };
+H['if-crop'] = el => { IF.form.photo = el.checked ? IF.cropOffer : null; drawItemSheet(); };
+H['hf-f'] = el => { hf()[el.dataset.k] = el.value; };
+H['show-tags'] = el => { ui.showTags = el.checked; render(); };
+H['fit-aud'] = async el => {
+  const p = post(el.dataset.id), v = el.value, prev = p.audience;
+  const order = {private:0, friends:1, public:2};
+  if (order[v] > order[prev] && !await confirmBox({title:`Share with ${AUD[v].label.toLowerCase()}?`, text:`${AUD[v].desc} Item tags set to private stay hidden.`, ok:`Change to ${AUD[v].label}`})) { el.value = prev; return; }
+  p.audience = v; p.updatedAt = new Date().toISOString(); save(); render(); toast(`This fit is now ${AUD[v].label}`);
+};
+H.cq = el => { ui.cq = el.value; render(); };
+H.cfilter = el => { ui[el.dataset.k] = el.value; render(); };
+H['show-arch'] = el => { ui.showArch = el.checked; render(); };
+H['item-share'] = el => { item(el.dataset.id).share = el.value; save(); render(); toast(el.value === 'private' ? 'Item is private on every fit' : 'Item follows each fit\u2019s audience'); };
+H.share = el => { me()[el.dataset.k] = el.checked; save(); render(); toast(el.checked ? 'Shown on your profile' : 'Hidden from your profile'); };
+H.dq = el => { ui.dq = el.value; render(); };
+H.pq = el => { ui.pq = el.value; render(); };
+H.set = el => { me()[el.dataset.k] = el.checked; save(); render(); };
+H['def-aud'] = el => { me().defaultAudience = el.value; save(); render(); toast(`New fits default to ${AUD[el.value].label}. Existing fits keep their audience.`); };
+H['rem-time'] = el => { if (el.value) { me().reminderTime = el.value; save(); } };
+H.ob = el => { OB[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; };
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t || t.disabled) return;
+  const f = A[t.dataset.act]; if (!f) return;
+  if (t.tagName === 'A' && !['close-then','notif-open'].includes(t.dataset.act)) return;
+  e.preventDefault(); f(t, e);
+});
+const TEXTY = /^(text|search|number|date|time)$/;
+document.addEventListener('input', e => { const t = e.target; if (!t.dataset.on || !(TEXTY.test(t.type) || t.tagName === 'TEXTAREA')) return; H[t.dataset.on]?.(t, e); });
+document.addEventListener('change', e => { const t = e.target; if (!t.dataset.on || TEXTY.test(t.type) || t.tagName === 'TEXTAREA') return; H[t.dataset.on]?.(t, e); });
+document.addEventListener('submit', e => {
+  const f = e.target; if (f.dataset.form !== 'comment') return; e.preventDefault();
+  const inp = f.querySelector('input'), txt = inp.value.trim(); if (!txt) return;
+  S.comments.push({id:uid('k'), postId:f.dataset.id, userId:ME, text:txt.slice(0, 200), at:new Date().toISOString()});
+  save(); render(); toast('Comment added');
+});
+window.addEventListener('hashchange', () => { while (stack.length) closeSheet(true); const r = route(); if (r.v !== 'fit') ui.fitAs = 'me'; if (r.v !== 'profile') ui.viewAs = 'me'; if (r.v === 'post' && ui.draft?.step === 4) ui.draft = null; render(); });
+
+/* ---------- boot ---------- */
+async function start(d) {
+  S = load() || d?.S || seed();
+  save();
+  $('#brandlist').innerHTML = BRANDS.map(b => `<option value="${esc(b)}">`).join('');
+  await hydrateIdb();
+  render();
+  window.claude?.hot?.snapshot?.(() => ({S}));
+}
+const hot = window.claude?.hot;
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
