@@ -51,9 +51,29 @@ When someone posts a fit, the AI scan keeps going on the server even if they clo
 
 Without these two steps the app still resumes an unfinished scan when it reopens, but that scan runs again and counts toward the free plan's 3 a day.
 
+## 4c. Waitlist, brand leads and the back office
+
+The homepage waitlist and the For brands form save to the `signups` table. Visitors can add a row but can't read any. Someone who joins the waitlist twice is kept once.
+
+1. **Database:** SQL Editor > New query: paste `supabase/migrations/20261224000000_admin_signups.sql` and press **Run**.
+2. **Make yourself an admin:** sign up in the app first, then run (with your email):
+   ```sql
+   insert into public.admins (user_id) select id from auth.users where email = 'you@example.com' on conflict do nothing;
+   ```
+3. Open `admin.html` and sign in with your app account. Waitlist and Brand leads now list real signups, and lead status changes are saved. The other back office pages are still demo data.
+
+## 4d. Sending email from fridaylooks.com
+
+Sign-up confirmations and password resets go out through Resend instead of Supabase's test sender, which only allows a few emails an hour.
+
+1. **Resend** (resend.com, free: 3,000 emails a month, 100 a day): add the domain `fridaylooks.com`, then add the DNS records it shows in **Namecheap > Domain List > fridaylooks.com > Advanced DNS** (an MX and a TXT on the `send` host, and a TXT on `resend._domainkey`). Wait for Resend to say **Verified**.
+2. In Resend, create an API key with **Sending access** for fridaylooks.com.
+3. **Supabase > Authentication > Emails > SMTP Settings:** turn on custom SMTP. Sender email `hello@fridaylooks.com`, sender name `Friday Looks`, host `smtp.resend.com`, port `465`, username `resend`, password = the Resend API key.
+4. **Authentication > Rate Limits:** raise "Rate limit for sending emails" (for example to 100 an hour).
+
 ## 5. Things to know
 
-- **Email:** Supabase's built-in email sender is rate limited (a few emails an hour) and meant for testing. Before a real launch, add your own SMTP sender under **Authentication > Emails > SMTP Settings** (Resend, Postmark and others have free tiers).
+- **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.
 - **Who sees what:** fits are Just me, Friends or Public. Friends-only fits, their photos, tags and comments are only readable by accepted friends. Private tags and private closet items are never sent to anyone else. Notifications are written by the database, so nobody can fake one.
 - **Deleting an account** (Settings > Delete my account) removes the person's photos and every row they own.
 - **Free plan limits:** 500 MB database, 1 GB photo storage, 500,000 function calls a month. Free projects pause after a week with no activity. Upgrade to Pro before launch to avoid that.

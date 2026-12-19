@@ -155,12 +155,14 @@ dialog{border-radius:var(--fl-r-lg);border-color:var(--fl-line-strong)}
   <div class="foot"><a href="index.html">View site</a><a href="app.html#today">Open the app</a><a href="brands.html">Brands page</a></div>
  </aside>
  <main id="main" tabindex="-1">
-  <p class="demo"><svg class="i" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><span><b>Mock back office.</b> Numbers and people here are made up, except signups sent from this browser's own forms (marked <i>this browser</i>). This page is public on GitHub Pages and has no real login, so don't put real customer data in it until it's backed by a server.</span></p>
+  <div class="demo"><svg class="i" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><div id="authBar" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;flex:1"></div></div>
   <div id="view"></div>
  </main>
 </div>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="js/config.js"></script>
+<script src="js/vendor/supabase-2.120.1.js"></script>
 <script src="js/admin.js"></script>
 </body>
 </html>
