@@ -219,6 +219,29 @@ async function forecast(lat, lon, start, end) {
   return d.time.map((date, i) => ({date, hi: Math.round(d.temperature_2m_max[i]), lo: Math.round(d.temperature_2m_min[i]), sky: SKY(d.weather_code[i])}))
     .filter(x => Number.isFinite(x.hi));
 }
+// Usual weather for dates beyond the forecast: the same dates in each of the last 3 years
+// (Open-Meteo historical archive, free, no key), averaged. Sky is the most common one.
+async function typical(lat, lon, start, end) {
+  const shift = (ymd, y) => { const [Y, M, D] = ymd.split('-').map(Number); const d = new Date(Date.UTC(Y - y, M - 1, Math.min(D, M === 2 ? 28 : D))); return d.toISOString().slice(0, 10); };
+  const n = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
+  const recent = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10); // the archive runs a few days behind
+  let base = 1; while (shift(end, base) > recent) base++;
+  const years = await Promise.all([base, base + 1, base + 2].map(async y => {
+    const u = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&start_date=${shift(start, y)}&end_date=${shift(end, y)}&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto`;
+    const r = await fetch(u).catch(() => null);
+    return r?.ok ? (await r.json()).daily : null;
+  }));
+  const got = years.filter(d => d?.time?.length);
+  if (!got.length) return [];
+  return [...Array(n)].map((_, i) => {
+    const date = new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10);
+    const hi = got.map(d => d.temperature_2m_max[i]).filter(Number.isFinite), lo = got.map(d => d.temperature_2m_min[i]).filter(Number.isFinite);
+    const skies = got.map(d => d.weather_code[i]).filter(Number.isFinite).map(SKY);
+    const sky = skies.sort((a, b) => skies.filter(x => x === b).length - skies.filter(x => x === a).length)[0] || '';
+    const avg = a => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
+    return hi.length ? {date, hi: avg(hi), lo: lo.length ? avg(lo) : avg(hi) - 10, sky, typical: true} : null;
+  }).filter(Boolean);
+}
 // Place search for trips (Open-Meteo geocoding, free, no key).
 async function places(q) {
   const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim().slice(0, 80))}&count=6&language=en&format=json`);
@@ -243,7 +266,7 @@ function setUser(u) { user = u; me = u?.id || null; snap = new Map(); privSnap =
 window.FLCloud = {
   auth, setUser, get me() { return me; }, get email() { return user?.email || ''; },
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
-  upload, sign, remove, searchPeople, ai, pro, forecast, places,
+  upload, sign, remove, searchPeople, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),
   onError: fn => { onError = fn; }
 };

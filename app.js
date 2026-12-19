@@ -2414,14 +2414,14 @@ V.trip = ({id}) => {
   const row = (k, pic, label, sub) => `<label class="li packrow ${ch.has(k) ? 'done' : ''}"><input type="checkbox" data-on="trip-check" data-id="${t.id}" data-k="${esc(k)}" ${ch.has(k) ? 'checked' : ''}>${pic}<span class="tx"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span></label>`;
   const clothes = P.pack.map(item).filter(Boolean);
   return head + actions + err + `
-  ${P.weatherNote ? `<div class="note" style="margin-top:14px">${ic('sun', 'sm')}<span>${esc(P.weatherNote)}</span></div>` : ''}
+  ${P.weatherNote ? `<div class="note" style="margin-top:14px">${ic('sun', 'sm')}<span>${esc(P.weatherNote)}${wxSplit(P.days)}</span></div>` : ''}
   <section class="sec card pad stack"><div class="row between"><h2>Packing list</h2><span class="small mut">${done} of ${keys.length} packed</span></div>
     <div class="tr" style="height:6px;border-radius:9px;background:var(--soft);overflow:hidden"><i style="display:block;height:100%;width:${keys.length ? done / keys.length * 100 : 0}%;background:#fff"></i></div>
     <h3>Clothes (${clothes.length})</h3><div class="list">${clothes.map(i => row('i:' + i.id, `<span class="th">${itemPic(i)}</span>`, esc(itemTitle(i)), esc(i.category))).join('')}</div>
     ${P.extras.length ? `<h3>Don\u2019t forget</h3><div class="list">${P.extras.map(x => row('x:' + x, '', esc(x), '')).join('')}</div>` : ''}
     ${P.tip ? `<p class="small mut">${ic('spark', 'sm')} ${esc(P.tip)}</p>` : ''}</section>
-  <section class="sec stack"><h2>Outfits, day by day</h2><div class="plan">${P.days.map(o => { const items = o.itemIds.map(item).filter(Boolean); return items.length < 2 ? '' : `<div class="card pad stack" style="gap:8px"><div class="row between"><b>${parseYmd(o.date).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'})}</b>${o.wx ? `<span class="xs mut">${o.wx.hi}\u00b0 · ${esc(o.wx.sky)}</span>` : ''}</div>${outfitHtml({items})}<p class="xs mut">${esc(o.why)}</p></div>`; }).join('')}</div>
-    <p class="xs mut">Made by AI from your closet${P.days.some(o => o.wx) ? ' and the forecast' : ''}, ${rel(P.at)}. Days too far ahead for a forecast use the usual weather there.</p></section>`;
+  <section class="sec stack"><h2>Outfits, day by day</h2><div class="plan">${P.days.map(o => { const items = o.itemIds.map(item).filter(Boolean); return items.length < 2 ? '' : `<div class="card pad stack" style="gap:8px"><div class="row between"><b>${parseYmd(o.date).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'})}</b>${o.wx ? `<span class="row" style="gap:8px"><span class="xs mut">${o.wx.typical ? '~' : ''}${o.wx.hi}\u00b0 · ${esc(o.wx.sky)}</span>${wxTag(o.wx)}</span>` : `<span class="pill xs wxk none">No weather</span>`}</div>${outfitHtml({items})}<p class="xs mut">${esc(o.why)}</p></div>`; }).join('')}</div>
+    <p class="xs mut">Made by AI from your closet${P.days.some(o => o.wx) ? ' and the weather' : ''}, ${rel(P.at)}. <b>Forecast</b> days use the live forecast. <b>Typical</b> days are too far ahead for a forecast, so they use the usual weather on those dates in recent years. Tap Pack again closer to the trip for the real forecast.</p></section>`;
 };
 let TR = null; // trip draft
 function openTripSheet(t) {
@@ -2463,6 +2463,10 @@ A['tr-save'] = () => {
   S.trips = S.trips.slice(-30);
   save(); closeSheet(true); go('#trip-' + t.id); makeTrip(t);
 };
+const wxSplit = days => { const f = days.filter(o => o.wx && !o.wx.typical).length, ty = days.filter(o => o.wx?.typical).length;
+  return f && ty ? `<br><span class="xs mut">${f} ${f === 1 ? 'day' : 'days'} from the forecast, ${ty} from typical weather.</span>` : ty ? `<br><span class="xs mut">Too far ahead for a forecast, so this is typical weather for these dates.</span>` : f ? `<br><span class="xs mut">From the forecast.</span>` : ''; };
+const tripDays = t => { const out = []; for (let d = parseYmd(t.start); ymd(d) <= t.end && out.length < 14; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(ymd(d)); return out; };
+const wxTag = wx => wx.typical ? `<span class="pill xs wxk typ" title="No forecast yet. This is the usual weather on these dates in recent years.">Typical</span>` : `<span class="pill xs wxk fc" title="From the weather forecast">Forecast</span>`;
 async function makeTrip(t) {
   if (!CLOUD || ui.tripBusy) return;
   ui.tripBusy = t.id; ui.tripErr = ''; aiStart.set('trip' + t.id, Date.now()); rerender();
@@ -2470,8 +2474,11 @@ async function makeTrip(t) {
     let days = [];
     const max = ymd(ago(-15)); // the forecast reaches about 16 days out
     if (t.start <= max) days = await CLOUD.forecast(t.place.lat, t.place.lon, t.start < today() ? today() : t.start, t.end < max ? t.end : max).catch(() => []);
+    // Days the forecast doesn't reach get the usual weather: the same dates in recent years.
+    const have = new Set(days.map(d => d.date)), rest = tripDays(t).filter(d => !have.has(d) && d >= today());
+    if (rest.length) days = days.concat((await CLOUD.typical(t.place.lat, t.place.lon, rest[0], rest[rest.length - 1]).catch(() => [])).filter(d => rest.includes(d.date)));
     const r = await CLOUD.ai('pack', {closet:aiCloset(), place:[t.place.name, t.place.area].filter(Boolean).join(', '), start:t.start, end:t.end, days, notes:t.notes});
-    const wx = new Map(days.map(d => [d.date, {hi:d.hi, lo:d.lo, sky:d.sky}]));
+    const wx = new Map(days.map(d => [d.date, {hi:d.hi, lo:d.lo, sky:d.sky, typical:!!d.typical}]));
     const cur = trip(t.id);
     if (cur) { cur.plan = {at:new Date().toISOString(), weatherNote:r.weatherNote, tip:r.tip, days:(r.days || []).map(o => ({...o, wx:wx.get(o.date) || null})), pack:r.pack || [], extras:r.extras || []}; cur.checked = []; save(); }
   } catch (e) { if (!onProError(e)) { ui.tripErr = e.message || 'AI couldn\u2019t pack for this trip right now.'; ui.tripErrId = t.id; } }

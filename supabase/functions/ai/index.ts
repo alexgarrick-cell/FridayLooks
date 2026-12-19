@@ -305,20 +305,22 @@ async function pack(client: Anthropic, body: any) {
   if (n > 14) throw Object.assign(new Error("Trips can be up to 14 days."), { status: 400 });
   const dates = [...Array(n)].map((_, i) => new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10));
   const wx = new Map((Array.isArray(body.days) ? body.days : []).map(dayFrom).filter((d: any) => isDate(d.date)).map((d: any) => [d.date, d]));
+  const typ = new Set((Array.isArray(body.days) ? body.days : []).filter((d: any) => d?.typical === true).map((d: any) => clean(d?.date, 10)));
   const place = clean(body.place, 100) || "somewhere", notes = clean(body.notes, 300);
   const month = new Date(Date.parse(start)).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
   const system = `${STYLIST}
 - You are packing for a trip. Plan one outfit per day, then list every closet item to pack.
 - Pack light: re-wear bottoms, shoes and layers across days, and aim for a carry-on when the trip allows. Two or three pairs of shoes at most.
 - Fit the outfits to the trip's plans when given (a wedding, hiking, meetings, the beach).
-- Days without a forecast: use the usual weather for ${place} in ${month}, and say so in weather_note.
+- Each day says whether its weather is the FORECAST or TYPICAL (the usual weather on that date in recent years, because it's too far ahead to forecast). Days with neither: use the usual weather for ${place} in ${month}.
+- weather_note: one sentence on what to expect. Make the difference clear: say "the forecast shows" only for forecast days, and "it's usually" for typical days.
 - extras: up to 10 non-clothing things people often forget for this kind of trip (like a charger, sunscreen, an umbrella). Short names, no brands.
 
 The closet:
 ${closetText(closet)}`;
   const text = `Trip to ${place}, ${start} to ${end} (${n} ${n === 1 ? "day" : "days"}).${notes ? ` About the trip: ${notes}` : ""}
 Days, using each date exactly as written in "days":
-${dates.map((d) => `- ${d}: ${wx.has(d) ? wxText(wx.get(d) as any) : "no forecast yet"}`).join("\n")}`;
+${dates.map((d) => `- ${d}: ${wx.has(d) ? `${typ.has(d) ? "TYPICAL, usually" : "FORECAST,"} ${wxText(wx.get(d) as any)}` : "no weather data"}`).join("\n")}`;
   const out = await ask(client, system, [{ type: "text", text }], PACK_SCHEMA);
   const k = keeper(closet), ds = new Set(dates), seen = new Set<string>();
   const days = (out.days || []).filter((o: any) => ds.has(o.date) && !seen.has(o.date) && seen.add(o.date)).map((o: any) => ({ date: o.date, ...k(o) })).filter((o: any) => o.itemIds.length >= 2)
