@@ -18,7 +18,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Geist,Inter,s
 h1,h2,h3{margin:0;letter-spacing:-.035em;line-height:1.04}
 p{margin:0}a{color:inherit}img{display:block;max-width:100%}
 :focus-visible{outline:3px solid #B8502F;outline-offset:3px;border-radius:8px}
-.wrap{max-width:1200px;margin:0 auto;padding:0 20px}
+.wrap{width:100%;margin:0;padding:0 clamp(20px,5vw,120px)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 24px;border-radius:999px;font-weight:650;font-size:16px;text-decoration:none;border:1.5px solid var(--ink);transition:transform .12s ease}
 .btn:active{transform:scale(.97)}
 .btn.lime{background:var(--lime);color:#2A1E17;border-color:#2A1E17}

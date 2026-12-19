@@ -507,7 +507,7 @@ V.today = () => {
 const fmtTime = t => { const [h, m] = (t || '08:00').split(':').map(Number); const d = new Date(); d.setHours(h, m); return d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'}); };
 
 function dayLabel(d) { const n = dayDiff(today(), d); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n < 7 ? parseYmd(d).toLocaleDateString('en-US', {weekday:'long'}) : fmtDay(d, {weekday:'short', month:'short', day:'numeric'}); }
-function feedByDay(list) { let last = ''; return list.map(p => { const l = dayLabel(p.date), h = l !== last ? `<h2 class="day">${l}</h2>` : ''; last = l; return h + postCard(p); }).join(''); }
+function feedByDay(list) { let last = ''; return '<div class="feedgrid">' + list.map(p => { const l = dayLabel(p.date), h = l !== last ? `<h2 class="day">${l}</h2>` : ''; last = l; return h + postCard(p); }).join('') + '</div>'; }
 function postCard(p) {
   const a = user(p.authorId), liked = S.reactions.some(r => r.postId === p.id && r.userId === ME), saved = S.saved.includes(p.id);
   const tg = visibleTags(ME, p).length, cms = S.comments.filter(c => c.postId === p.id);
