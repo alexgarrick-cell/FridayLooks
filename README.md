@@ -10,6 +10,7 @@ This is a static mock. There is no backend; all data in the app is demo data kep
 | --- | --- |
 | `index.html` | Marketing homepage that explains the app, with screenshots |
 | `brands.html` | "For brands" page pitching sponsored fits and affiliate partnerships, with a partner inquiry form |
+| `admin.html` + `js/admin.js` | Back office (mock): waitlist, brand leads, campaigns, affiliate, Premium, moderation. Not linked from the site and marked noindex, but **not secured**, so keep real data out of it until it has a real login |
 | `js/waitlist.js` | Handles the waitlist and brand inquiry forms (Formspree) |
 | `app.html` + `app.js` | Clickable web app prototype (feed, fit check posting, tagging, closet, insights, plus the money-making mockups below) |
 | `img/` | Sample outfit photos and closet item crops used by the prototype |
