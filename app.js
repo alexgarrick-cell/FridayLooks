@@ -212,7 +212,7 @@ function seed() {
     {id:uid('n'), type:'reminder', text:'Morning reminder: take today\u2019s fit check whenever you\u2019re ready.', at:ago(0, 8).toISOString(), read:true},
     {id:uid('n'), type:'accepted', userId:'u5', text:'accepted your friend request', at:ago(40).toISOString(), read:true}
   ];
-  return {v:1, users, friendships, items, posts, tags, reactions, comments, notifications, saved:['ri1'], inspo:[], suggestions:[], remDismissed:''};
+  return {v:1, users, friendships, items, posts, tags, reactions, comments, notifications, saved:['ri1'], inspo:[], suggestions:[], remDismissed:'', hiddenAds:[], adLikes:[], premium:false};
 }
 
 /* ---------- lookups ---------- */
@@ -436,10 +436,10 @@ async function intakeImage(file, max = 1200) {
 const NAV = [['today','Feed','home'],['people','Friends','users'],['post','Fit check','plus'],['closet','Closet','hanger'],['profile','Profile','user']];
 function route() {
   const h = (location.hash || '#today').slice(1);
-  const m = h.match(/^(fit|tag|item|user)-(.+)$/);
+  const m = h.match(/^(fit|tag|item|user|shop)-(.+)$/);
   return m ? {v:m[1], id:m[2]} : {v:h || 'today'};
 }
-const tabFor = v => ({fit:'', tag:'post', item:'closet', haul:'closet', insights:'closet', user:'people', discover:'', activity:'', settings:'profile'}[v] ?? v);
+const tabFor = v => ({fit:'', tag:'post', item:'closet', haul:'closet', insights:'closet', user:'people', discover:'', activity:'', settings:'profile', premium:'profile', shop:''}[v] ?? v);
 let lastHash = null;
 function render() {
   const r = route(), view = V[r.v] || V.today;
@@ -449,9 +449,9 @@ function render() {
   $('#main').innerHTML = view(r);
   const tab = tabFor(r.v), n = unread();
   $('#tabs').innerHTML = NAV.map(([k, l, i]) => `<a href="#${k}" class="${k === 'post' ? 'pp' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${k === 'post' ? `<span class="c">${ic(i)}</span><span>${l}</span>` : ic(i) + `<span>${l}</span>`}</a>`).join('');
-  $('#railLinks').innerHTML = [...NAV.filter(x => x[0] !== 'post'), null, ['people','People','users'], ['activity','Activity','bell'], ['settings','Settings','gear']].map(x => !x ? '<hr>' :
+  $('#railLinks').innerHTML = [...NAV.filter(x => x[0] !== 'post'), null, ['people','People','users'], ['activity','Activity','bell'], ['settings','Settings','gear'], ['premium','Premium','spark']].map(x => !x ? '<hr>' :
     `<a class="l" href="#${x[0]}" ${tab === x[0] ? 'aria-current="page"' : ''}>${ic(x[2])}${x[1]}${x[0] === 'activity' && n ? `<span class="badge">${n}</span>` : ''}${x[0] === 'people' && pendingIn().length ? `<span class="badge">${pendingIn().length}</span>` : ''}</a>`).join('');
-  $('#topIcons').innerHTML = `<a class="ib" href="#discover" aria-label="Discover public fits">${ic('compass')}</a><a class="ib" href="#activity" aria-label="Activity${n ? `, ${n} unread` : ''}">${ic('bell')}${n ? '<span class="dot"></span>' : ''}</a>`;
+  $('#topIcons').innerHTML = `${isPremium() ? '' : `<a class="ib" href="#premium" aria-label="Premium">${ic('spark')}</a>`}<a class="ib" href="#discover" aria-label="Discover public fits">${ic('compass')}</a><a class="ib" href="#activity" aria-label="Activity${n ? `, ${n} unread` : ''}">${ic('bell')}${n ? '<span class="dot"></span>' : ''}</a>`;
   $('#side').innerHTML = sideHtml();
   if (changed) { window.scrollTo(0, 0); $('#main').focus({preventScroll:true}); } else window.scrollTo(0, y);
 }
@@ -468,7 +468,8 @@ function sideHtml() {
   <div class="card"><p class="small mut">Days logged</p><p style="font-size:34px;font-weight:750;letter-spacing:-.03em">${days}<span class="mut" style="font-size:18px"> / 7</span></p>
   ${top ? `<p class="small" style="margin-top:6px">Most worn this month: <b>${esc(itemTitle(item(top[0])))}</b></p>` : ''}</div>
   ${req.length ? `<h3>Friend requests</h3>${req.map(f => { const u = user(f.a); return `<div class="card row">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div class="xs mut">@${esc(u.handle)}</div></div><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}` : ''}
-  <p class="demo"><b>DEMO</b> Fictional people. Sample photos from Pexels.</p>`;
+  ${isPremium() ? '' : `<h3>Premium</h3><a class="card prem-side" href="#premium">${ic('spark')}<span><b>Outfit ideas and no ads</b><small class="mut">Try Premium free for 7 days</small></span></a>`}
+  <p class="demo"><b>DEMO</b> Fictional people and brands. Sample photos from Pexels.</p>`;
 }
 
 V.today = () => {
@@ -501,16 +502,17 @@ V.today = () => {
   ${req.map(f => { const r = user(f.a); return `<div class="card req">${av(r)}<div style="flex:1"><b>${esc(r.name)}</b> <span class="mut small">wants to be friends</span></div><button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}
   <section class="sec">
   ${friendIds(ME).length === 0 ? `<div class="empty"><h3>No friends yet</h3><p>Add a few friends to see what they\u2019re wearing. Your fits stay private until you choose otherwise.</p><a class="btn lime" href="#people">Find friends</a></div>` :
-    feed.length === 0 ? `<div class="empty"><h3>Quiet in here</h3><p>None of your friends have shared a fit yet. Check back later.</p></div>` : feedByDay(feed) + `<p class="demo" style="justify-content:center;margin-top:-4px">That\u2019s everything your friends shared. No endless scroll.</p>`}
+    feed.length === 0 ? `<div class="empty"><h3>Quiet in here</h3><p>None of your friends have shared a fit yet. Check back later.</p></div>` : feedByDay(feed, feedAds()) + `<p class="demo" style="justify-content:center;margin-top:-4px">That\u2019s everything your friends shared. No endless scroll.</p>`}
   </section>`;
 };
 const fmtTime = t => { const [h, m] = (t || '08:00').split(':').map(Number); const d = new Date(); d.setHours(h, m); return d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'}); };
 
 function dayLabel(d) { const n = dayDiff(today(), d); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n < 7 ? parseYmd(d).toLocaleDateString('en-US', {weekday:'long'}) : fmtDay(d, {weekday:'short', month:'short', day:'numeric'}); }
-function feedByDay(list) { let last = ''; return '<div class="feedgrid">' + list.map(p => { const l = dayLabel(p.date), h = l !== last ? `<h2 class="day">${l}</h2>` : ''; last = l; return h + postCard(p); }).join('') + '</div>'; }
+// Sponsored fits slot in after every third friend post, never more often.
+function feedByDay(list, ads = []) { let last = '', k = 0; return '<div class="feedgrid">' + list.map((p, i) => { const l = dayLabel(p.date), h = l !== last ? `<h2 class="day">${l}</h2>` : ''; last = l; const ad = i % 3 === 2 && ads[k] ? adCard(ads[k++]) : ''; return h + postCard(p) + ad; }).join('') + '</div>'; }
 function postCard(p) {
   const a = user(p.authorId), liked = S.reactions.some(r => r.postId === p.id && r.userId === ME), saved = S.saved.includes(p.id);
-  const tg = visibleTags(ME, p).length, cms = S.comments.filter(c => c.postId === p.id);
+  const vt = visibleTags(ME, p), tg = vt.length, shopN = vt.filter(tagShop).length, cms = S.comments.filter(c => c.postId === p.id);
   return `<article class="card post" aria-label="${esc(a.name)}\u2019s fit">
     <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a></header>
     <a class="photo" href="#fit-${p.id}">${postImg(p)}</a>
@@ -518,7 +520,7 @@ function postCard(p) {
       <button class="ib heart" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'}">${ic('heart')}</button>
       <a class="ib" href="#fit-${p.id}" aria-label="Comments (${cms.length})">${ic('chat')}</a>
       <button class="ib" data-act="save" data-id="${p.id}" aria-pressed="${saved}" aria-label="${saved ? 'Remove from saved' : 'Save fit'}">${ic('save')}</button>
-      ${tg ? `<a class="tagc" href="#fit-${p.id}">${ic('tag', 'sm')}${plural(tg, 'item')}</a>` : ''}
+      ${tg ? `<a class="tagc" href="#fit-${p.id}">${ic(shopN ? 'bag' : 'tag', 'sm')}${shopN ? `Shop ${plural(shopN, 'item')}` : plural(tg, 'item')}</a>` : ''}
     </div>
     <div class="body">
       ${p.caption ? `<p class="cm"><b>${esc(a.name)}</b>${esc(p.caption)}</p>` : ''}
@@ -690,7 +692,7 @@ V.fit = ({id}) => {
       ${!mine ? `<div class="row"><button class="btn sm" data-act="like" data-id="${p.id}" aria-pressed="${liked}">${ic('heart', 'sm')}${liked ? 'Liked' : 'Like'}</button><button class="btn sm" data-act="save" data-id="${p.id}" aria-pressed="${saved}">${ic('save', 'sm')}${saved ? 'Saved' : 'Save'}</button></div>` : !preview ? `<p class="small mut">${likes.length ? `Liked by ${likes.map(r => esc(user(r.userId).name)).join(', ')}` : 'No likes yet'} · only you see this</p>` : ''}
       <section class="card pad stack" style="gap:6px">
         <div class="row between"><h2>Items in this fit</h2>${tags.length ? `<label class="sw small"><input type="checkbox" data-on="show-tags" ${ui.showTags ? 'checked' : ''}>Show on photo</label>` : ''}</div>
-        ${tags.length ? `<div class="list">${tags.map(t => { const inf = tagInfo(t), pr = inf?.productId && product(inf.productId); return `<button class="li" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}"><span class="th">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf?.category)}</div>`}</span><span class="tx"><b>${esc(itemTitle(inf))}</b><small>${esc(noBrand(inf?.brand) ? 'No brand' : inf.brand)} · ${esc(inf?.category)} · ${pr ? 'Product confirmed' : 'Brand only'}${t.vis === 'private' ? ' · private to you' : ''}</small></span>${ic('next', 'sm')}</button>`; }).join('')}</div>` : `<p class="small mut">${mine ? 'No clothing tagged yet.' : 'No items shared for this fit.'}</p>`}
+        ${tags.length ? `<div class="list">${tags.map(t => { const inf = tagInfo(t), pr = inf?.productId && product(inf.productId); return `<button class="li" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}"><span class="th">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf?.category)}</div>`}</span><span class="tx"><b>${esc(itemTitle(inf))}</b><small>${esc(noBrand(inf?.brand) ? 'No brand' : inf.brand)} · ${esc(inf?.category)} · ${pr ? (PRICE[pr.id] != null ? `${money(PRICE[pr.id])} at ${STORE}` : 'Product confirmed') : 'Brand only'}${t.vis === 'private' ? ' · private to you' : ''}</small></span>${ic('next', 'sm')}</button>`; }).join('')}</div>` : `<p class="small mut">${mine ? 'No clothing tagged yet.' : 'No items shared for this fit.'}</p>`}
         ${mine && !preview ? `<a class="btn sm" href="#tag-${p.id}" style="justify-self:start">${ic('tag', 'sm')}${tagsOf(p.id).length ? 'Edit tags' : 'Tag clothing'}</a>` : ''}
       </section>
       ${mine && !preview ? `<section class="card pad stack">
@@ -719,10 +721,11 @@ function openTagView(t, viewer) {
   sheet({title:itemTitle(inf) || inf.category, body:`
     <div style="width:140px;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--soft)">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf.category)}</div>`}</div>
     <dl class="kv"><dt>Category</dt><dd>${esc(inf.category)}</dd><dt>Brand</dt><dd>${esc(noBrand(inf.brand) ? 'No brand / vintage' : inf.brand)}</dd>${inf.color ? `<dt>Color</dt><dd>${esc(inf.color)}</dd>` : ''}${inf.name ? `<dt>Name</dt><dd>${esc(inf.name)}</dd>` : ''}${mine && W ? `<dt>Your wears</dt><dd>${W.count.get(t.itemId) || 0}</dd>` : ''}</dl>
-    ${pr ? `<div class="prod"><div class="th">${pr.photo ? thumb(pr.photo, pr.name) : `<div class="ph">${catIcon(pr.category)}</div>`}</div><div><b>${esc(pr.name)}</b><div class="xs mut">Confirmed by ${mine ? 'you' : esc(user(p.authorId).name)} · Demo catalog listing. No live store link, price or stock in this prototype.</div></div></div>`
+    ${pr ? `<div class="prod"><div class="th">${pr.photo ? thumb(pr.photo, pr.name) : `<div class="ph">${catIcon(pr.category)}</div>`}</div><div><b>${esc(pr.name)}</b><div class="xs mut">Confirmed by ${mine ? 'you' : esc(user(p.authorId).name)}${PRICE[pr.id] != null ? ` · ${money(PRICE[pr.id])} at ${STORE}` : ''}</div></div></div>
+      ${shopItem(pr.id) ? `<a class="btn dark" href="#shop-${pr.id}" data-act="close-then">${ic('bag', 'sm')}${mine ? 'Buy again' : 'Shop it'} · ${money(PRICE[pr.id])}</a>` : ''}`
       : `<div class="note">${ic('info', 'sm')}<span><b>Brand only.</b> The exact product hasn\u2019t been identified.</span></div>`}
     <a class="btn" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener noreferrer">${ic('out', 'sm')}Search for similar <span class="xs mut">opens Google Shopping</span></a>
-    <p class="xs mut">Friday Looks doesn\u2019t earn anything from this link today. If affiliate links are added later, they\u2019ll be labeled.</p>`,
+    ${pr && shopItem(pr.id) ? `<p class="xs mut">Affiliate link: Friday Looks may earn a small commission if you buy. The price is the same for you.</p>` : ''}`,
     foot: mine ? `${t.itemId ? `<a class="btn" href="#item-${t.itemId}" data-act="close-then">Open in closet</a>` : ''}<a class="btn dark" href="#tag-${p.id}" data-act="close-then">Edit tags</a>`
       : !isMine(p) ? `<button class="btn" data-act="inspo" data-id="${t.id}">${ic('save', 'sm')}Save to inspiration</button><button class="btn dark" data-act="own-this" data-id="${t.id}">I own this</button>` : ''
   });
@@ -732,7 +735,7 @@ function openTagView(t, viewer) {
 V.insights = () => { ui.closetTab = 'insights'; return V.closet(); };
 V.closet = () => {
   const all = S.items.filter(i => i.ownerId === ME), act = all.filter(i => !i.archivedAt), W = wearIndex();
-  const head = `<div class="row between" style="align-items:flex-end"><div><h1>Closet</h1><p class="mut">${plural(act.length, 'item')} in your current wardrobe</p></div>
+  const head = `<div class="row between" style="align-items:flex-end"><div><h1>Closet</h1><p class="mut">${plural(act.length, 'item')} in your current wardrobe${isPremium() ? ' · Premium, unlimited' : ` · <a href="#premium">${act.length} of ${FREE_LIMIT} on the free plan</a>`}</p></div>
     <div class="row"><a class="btn sm" href="#haul">${ic('bag', 'sm')}Add new finds</a><button class="btn sm dark" data-act="add-item">${ic('plus', 'sm')}Add item</button></div></div>
     <div class="seg" role="group" aria-label="Closet view" style="margin-top:16px"><button data-act="ctab" data-v="items" aria-pressed="${ui.closetTab === 'items'}">All items</button><button data-act="ctab" data-v="insights" aria-pressed="${ui.closetTab === 'insights'}">Insights</button></div>`;
   if (ui.closetTab === 'insights') return head + insightsHtml();
@@ -747,7 +750,9 @@ V.closet = () => {
   });
   const sorters = {recent:(a, b) => b.createdAt.localeCompare(a.createdAt), last:(a, b) => (W.last.get(b.id) || '').localeCompare(W.last.get(a.id) || ''), most:(a, b) => (W.count.get(b.id) || 0) - (W.count.get(a.id) || 0), least:(a, b) => (W.count.get(a.id) || 0) - (W.count.get(b.id) || 0), az:(a, b) => itemTitle(a).localeCompare(itemTitle(b))};
   list.sort(sorters[ui.csort]);
-  return head + `
+  const fav = [...W.count].sort((a, b) => b[1] - a[1]).map(([id]) => item(id)).find(i => i && !i.archivedAt);
+  const filtered = ui.cq || ui.ccat || ui.cbrand || ui.ccolor;
+  return head + (fav && !filtered ? `<div style="margin-top:16px">${completeLookHtml(fav, `Goes with your most worn piece: ${esc(itemTitle(fav))}`)}</div>` : '') + `
   <div class="stack" style="margin-top:14px">
     <div class="search">${ic('search', 'sm')}<label class="sr" for="cq">Search your closet</label><input id="cq" type="search" data-on="cq" value="${esc(ui.cq)}" placeholder="Search brand, category or item"></div>
     <div class="filters">
@@ -819,12 +824,13 @@ V.item = ({id}) => {
       ${!n ? `<p class="small mut">No wears logged yet. It\u2019ll count the first time you tag it in a fit.</p>` : ''}
       ${fits.length ? `<section><h3 style="margin-bottom:8px">Recent fits</h3><div class="chips">${fits.slice(0, 8).map(p => `<a href="#fit-${p.id}" class="tile" style="width:84px;flex:none">${postImg(p)}</a>`).join('')}</div></section>` : ''}
       <dl class="kv card pad">${it.color ? `<dt>Color</dt><dd>${esc(it.color)}</dd>` : ''}${it.size ? `<dt>Size</dt><dd>${esc(it.size)}</dd>` : ''}${it.price ? `<dt>Price</dt><dd>${money(it.price)} <span class="xs mut">private</span></dd>` : ''}${it.purchasedAt ? `<dt>Purchased</dt><dd>${fmtDay(it.purchasedAt, {month:'short', day:'numeric', year:'numeric'})}</dd>` : ''}<dt>Added</dt><dd>${new Date(it.createdAt).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'})}</dd>${it.notes ? `<dt>Notes</dt><dd>${esc(it.notes)}</dd>` : ''}</dl>
-      ${pr ? `<div class="prod"><div class="th">${pr.photo ? thumb(pr.photo, pr.name) : `<div class="ph">${catIcon(pr.category)}</div>`}</div><div><b>${esc(pr.name)}</b><div class="xs mut">Confirmed match · demo catalog, no live link</div><button class="btn sm ghost" data-act="unlink-prod" data-id="${it.id}" style="margin-left:-12px">Remove match</button></div></div>`
+      ${pr ? `<div class="prod"><div class="th">${pr.photo ? thumb(pr.photo, pr.name) : `<div class="ph">${catIcon(pr.category)}</div>`}</div><div><b>${esc(pr.name)}</b><div class="xs mut">Confirmed match${shopItem(pr.id) ? ` · ${money(PRICE[pr.id])} at ${STORE}` : ''}</div><div class="row" style="gap:4px">${shopItem(pr.id) ? `<a class="btn sm" href="#shop-${pr.id}">${ic('bag', 'sm')}Buy again</a>` : ''}<button class="btn sm ghost" data-act="unlink-prod" data-id="${it.id}">Remove match</button></div></div></div>`
         : `<div class="note">${ic('info', 'sm')}<span style="flex:1">Brand only. No exact product confirmed.</span>${me().productLookup ? `<button class="btn sm" data-act="find-for-item" data-id="${it.id}">Find product</button>` : ''}</div>`}
       <fieldset style="border:0;padding:0;margin:0" class="stack"><legend class="small" style="font-weight:600;margin-bottom:6px">Item details on shared fits</legend>
         <label class="opt"><input type="radio" name="ish" value="audience" data-on="item-share" data-id="${it.id}" ${it.share === 'audience' ? 'checked' : ''}><span><b>${ic('eye', 'sm')}Follow each fit\u2019s audience</b><span class="small mut">People who can see a fit can see this item\u2019s tag.</span></span></label>
         <label class="opt"><input type="radio" name="ish" value="private" data-on="item-share" data-id="${it.id}" ${it.share === 'private' ? 'checked' : ''}><span><b>${ic('lock', 'sm')}Private to me</b><span class="small mut">Hidden on every fit, and left out of profile brand stats.</span></span></label>
       </fieldset>
+      ${it.archivedAt ? '' : completeLookHtml(it, 'Pieces that pair with this one')}
       <div class="row"><button class="btn sm" data-act="edit-item" data-id="${it.id}">${ic('edit', 'sm')}Edit</button><button class="btn sm" data-act="merge-item" data-id="${it.id}">${ic('merge', 'sm')}Merge duplicate</button><button class="btn sm" data-act="archive-item" data-id="${it.id}">${ic('archive', 'sm')}${it.archivedAt ? 'Unarchive' : 'Archive'}</button><button class="btn sm bad" data-act="del-item" data-id="${it.id}">${ic('trash', 'sm')}Delete</button></div>
     </div></div>`;
 };
@@ -990,13 +996,16 @@ V.settings = () => {
     ${sw('aiSuggest', 'Closet match suggestions', 'Simulated for the demo photo only. Nothing is sent anywhere.')}
     ${sw('productLookup', 'Product lookup', 'Searches a built-in demo catalog. No live store search.')}
     ${sw('imageConsent', 'Allow future image processing', 'Off. No image service is connected in this prototype.')}</section>
+  <section class="sec card pad stack"><h2>Plan</h2>
+    <p class="small">${isPremium() ? 'Premium (demo). Unlimited closet, outfit ideas, planner and no ads.' : `Free plan. ${activeItems(ME).length} of ${FREE_LIMIT} closet items used. Sponsored fits show in your feed.`}</p>
+    <a class="btn sm" href="#premium" style="justify-self:start">${ic('spark', 'sm')}${isPremium() ? 'Manage Premium' : 'See Premium'}</a></section>
   <section class="sec card pad stack"><h2>Demo data</h2>
     <p class="small mut">Everything is saved in this browser only. There\u2019s no account, sign-in, payment or upload.</p>
     <div class="row"><button class="btn sm" data-act="onboarding">${ic('spark', 'sm')}Preview onboarding</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy data as JSON</button><button class="btn sm bad" data-act="reset">${ic('trash', 'sm')}Reset demo</button></div>
   </section>
   <section class="sec stack small mut"><h2 style="color:var(--ink)">About this prototype</h2>
     <a class="btn sm" href="index.html" style="justify-self:start;color:var(--ink)">${ic('back', 'sm')}Friday Looks homepage</a>
-    <p><b>Simulated:</b> closet match suggestions, product lookup (demo catalog), notifications and reminders, all other people and their activity.</p>
+    <p><b>Simulated:</b> closet match suggestions, product lookup (demo catalog), notifications and reminders, all other people and their activity, sponsored fits and brand stores (fictional brands), affiliate shop links, Premium and its outfit ideas.</p>
     <p><b>Would need a real backend:</b> accounts and sign-in, server-side privacy enforcement, secure image storage, real friend graph, moderation and reporting, blocking, push notifications, licensed product search.</p>
     <p><b>Photos:</b> sample outfit and clothing photos from Pexels (free license). People shown are not the fictional users.</p></section>`;
 };
@@ -1164,7 +1173,7 @@ A['clear-filters'] = () => { Object.assign(ui, {cq:'', ccat:'', cbrand:'', ccolo
 A.period = el => { ui.period = el.dataset.v; render(); };
 A['brand-mode'] = el => { ui.brandMode = el.dataset.v; render(); };
 A['preview-public'] = () => { ui.viewAs = 'public'; go('#profile'); };
-A['add-item'] = () => openItemSheet(null, {onSave:it => go('#item-' + it.id)});
+A['add-item'] = () => closetFull() || openItemSheet(null, {onSave:it => go('#item-' + it.id)});
 A['edit-item'] = el => openItemSheet(el.dataset.id);
 A['if-find'] = () => { const f = IF.form; IF.results = ProductSearch.search({text:f.name, category:f.category, brand:f.brand, color:f.color}); IF.none = false; drawItemSheet(); };
 A['if-prod'] = el => { IF.productId = el.dataset.id; IF.results = null; drawItemSheet(); };
@@ -1228,6 +1237,7 @@ A['haul-del'] = el => { ui.haul = ui.haul.filter(x => x.tmp !== el.dataset.id); 
 A['haul-clear'] = async () => { if (await confirmBox({title:'Clear the list?', text:'Items you haven\u2019t saved will be removed.', ok:'Clear', danger:true})) { ui.haul = []; render(); } };
 A['haul-save'] = () => {
   const n = ui.haul.length;
+  if (!isPremium() && activeItems(ME).length + n > FREE_LIMIT) { sheet({title:'Your closet is full', small:true, body:`<p>The free plan holds ${FREE_LIMIT} items, so ${plural(n, 'new find')} won\u2019t fit. Premium makes your closet unlimited.</p>`, foot:`<button class="btn" data-act="close">Not now</button><a class="btn dark" href="#premium" data-act="close-then">See Premium</a>`}); return; }
   ui.haul.forEach(h => S.items.push(newItemFrom(h, h.productId)));
   ui.haul = []; ui.haulForm = {}; save(); ui.closetTab = 'items'; ui.csort = 'recent'; go('#closet');
   toast(`${plural(n, 'item')} added. Owned counts updated, wears start at zero.`);
@@ -1321,6 +1331,172 @@ H['def-aud'] = el => { me().defaultAudience = el.value; save(); render(); toast(
 H['rem-time'] = el => { if (el.value) { me().reminderTime = el.value; save(); } };
 H.ob = el => { OB[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; };
 
+/* ---------- shopping, sponsored fits and Premium (demo data, fictional brands and store) ---------- */
+// Prices for the demo catalog, used for affiliate "Shop" links on tagged items.
+const PRICE = {pr1:100, pr2:90, pr3:79.5, pr4:69.5, pr5:115, pr6:125, pr7:55, pr8:85, pr9:110, pr10:14.9, pr11:39.9, pr12:28, pr13:30, pr14:68, pr15:100, pr16:98, pr17:49.9, pr18:165, pr19:39.9, pr20:89.5};
+const STORE = 'Rackhouse'; // fictional multi-brand store that affiliate links point to in this demo
+const FREE_LIMIT = 50;     // closet items on the free plan
+const SPONSORS = [
+  {id:'b1', name:'Lune & Linen', handle:'luneandlinen', color:'#E9DCC6'},
+  {id:'b2', name:'Kestrel Denim', handle:'kestreldenim', color:'#C9D6E8'},
+  {id:'b3', name:'Harbor & Hide', handle:'harborhide', color:'#D8CFC4'}
+];
+const sponsor = id => SPONSORS.find(b => b.id === id);
+const SPROD = [
+  ['sp1','b1','Relaxed linen shirt','Shirts','Natural',68,'s-lune-shirt'],
+  ['sp2','b1','Linen mini skirt','Skirts','Sand',54,'s-lune-skirt'],
+  ['sp3','b1','Soft leather crossbody','Bags','Tan',89,'s-lune-bag'],
+  ['sp4','b1','Suede slide sandals','Shoes','Cognac',62,'s-lune-sandals'],
+  ['sp5','b2','Washed logo cap','Hats','Navy',32,'s-kes-cap'],
+  ['sp6','b2','Ribbed crop tank','Tops','Heather gray',24,'s-kes-tank'],
+  ['sp7','b2','High-rise straight jeans','Jeans','Mid blue',98,'s-kes-jeans'],
+  ['sp8','b3','Quilted field overshirt','Jackets','Dark brown',148,'s-har-jacket']
+].map(([id, brandId, name, category, color, price, photo]) => ({id, brandId, brand:sponsor(brandId).name, name, category, color, price, photo, kind:'sponsored', store:sponsor(brandId).name}));
+const ADS = [
+  {id:'ad1', brandId:'b1', img:'priya2', caption:'Linen that goes from the market to dinner.', alt:'Model in a cream linen shirt, linen skirt, tan bag and suede sandals', why:'you save Smart casual and Seasonal fits', spots:[['sp1',.52,.3],['sp2',.47,.62],['sp3',.34,.7],['sp4',.42,.93]]},
+  {id:'ad2', brandId:'b2', img:'riley2', caption:'Straight jeans that feel worn in from day one.', alt:'Model in a navy cap, gray crop tank and blue jeans', why:'jeans are some of your most worn pieces', spots:[['sp5',.56,.41],['sp6',.47,.63],['sp7',.51,.8]]},
+  {id:'ad3', brandId:'b3', img:'theo1', caption:'The overshirt that layers over everything this winter.', alt:'Model in a dark quilted overshirt holding a camera', why:'you wear jackets on cooler days', spots:[['sp8',.4,.84]]}
+];
+// One shape for everything you can shop: a sponsor's product (opens the brand's site) or a catalog product (affiliate link to the store).
+function shopItem(id) {
+  const s = SPROD.find(p => p.id === id); if (s) return s;
+  const p = product(id); if (!p || PRICE[id] == null) return null;
+  return {...p, price:PRICE[id], kind:'affiliate', store:STORE};
+}
+const shopLabel = s => s.kind === 'sponsored' ? 'Sponsored' : 'Affiliate link';
+const shopPic = s => s.photo ? thumb(s.photo, s.name) : `<div class="ph">${catIcon(s.category)}</div>`;
+const shopCard = s => `<a class="sp" href="#shop-${s.id}"><span class="th">${shopPic(s)}</span><span class="xs mut">${esc(s.brand)}</span><b>${esc(s.name)}</b><small>${money(s.price)} · ${shopLabel(s)}</small></a>`;
+const tagShop = t => { const inf = tagInfo(t); return inf?.productId ? shopItem(inf.productId) : null; };
+const isPremium = () => !!S.premium;
+const feedAds = () => isPremium() ? [] : ADS.filter(a => !S.hiddenAds.includes(a.id));
+const brandAv = b => `<span class="av brandav" style="background:${esc(b.color)}" aria-hidden="true">${esc(b.name[0])}</span>`;
+
+function adCard(ad) {
+  const b = sponsor(ad.brandId), liked = S.adLikes.includes(ad.id), prods = ad.spots.map(([id]) => shopItem(id));
+  return `<article class="card post ad" aria-label="Sponsored fit from ${esc(b.name)}">
+    <header><span class="who">${brandAv(b)}<span><b>${esc(b.name)}</b><small class="spons">Sponsored</small></span></span><button class="ib" data-act="ad-why" data-id="${ad.id}" aria-label="Why you\u2019re seeing this ad" style="margin-left:auto">${ic('info', 'sm')}</button></header>
+    <div class="photo adphoto"><img src="${esc(src(ad.img))}" alt="${esc(ad.alt)}" loading="lazy">
+      ${ad.spots.map(([id, x, y]) => `<a class="hs shop" href="#shop-${id}" style="left:${x * 100}%;top:${y * 100}%" aria-label="Shop ${esc(shopItem(id).name)}"><span>${ic('bag')}</span></a>`).join('')}
+    </div>
+    <a class="adcta" href="#shop-${prods[0].id}">Shop ${esc(b.name)}${ic('next', 'sm')}</a>
+    <div class="acts"><button class="ib heart" data-act="ad-like" data-id="${ad.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'}">${ic('heart')}</button></div>
+    <div class="body">
+      <p class="cm"><b>${esc(b.name)}</b>${esc(ad.caption)}</p>
+      <div class="shopstrip" aria-label="Shop the look">${prods.map(shopCard).join('')}</div>
+    </div></article>`;
+}
+
+// "Complete the look": pieces from other categories, leaning toward the ones your closet has least of.
+function completeLook(base, n = 4) {
+  const act = activeItems(ME), owned = new Set(act.map(i => i.productId).filter(Boolean));
+  const have = g => act.filter(i => GROUP[i.category] === g).length;
+  const skip = new Set([base && GROUP[base.category], 'Dresses', 'Other']);
+  const pool = [...(isPremium() ? [] : SPROD), ...CATALOG.map(p => shopItem(p.id)).filter(Boolean).filter(p => !owned.has(p.id))]
+    .filter(p => !skip.has(GROUP[p.category]));
+  pool.sort((a, b) => have(GROUP[a.category]) - have(GROUP[b.category]) || (a.kind === b.kind ? 0 : a.kind === 'sponsored' ? -1 : 1));
+  // At most two paid placements, and one pick per category before any repeats.
+  const out = [], groups = new Set(), ok = p => !out.includes(p) && (p.kind !== 'sponsored' || out.filter(o => o.kind === 'sponsored').length < 2);
+  for (const p of pool) { if (out.length >= n) break; if (!groups.has(GROUP[p.category]) && ok(p)) { groups.add(GROUP[p.category]); out.push(p); } }
+  for (const p of pool) { if (out.length >= n) break; if (ok(p)) out.push(p); }
+  return out;
+}
+function completeLookHtml(base, lead) {
+  const picks = completeLook(base);
+  if (!picks.length) return '';
+  return `<section class="card pad stack ctl" aria-label="Complete the look">
+    <div class="row between"><div><h2>Complete the look</h2><p class="small mut">${lead}</p></div><span class="pill">${ic('bag')}Shop</span></div>
+    <div class="shopstrip">${picks.map(shopCard).join('')}</div>
+    <p class="xs mut">${isPremium() ? '' : 'Sponsored picks are paid for by the brand. '}Affiliate links may earn Friday Looks a small commission at no extra cost to you.</p>
+  </section>`;
+}
+
+// Simulated AI outfit ideas: built from your own closet, nudging toward pieces you haven't worn lately.
+const FORECAST = [[58,'Sunny'],[47,'Rain'],[62,'Cloudy'],[71,'Sunny'],[52,'Windy']];
+function outfitFor(k, seed, temp = 60) {
+  const act = activeItems(ME), W = wearIndex(ME, '30');
+  const by = g => act.filter(i => GROUP[i.category] === g).sort((a, b) => (W.count.get(a.id) || 0) - (W.count.get(b.id) || 0) || a.id.localeCompare(b.id));
+  const pick = (arr, off) => arr.length ? arr[(k * (off + 2) + seed * (off + 1) + off * 3) % arr.length] : null;
+  const warm = temp >= 68;
+  const tops = by('Tops').filter(i => warm ? /T-shirts|Tops|Shirts/.test(i.category) : true);
+  const bottoms = by('Bottoms').filter(i => warm ? true : i.category !== 'Shorts');
+  const items = [pick(tops, 0), pick(bottoms, 1), pick(by('Shoes'), 2), temp < 55 ? pick(by('Outerwear'), 3) : pick(by('Accessories'), 3)].filter(Boolean);
+  const fresh = items.find(i => !(W.count.get(i.id)));
+  return {items, why: fresh ? `Brings back your ${itemTitle(fresh)}, not worn this month` : 'Mixes pieces you already love'};
+}
+const outfitHtml = o => `<div class="outfit">${o.items.map(i => `<a class="op" href="#item-${i.id}" title="${esc(itemTitle(i))}">${itemPic(i)}</a>`).join('')}</div>`;
+
+V.premium = () => {
+  const on = isPremium(), n = activeItems(ME).length, plan = ui.plan || 'year', seed = ui.seed || 0;
+  const perks = [['hanger','Unlimited closet',`Free plan holds ${FREE_LIMIT} items. You have ${n}.`],['spark','AI outfit ideas','Daily outfits built from your own closet.'],['cal','Outfit planner','Plan the week around the forecast.'],['eye','No ads','No sponsored fits or sponsored picks.']];
+  const ideas = [0, 1, 2].map(k => outfitFor(k, seed));
+  const lock = html => on ? html : `<div class="locked"><div aria-hidden="true" inert>${html}</div><button class="btn lime" data-act="premium-on">${ic('lock', 'sm')}Unlock with Premium</button></div>`;
+  return `<a class="btn sm ghost" href="#profile" style="margin-left:-10px">${ic('back', 'sm')}Profile</a>
+  <section class="prem card">
+    <span class="pill">${ic('spark')}Premium${on ? ' · active' : ''}</span>
+    <h1>${on ? 'You\u2019re on Premium' : 'Get more from your closet'}</h1>
+    <p class="mut">${on ? `Thanks for trying Premium. ${S.premium.plan === 'month' ? '$3.99 a month' : '$29.99 a year'} after the 7-day trial.` : 'Unlimited closet, outfit ideas from what you already own, a weekly planner and no ads.'}</p>
+    ${on ? `<div class="row"><button class="btn" data-act="premium-off">Cancel Premium</button></div>` : `
+    <div class="seg" role="group" aria-label="Billing" style="max-width:420px"><button data-act="plan" data-v="month" aria-pressed="${plan === 'month'}">$3.99 / month</button><button data-act="plan" data-v="year" aria-pressed="${plan === 'year'}">$29.99 / year <span class="xs">save 37%</span></button></div>
+    <div class="row"><button class="btn lime" data-act="premium-on">${ic('spark', 'sm')}Start 7-day free trial</button></div>`}
+    <p class="demo"><b>DEMO</b> No payment is taken. This only switches the prototype to Premium.</p>
+  </section>
+  <div class="perks sec">${perks.map(([i, t, d]) => `<div class="card pad">${ic(i)}<b>${t}</b><small class="mut">${d}</small></div>`).join('')}</div>
+  <section class="sec stack"><div class="row between"><h2>Outfit ideas for today</h2>${on ? `<button class="btn sm" data-act="shuffle">${ic('spark', 'sm')}New ideas</button>` : ''}</div>
+    ${lock(`<div class="ideas">${ideas.map(o => `<div class="card pad stack" style="gap:8px">${outfitHtml(o)}<p class="small">${esc(o.why)}</p></div>`).join('')}</div>`)}
+    <p class="xs mut">Simulated: picked by simple rules from your closet. A real version would use an AI model.</p></section>
+  <section class="sec stack"><h2>Plan your week</h2>
+    ${lock(`<div class="plan">${FORECAST.map(([t, sky], k) => { const d = ago(-k); return `<div class="card pad stack" style="gap:8px"><div class="row between"><b>${k ? d.toLocaleDateString('en-US', {weekday:'short'}) : 'Today'}</b><span class="xs mut">${t}\u00b0 · ${sky}</span></div>${outfitHtml(outfitFor(k + 3, seed, t))}</div>`; }).join('')}</div>`)}
+    <p class="xs mut">Sample forecast. Jackets are added on days under 55\u00b0.</p></section>`;
+};
+
+V.shop = ({id}) => {
+  const s = shopItem(id);
+  if (!s) return notFound('That product isn\u2019t available.');
+  const sizes = /Shoes/.test(s.category) ? ['7','8','9','10','11'] : /Bags|Hats/.test(s.category) ? ['One size'] : ['XS','S','M','L','XL'];
+  return `<div class="banner" role="status">${ic('out', 'sm')}<span style="flex:1 1 220px">${s.kind === 'sponsored' ? `This stands in for ${esc(s.brand)}\u2019s own website.` : `This stands in for ${STORE}, opened through an affiliate link.`} In the live app it opens in your browser.</span><button class="btn sm" data-act="shop-back">${ic('back', 'sm')}Back to Friday Looks</button></div>
+  <div class="store">
+    <header class="storehead"><b>${esc(s.store)}</b><span class="xs mut">Free shipping over $75 · Demo store</span></header>
+    <div class="fitlayout">
+      <div class="storepic">${shopPic(s)}</div>
+      <div class="stack meta">
+        <div><p class="mut small">${esc(s.brand)} · ${esc(s.category)}</p><h1 style="margin-top:4px">${esc(s.name)}</h1></div>
+        <p class="price">${money(s.price)}</p>
+        <p class="small">Color: <b>${esc(s.color)}</b></p>
+        <div class="chips" role="group" aria-label="Size">${sizes.map((z, i) => `<button class="chip" data-act="size" aria-pressed="${i === Math.min(2, sizes.length - 1)}">${z}</button>`).join('')}</div>
+        <button class="btn dark" data-act="shop-buy">${ic('bag', 'sm')}Add to bag</button>
+        <p class="xs mut">${s.kind === 'sponsored' ? `You came from a sponsored fit. ${esc(s.brand)} pays Friday Looks for the visit.` : `Friday Looks may earn a commission if you buy. The price is the same for you.`}</p>
+      </div>
+    </div>
+  </div>`;
+};
+
+A['ad-like'] = el => { const id = el.dataset.id, i = S.adLikes.indexOf(id); i >= 0 ? S.adLikes.splice(i, 1) : S.adLikes.push(id); save(); render(); };
+A['ad-why'] = el => {
+  const ad = ADS.find(a => a.id === el.dataset.id), b = sponsor(ad.brandId);
+  sheet({title:'Why you\u2019re seeing this', small:true, body:`
+    <div class="row">${brandAv(b)}<div><b>${esc(b.name)}</b><div class="xs mut">@${esc(b.handle)} · Sponsored</div></div></div>
+    <p class="small">${esc(b.name)} paid to show this fit. You\u2019re seeing it because ${esc(ad.why)}.</p>
+    <p class="small mut">Sponsored fits are always labeled, and your feed shows at most one for every three friend posts. Brands never see who you are.</p>`,
+    foot:`<button class="btn" data-act="hide-ad" data-id="${ad.id}">Hide this ad</button><a class="btn dark" href="#premium" data-act="close-then">Remove ads</a>`});
+};
+A['hide-ad'] = el => { S.hiddenAds.push(el.dataset.id); save(); closeSheet(true); render(); toast('Ad hidden. You won\u2019t see it again.'); };
+A['shop-back'] = () => { if (history.length > 1) history.back(); else go('#today'); };
+A['shop-buy'] = () => toast('Demo store. In the live app this is the brand\u2019s own checkout.');
+A.size = el => { el.parentElement.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === el)); };
+A.plan = el => { ui.plan = el.dataset.v; render(); };
+A['premium-on'] = () => { S.premium = {since:new Date().toISOString(), plan:ui.plan || 'year'}; save(); closeSheet(true); go('#premium'); render(); toast('Premium is on. Ads are gone.'); };
+A['premium-off'] = async () => {
+  if (!await confirmBox({title:'Cancel Premium?', text:'You\u2019ll go back to the free plan with sponsored fits in your feed. Your closet and fits stay as they are.', ok:'Cancel Premium', danger:true})) return;
+  S.premium = false; save(); render(); toast('Back on the free plan');
+};
+A.shuffle = () => { ui.seed = (ui.seed || 0) + 1; render(); };
+function closetFull() {
+  if (isPremium() || activeItems(ME).length < FREE_LIMIT) return false;
+  sheet({title:'Your closet is full', small:true, body:`<p>The free plan holds ${FREE_LIMIT} items. Premium makes your closet unlimited, adds outfit ideas and removes ads.</p>`,
+    foot:`<button class="btn" data-act="close">Not now</button><a class="btn dark" href="#premium" data-act="close-then">See Premium</a>`});
+  return true;
+}
+
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]');
   if (!t || t.disabled) return;
@@ -1342,6 +1518,7 @@ window.addEventListener('hashchange', () => { while (stack.length) closeSheet(tr
 /* ---------- boot ---------- */
 async function start(d) {
   S = load() || d?.S || seed();
+  S.hiddenAds ??= []; S.adLikes ??= []; S.premium ??= false;
   save();
   $('#brandlist').innerHTML = BRANDS.map(b => `<option value="${esc(b)}">`).join('');
   await hydrateIdb();
