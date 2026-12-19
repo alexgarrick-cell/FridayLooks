@@ -38,7 +38,7 @@ const C = {
   suggestions:   {table: 'suggestions',   ins: () => true, upd: () => true, del: () => true}
 };
 const ORDER = ['users', 'friendships', 'items', 'posts', 'tags', 'reactions', 'comments', 'notifications', 'suggestions'];
-const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas'];
+const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit'];
 const keyOf = (c, r) => (C[c].key ? C[c].key(r) : r.id);
 const privOf = S => JSON.stringify(Object.fromEntries(PRIV.map(k => [k, S[k] ?? null])));
 
@@ -88,7 +88,7 @@ async function load() {
     users.push(mine);
   }
   S.users = users;
-  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null}, priv[0]?.data || {});
+  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null, todayFit: null}, priv[0]?.data || {});
   return S; // call adopt(S) once this copy becomes the app's state
 }
 async function handleTaken(h) {

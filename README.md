@@ -15,13 +15,20 @@ The site is static (GitHub Pages, no build step). The app's backend is [Supabase
 | `js/waitlist.js` | Handles the waitlist and brand inquiry forms (Formspree) |
 | `app.html` + `app.js` | The web app: sign-in, feed, fit check posting, AI clothing detection, tagging, closet, insights, friends, activity, Premium with AI outfit ideas |
 | `js/cloud.js` | Connects the app to Supabase: sign-in, syncing changes, photo uploads, AI calls, weather |
+| `js/brands.js` | Saved list of about 800 clothing, shoe and accessory brands for the Brand field's autocomplete |
+| `js/cutout.js` | Makes clean, product-style cut-outs of clothes on the device (MediaPipe image segmenter) |
+| `manifest.webmanifest`, `sw.js` | Lets people add the app to their home screen (full screen, own icon) and open it offline |
 | `js/config.js` | Supabase project address and public key (leave empty for demo mode) |
 | `js/vendor/` | Supabase's JavaScript client, saved here so the site has no build step |
 | `supabase/migrations/` | The database: tables, privacy rules (row level security), triggers, photo storage rules |
 | `supabase/functions/ai/` | Server function that calls Claude to find clothes in photos and build outfits, and deletes accounts |
 | `img/` | Sample outfit photos and closet item crops used by the prototype |
 | `shots/` | App screenshots shown on the homepage |
-| `favicon.svg`, `favicon-32.png`, `apple-touch-icon-180.png` | Logo icons |
+| `favicon.svg`, `favicon-32.png`, `apple-touch-icon-180.png`, `icon-*.png` | Logo and app icons |
+
+## Home screen app
+
+`app.html` links `manifest.webmanifest` and registers `sw.js`, so it can be installed: on iPhone, Safari > Share > Add to Home Screen; on Android and desktop Chrome, the Install button. The Feed shows a small hint with these steps until it's installed or dismissed. The service worker fetches the app's own files from the network first (so updates show right away) and keeps a copy for offline use; Supabase and weather requests are never cached. On iPhone the home screen app keeps its own sign-in, separate from Safari.
 
 ## Run it locally
 
@@ -44,6 +51,9 @@ The back office (`admin.html`) is still a mock with no login and doesn't read th
 ## AI features
 
 - **Find my clothes:** after you post a fit, the photo goes to Claude (model `claude-opus-5-5`), which lists each piece with a box around it and matches it to your closet when it can. You confirm, pick a different item, add it as new (with an optional crop from the photo as its picture) or dismiss. Nothing is added without your OK, and it can be turned off in Settings.
+- **Today's fit:** the Feed opens with one outfit from your own closet for today's weather. Claude picks it once a day (one AI call, saved to your account); "Another idea" asks for a different one, and "Wear this" opens the post flow and offers those pieces for one-tap confirming after you post.
+- **Brand guesses and autocomplete:** when no logo is readable, Claude suggests the brand a piece most likely is from its design (like a Chuck Taylor toe cap) and says why. It's shown as a guess with a "Use it" button, never filled in on its own. The Brand field suggests names as you type from a saved list in `js/brands.js` (brands already in your closet first), works offline and still accepts any name.
+- **Clean cut-outs:** when AI finds a new piece, the app lifts it off the background on your device and puts it on a plain tile with a soft shadow, like a product photo. Existing closet items get a "Make a clean cut-out" button (and can switch back). This uses Google's MediaPipe segmenter; the photo never leaves the device, and the tool (about 30 MB) downloads once on first use. If it can't find the piece, it falls back to a plain crop.
 - **Outfit ideas and week planner (Premium):** Claude builds outfits only from clothes you own, favoring pieces you haven't worn lately, and plans five days around your local forecast (Open-Meteo, after you share your location once).
 - Each person gets 40 AI calls a day (change with the `AI_DAILY_LIMIT` secret).
 

@@ -2,7 +2,8 @@
 //
 // POST /functions/v1/ai with the signed-in user's token and a JSON body:
 //   {action: "detect", image, width, height, closet}  finds clothing in a fit photo
-//   {action: "outfits", closet, days}                 builds outfits from the closet
+//   {action: "outfits", closet, days, count, week?, avoid?}  builds outfits from the closet
+//        week: false skips the week plan (Today's fit); avoid: outfits (lists of item ids) not to repeat
 //   {action: "delete_account"}                        deletes the caller's account, data and photos
 //
 // Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY.
@@ -51,11 +52,13 @@ const DETECT_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["category", "color", "brand", "name", "box", "match_id", "confidence"],
+        required: ["category", "color", "brand", "brand_guess", "brand_why", "name", "box", "match_id", "confidence"],
         properties: {
           category: { type: "string", enum: CATS },
           color: { type: "string" },
           brand: { type: "string", description: "Only if a logo or label is clearly visible, else empty." },
+          brand_guess: { type: "string", description: "When brand is empty: the brand this most likely is, from distinctive design details. Empty if nothing distinctive." },
+          brand_why: { type: "string", description: "The design detail behind brand_guess, in a few plain words. Empty when brand_guess is empty." },
           name: { type: "string", description: "Short item name, like 'Gray pullover hoodie'." },
           box: {
             type: "object",
@@ -122,7 +125,8 @@ Rules:
 - Only list items you can actually see being worn. Skip background objects, phones and mirrors.
 - For each item give a bounding box in pixels of the photo as you see it (it is ${w} x ${h}), origin top left: x0,y0 is the top-left corner, x1,y1 the bottom-right.
 - Pick the closest category from the list. Hoodies go under Hoodies, sneakers and boots under Shoes, caps and beanies under Hats.
-- brand: only when a logo or label is clearly readable. Otherwise an empty string. Never guess a brand from style.
+- brand: only when a logo or label is clearly readable. Otherwise an empty string.
+- brand_guess: when brand is empty, your best guess of the brand from distinctive design details, like a logo shape (swoosh, three stripes, jumpman), signature stitching or panels (Dr. Martens yellow welt stitching, Converse Chuck Taylor toe cap, New Balance N), or an iconic silhouette (Nike Air Force 1, Adidas Samba, Carhartt WIP Detroit jacket, The North Face Nuptse). Use the brand's usual name. Leave it empty for plain or generic pieces; never guess from color or general style alone. brand_why says which detail you saw, in under 8 words.
 - match_id: if an item is clearly the same piece as one in the person's closet below (same category, color and kind), give that closet id. If unsure, leave it empty and describe the item instead. Never use an id that is not in the list.
 - confidence: "likely" when the item is clear and, for matches, the closet entry fits well; otherwise "possible".
 - At most 8 items. Most outfits have 2 to 5.
@@ -143,6 +147,7 @@ ${closet.length ? closetText(closet) : "(empty: nothing to match yet)"}`;
     return {
       category: CATS.includes(it.category) ? it.category : "Other",
       color: clean(it.color, 30), brand: clean(it.brand, 40), name: clean(it.name, 60),
+      brandGuess: it.brand ? "" : clean(it.brand_guess, 40), brandWhy: it.brand ? "" : clean(it.brand_why, 60),
       // normalized 0..1 so the app can place tags and crops at any display size
       box: { x0: x0 / w, y0: y0 / h, x1: x1 / w, y1: y1 / h },
       matchId: ids.has(it.match_id) ? it.match_id : null,
@@ -159,6 +164,11 @@ async function outfits(client: Anthropic, body: any) {
     date: clean(d?.date, 10), label: clean(d?.label, 12), hi: Math.round(Number(d?.hi) || 0), lo: Math.round(Number(d?.lo) || 0), sky: clean(d?.sky, 30),
   }));
   const count = Math.min(4, Math.max(1, Number(body.count) || 3));
+  const plan = body.week !== false && days.length > 0;
+  const ids0 = new Set(closet.map((c) => c.id));
+  const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 6)
+    .map((o: unknown) => (Array.isArray(o) ? o : []).map((i) => clean(i, 40)).filter((i) => ids0.has(i)))
+    .filter((o: string[]) => o.length >= 2);
   const system = `You are a friendly stylist inside a closet app. You build outfits only from the clothes the person already owns.
 
 Rules:
@@ -171,15 +181,15 @@ Rules:
 
 The closet:
 ${closetText(closet)}`;
-  const text = `Give ${count} outfit ideas for today${days[0] ? ` (${days[0].hi}°F high, ${days[0].lo}°F low, ${days[0].sky})` : ""} in "ideas".
-${days.length ? `Then plan one outfit for each of these days in "week", using each date exactly as written:\n${days.map((d) => `- ${d.date} (${d.label}): high ${d.hi}°F, low ${d.lo}°F, ${d.sky}`).join("\n")}` : `Leave "week" empty.`}`;
+  const text = `Give ${count} outfit ${count === 1 ? "idea" : "ideas"} for today${days[0] ? ` (${days[0].hi}°F high, ${days[0].lo}°F low, ${days[0].sky})` : ""} in "ideas".
+${avoid.length ? `The person already saw these outfits today, so make yours clearly different:\n${avoid.map((o: string[]) => `- ${o.join(", ")}`).join("\n")}\n` : ""}${plan ? `Then plan one outfit for each of these days in "week", using each date exactly as written:\n${days.map((d) => `- ${d.date} (${d.label}): high ${d.hi}°F, low ${d.lo}°F, ${d.sky}`).join("\n")}` : `Leave "week" empty.`}`;
   const out = await ask(client, system, [{ type: "text", text }], OUTFIT_SCHEMA);
   const ids = new Set(closet.map((c) => c.id));
   const keep = (o: any) => ({ itemIds: [...new Set((o.item_ids || []).filter((i: string) => ids.has(i)))].slice(0, 5) as string[], why: clean(o.why, 160) });
   const dates = new Set(days.map((d) => d.date));
   return {
     ideas: (out.ideas || []).map(keep).filter((o: any) => o.itemIds.length >= 2).slice(0, count),
-    week: (out.week || []).filter((o: any) => dates.has(o.date)).map((o: any) => ({ date: o.date, ...keep(o) })).filter((o: any) => o.itemIds.length >= 2),
+    week: (plan ? out.week || [] : []).filter((o: any) => dates.has(o.date)).map((o: any) => ({ date: o.date, ...keep(o) })).filter((o: any) => o.itemIds.length >= 2),
   };
 }
 
