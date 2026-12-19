@@ -9,8 +9,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/fl.css">
 <style>
-:root{color-scheme:dark;--bg:#000;--card:#0B0B0B;--card2:#121212;--ink:#F5F5F5;--mut:#8E8E93;--dim:#5A5A5E;--line:#1C1C1C;--good:#7BD88F;--warn:#F5C451;--bad:#FF8A80}
+:root{color-scheme:dark;--bg:var(--fl-bg);--card:var(--fl-surface);--card2:var(--fl-surface-2);--ink:var(--fl-ink);--mut:var(--fl-mut);--dim:var(--fl-dim);--line:var(--fl-line);--good:var(--fl-good);--warn:var(--fl-warn);--bad:var(--fl-bad)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Geist,Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 h1,h2,h3{margin:0;letter-spacing:-.03em;line-height:1.1}
@@ -129,6 +130,21 @@ dialog h2{font-size:20px;margin-bottom:16px}
 .mut{color:var(--mut)}.xs{font-size:12px}
 .pg{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px;color:var(--mut)}
 code{background:#161616;border-radius:6px;padding:1px 6px;font-size:13px}
+/* Design system: shared tokens from css/fl.css */
+body{font-family:var(--fl-font)}
+:focus-visible{outline:2px solid var(--fl-accent);outline-offset:2px}
+.btn{min-height:var(--fl-h-sm);border-radius:var(--fl-r-pill);border-color:var(--fl-line-strong);transition:transform var(--fl-dur-1) var(--fl-ease),background-color .15s,border-color .15s}
+.btn:active:not([disabled]){transform:scale(var(--fl-press))}
+.seg{border-color:var(--fl-line-strong);border-radius:var(--fl-r-pill)}
+.card{border-radius:var(--fl-r-lg)}
+.side a.nv{border-radius:var(--fl-r-sm)}
+.mi{border-radius:var(--fl-r-md)}
+.demo,.tip,input.sr,.fm input,.fm select,.fm textarea{border-radius:var(--fl-r-sm)}
+input.sr,.fm input,.fm select,.fm textarea,select.inl{border-color:var(--fl-line-strong)}
+select.inl,code{border-radius:var(--fl-r-xs)}
+.pill,code,.feed li .ico,.hbar .tr{background:var(--fl-surface-2)}
+dialog{border-radius:var(--fl-r-lg);border-color:var(--fl-line-strong)}
+.toast{border-radius:var(--fl-r-pill)}
 </style>
 </head>
 <body>

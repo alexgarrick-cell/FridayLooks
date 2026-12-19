@@ -7,9 +7,9 @@
      on first use and served from the device after that.
    - Everything else, including Supabase (accounts, data, photos) and the weather, goes
      straight to the network and is never stored here. */
-const VERSION = 'fl-2026-12-20';
+const VERSION = 'fl-2026-12-21';
 const SHELL = 'fl-shell-' + VERSION, ASSETS = 'fl-assets-v1';
-const PRECACHE = ['app.html', 'app.js', 'js/config.js', 'js/cloud.js', 'js/cutout.js', 'js/vendor/supabase-2.120.1.js',
+const PRECACHE = ['app.html', 'app.js', 'css/fl.css', 'js/feel.js', 'js/config.js', 'js/cloud.js', 'js/cutout.js', 'js/vendor/supabase-2.120.1.js',
   'manifest.webmanifest', 'favicon.svg', 'favicon-32.png', 'icon-192.png', 'apple-touch-icon-180.png'];
 const LONG_LIVED = [/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, /^https:\/\/cdn\.jsdelivr\.net\/npm\/@mediapipe\//, /^https:\/\/storage\.googleapis\.com\/mediapipe-models\//];
 

@@ -522,14 +522,14 @@ function setSheet(body, foot) {
   const e = stack[stack.length - 1]; if (!e) return;
   const ae = document.activeElement, id = ae && ae.id, pos = ae && ae.selectionStart;
   const sb = e.wrap.querySelector('.sb'), top = sb.scrollTop;
-  sb.innerHTML = body;
+  sb.innerHTML = body; window.FLFeel?.prep(sb);
   const sf = e.wrap.querySelector('.sf'); sf.innerHTML = foot || ''; sf.hidden = !foot;
   sb.scrollTop = top;
   if (id) { const n = document.getElementById(id); if (n) { n.focus(); try { if (pos != null) n.setSelectionRange(pos, pos); } catch (x) {} } }
 }
 function closeSheet(silent) {
   const e = stack.pop(); if (!e) return;
-  e.wrap.remove();
+  window.FLFeel ? FLFeel.closing(e.wrap, silent) : e.wrap.remove();
   if (!silent && e.onClose) e.onClose();
   if (e.ret && document.contains(e.ret)) e.ret.focus();
 }
@@ -619,8 +619,10 @@ function render() {
   const r = route(), view = V[r.v] || V.today;
   const changed = lastHash !== location.hash; lastHash = location.hash;
   const y = window.scrollY;
-  $('#main').dataset.v = r.v;
-  $('#main').innerHTML = view(r);
+  const main = $('#main'), prevV = main.dataset.v;
+  main.dataset.v = r.v;
+  main.innerHTML = view(r);
+  window.FLFeel?.screen(main, changed, prevV, r.v);
   const tab = tabFor(r.v), n = unread();
   $('#tabs').innerHTML = NAV.map(([k, l, i]) => `<a href="#${k}" class="${k === 'post' ? 'pp' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${k === 'post' ? `<span class="c">${ic(i)}</span><span>${l}</span>` : ic(i) + `<span>${l}</span>`}</a>`).join('');
   $('#railLinks').innerHTML = [...NAV.filter(x => x[0] !== 'post'), null, ['people','People','users'], ['activity','Activity','bell'], ['settings','Settings','gear'], ['premium','Pro','spark'], ...(CLOUD ? PRO_TOOLS.map(([k, l, i]) => [k, l === 'Weekly planner' ? 'Planner' : l, i]) : [])].map(x => !x ? '<hr>' :
@@ -1242,9 +1244,9 @@ A['dismiss-rem'] = () => { S.remDismissed = today(); save(); render(); };
 A.like = el => {
   const id = el.dataset.id, i = S.reactions.findIndex(r => r.postId === id && r.userId === ME);
   if (i >= 0) S.reactions.splice(i, 1); else S.reactions.push({postId:id, userId:ME});
-  save(); render();
+  save(); render(); if (i < 0) window.FLFeel?.pop('like', id);
 };
-A.save = el => { const id = el.dataset.id, i = S.saved.indexOf(id); if (i >= 0) { S.saved.splice(i, 1); toast('Removed from saved'); } else { S.saved.push(id); toast('Saved to your profile'); } save(); render(); };
+A.save = el => { const id = el.dataset.id, i = S.saved.indexOf(id); if (i >= 0) { S.saved.splice(i, 1); toast('Removed from saved'); } else { S.saved.push(id); toast('Saved to your profile'); } save(); render(); if (i < 0) window.FLFeel?.pop('save', id); };
 A['del-comment'] = el => { S.comments = S.comments.filter(c => c.id !== el.dataset.id); save(); render(); toast('Comment deleted'); };
 
 /* friends */
@@ -1832,7 +1834,7 @@ V.shop = ({id}) => {
   </div>`;
 };
 
-A['ad-like'] = el => { const id = el.dataset.id, i = S.adLikes.indexOf(id); i >= 0 ? S.adLikes.splice(i, 1) : S.adLikes.push(id); save(); render(); };
+A['ad-like'] = el => { const id = el.dataset.id, i = S.adLikes.indexOf(id); i >= 0 ? S.adLikes.splice(i, 1) : S.adLikes.push(id); save(); render(); if (i < 0) window.FLFeel?.pop('ad-like', id); };
 A['ad-why'] = el => {
   const ad = ADS.find(a => a.id === el.dataset.id), b = sponsor(ad.brandId);
   sheet({title:'Why you\u2019re seeing this', small:true, body:`
@@ -1955,7 +1957,7 @@ async function enter(u) {
   if (!u || (ME === u.id && S)) return;
   CLOUD.setUser(u); ME = u.id; S = null;
   document.body.dataset.auth = 'in';
-  $('#main').innerHTML = '<p class="mut">Loading your closet\u2026</p>';
+  $('#main').innerHTML = window.FLFeel ? FLFeel.skeleton() : '<p class="mut">Loading your closet\u2026</p>';
   try { S = await CLOUD.load(); CLOUD.adopt(S); }
   catch (e) {
     console.error(e);

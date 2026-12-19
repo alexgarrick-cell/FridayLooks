@@ -1,0 +1,58 @@
+/* Friday Looks design system.
+   One set of tokens for the homepage, brands page, web app and back office, so every
+   screen shares the same colors, spacing, corners, type sizes and motion.
+   Pages map their own variable names (--bg, --card, --line...) onto these tokens. */
+:root{
+  /* Color: monochrome, black first */
+  --fl-bg:#000;
+  --fl-surface:#0E0E0E;      /* cards, sheets, tab bar */
+  --fl-surface-2:#161616;    /* chips, inputs, quiet fills */
+  --fl-surface-3:#1F1F1F;    /* hover, skeleton highlight */
+  --fl-line:#222;            /* hairlines and card borders */
+  --fl-line-strong:#333;     /* outlined buttons, focused fields */
+  --fl-ink:#F5F5F5;
+  --fl-mut:#8E8E93;
+  --fl-dim:#5A5A5E;
+  --fl-accent:#fff;          /* primary buttons, active states */
+  --fl-on-accent:#000;
+  --fl-like:#FF4D5E;
+  --fl-good:#7BD88F;
+  --fl-warn:#F5C451;
+  --fl-bad:#FF6B6B;
+
+  /* Spacing: 4px steps */
+  --fl-s1:4px;--fl-s2:8px;--fl-s3:12px;--fl-s4:16px;--fl-s5:20px;--fl-s6:24px;--fl-s8:32px;--fl-s10:40px;--fl-s12:48px;--fl-s16:64px;
+
+  /* Corners */
+  --fl-r-xs:8px;    /* tags, code, tiny thumbs */
+  --fl-r-sm:12px;   /* inputs, small tiles, toasts */
+  --fl-r-md:16px;   /* photos, closet tiles, menus */
+  --fl-r-lg:20px;   /* cards, dialogs */
+  --fl-r-xl:24px;   /* feed posts, bottom sheets */
+  --fl-r-2xl:32px;  /* big panels on the homepage and brands page */
+  --fl-r-pill:999px;
+
+  /* Type */
+  --fl-font:Geist,Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --fl-fs-2xs:11px;--fl-fs-xs:12px;--fl-fs-sm:13px;--fl-fs-base:15px;--fl-fs-md:16px;--fl-fs-lg:18px;--fl-fs-xl:20px;--fl-fs-2xl:28px;--fl-fs-3xl:40px;
+  --fl-track-tight:-.02em;
+
+  /* Control heights */
+  --fl-h-sm:36px;--fl-h-md:44px;--fl-h-lg:52px;
+
+  /* Depth */
+  --fl-shadow-pop:0 12px 32px rgba(0,0,0,.5);
+
+  /* Motion */
+  --fl-ease:cubic-bezier(.2,.8,.2,1);
+  --fl-ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --fl-dur-1:120ms;--fl-dur-2:220ms;--fl-dur-3:360ms;
+  --fl-press:.96;
+}
+
+/* Skeleton placeholder: gray shapes with a soft sweep while content loads */
+.sk{display:block;background:var(--fl-surface-2);border-radius:var(--fl-r-xs);position:relative;overflow:hidden}
+.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.05),transparent);animation:fl-sweep 1.4s ease-in-out infinite}
+@keyframes fl-sweep{to{transform:translateX(100%)}}
+
+@media (prefers-reduced-motion:reduce){.sk::after{animation:none;display:none}}

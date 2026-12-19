@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="css/fl.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#FBF6EE,#121210);--card:light-dark(#FFFFFF,#1B1B18);--ink:light-dark(#2A1E17,#F2F1EC);--mut:light-dark(#75655A,#A6A69E);--line:light-dark(#EADFD2,#2F2F2B);--soft:light-dark(#F3EADF,#24241F);--lime:#F2CC6B;--on-lime:#2A1E17;--bad:light-dark(#B3261E,#FF8A80);--r:16px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -332,7 +333,7 @@ body.busy,body.busy *{cursor:progress}
    <a class="wm" href="#today" aria-label="Friday Looks home"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
    <div class="icons" id="topIcons"></div>
   </header>
-  <main id="main" tabindex="-1"><p class="mut">Loading your closet…</p></main>
+  <main id="main" tabindex="-1"><p class="mut" role="status">Loading your closet…</p></main>
  </div>
  <aside class="side" id="side" aria-label="Your week"></aside>
  <nav class="tabs" id="tabs" aria-label="Main"></nav>
@@ -342,6 +343,7 @@ body.busy,body.busy *{cursor:progress}
 <input type="file" id="fileUp" accept="image/*" hidden>
 <input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
 <datalist id="brandlist"></datalist>
+<script src="js/feel.js"></script>
 <script src="js/config.js"></script>
 <script src="js/vendor/supabase-2.120.1.js"></script>
 <script src="js/cloud.js"></script>
@@ -374,7 +376,7 @@ main{max-width:none!important}
 .wtile.none div{border:1.5px dashed #333;display:grid;place-items:center;color:var(--mut);font-size:12px}
 
 main:focus,main:focus-visible{outline:none}
-:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:#000;--card:#0E0E0E;--ink:#F5F5F5;--mut:#8E8E93;--line:#232323;--soft:#171717;--lime:#fff;--on-lime:#000;--bad:#FF6B6B}
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:var(--fl-bg);--card:var(--fl-surface);--ink:var(--fl-ink);--mut:var(--fl-mut);--line:var(--fl-line);--soft:var(--fl-surface-2);--lime:var(--fl-accent);--on-lime:var(--fl-on-accent);--bad:var(--fl-bad);--r:var(--fl-r-lg)}
 :focus-visible{outline-color:#fff}
 .wm i{display:none}
 .top{background:rgba(0,0,0,.78)}
@@ -490,6 +492,92 @@ span.chip{display:inline-flex;align-items:center;cursor:default}
 .packrow.done .tx b{text-decoration:line-through;color:var(--mut)}
 .tips{margin:0;padding-left:20px;display:grid;gap:8px}
 .dna{background:linear-gradient(160deg,#1c1c1c,#0b0b0b)}
+/* ---------- Design system: shared tokens from css/fl.css ---------- */
+body{font-family:var(--fl-font)}
+h1{font-size:clamp(var(--fl-fs-2xl),5vw,var(--fl-fs-3xl))}h2{font-size:var(--fl-fs-xl)}h3{font-size:var(--fl-fs-md)}
+.small{font-size:14px}.xs{font-size:var(--fl-fs-sm)}
+:focus-visible{outline:2px solid var(--fl-accent);outline-offset:2px}
+.btn{min-height:var(--fl-h-md);border-radius:var(--fl-r-pill);border-color:var(--fl-line-strong);font-size:var(--fl-fs-base)}
+.btn.sm{min-height:var(--fl-h-sm);font-size:14px}
+.btn.lime,.btn.dark{border-color:var(--fl-accent)}
+.btn.ghost{border-color:transparent}
+.card{border-radius:var(--fl-r-lg);border-color:var(--fl-line)}
+.post{background:var(--fl-surface);border-color:var(--fl-line);border-radius:var(--fl-r-xl)}
+.post .photo{border-radius:var(--fl-r-md)}
+.tile,.ci{border-radius:var(--fl-r-md)}
+.ci{border-color:var(--fl-line);background:var(--fl-surface)}
+.ci .pic{border-radius:var(--fl-r-sm);background:var(--fl-surface-2)}
+.sp .th,.outfit .op,.pickgrid .op,.wtile img,.wtile div{border-radius:var(--fl-r-sm)}
+.storepic,.locked{border-radius:var(--fl-r-lg)}
+.chip{border-color:var(--fl-line);border-radius:var(--fl-r-pill)}
+.pill{border-color:var(--fl-line)}
+input[type=text],input[type=email],input[type=password],input[type=search],input[type=number],input[type=date],input[type=time],select,textarea{border-radius:var(--fl-r-sm);border-color:var(--fl-line);background:var(--fl-surface)}
+.seg{border-radius:var(--fl-r-sm)}.seg button{border-radius:var(--fl-r-xs)}
+.empty{border-radius:var(--fl-r-lg);border-color:var(--fl-line-strong)}
+.sheet{border-radius:var(--fl-r-xl) var(--fl-r-xl) 0 0;background:var(--fl-surface)}
+@media(min-width:700px){.sheet{border-radius:var(--fl-r-xl)}}
+.scrim{background:rgba(0,0,0,.6)}
+.bac{border-radius:var(--fl-r-md);box-shadow:var(--fl-shadow-pop)}
+#toast div{border-radius:var(--fl-r-sm)}
+.tabs{border-top-color:var(--fl-line)}
+.acts .ib.heart[aria-pressed=true]{color:var(--fl-like)}
+.btn[data-act=like][aria-pressed=true] svg{fill:var(--fl-like);color:var(--fl-like)}
+
+/* ---------- Screen transitions ---------- */
+#main.vt-left{--vx:28px}#main.vt-right{--vx:-28px}#main.vt-push{--vx:44px}#main.vt-back{--vx:-24px}
+#main:is(.vt-left,.vt-right,.vt-push,.vt-back){animation:fl-vx var(--fl-dur-3) var(--fl-ease)}
+#main.vt-fade{animation:fl-vy .32s var(--fl-ease)}
+@keyframes fl-vx{from{opacity:0;transform:translate3d(var(--vx),0,0)}}
+@keyframes fl-vy{from{opacity:0;transform:translate3d(0,10px,0)}}
+/* Grids and the feed rise in one after another */
+.fl-stagger>*{animation:fl-rise .44s var(--fl-ease) backwards;animation-delay:calc(var(--i,14) * 30ms + 40ms)}
+@keyframes fl-rise{from{opacity:0;transform:translate3d(0,16px,0) scale(.98)}}
+
+/* ---------- Tap feedback ---------- */
+.btn,.chip,.ib,.ci,.tile,.sp,.wtile,.tagc,.adcta,.seg button,a.card,.pickgrid .op,.tabs a svg,.tabs .pp span.c{transition:transform var(--fl-dur-1) var(--fl-ease),background-color .15s,border-color .15s,color .15s,opacity .15s}
+.btn:active:not([disabled]),.chip:active,.seg button:active,.tagc:active,.adcta:active{transform:scale(var(--fl-press))}
+.ib:active{transform:scale(.86)}
+.ci:active,.tile:active,.sp:active,.wtile:active,a.card:active,.pickgrid .op:active{transform:scale(.97)}
+.tabs a:active svg,.tabs .pp:active span.c{transform:scale(.86)}
+/* Like and save pop */
+.fl-pop svg{animation:fl-pop .5s var(--fl-ease-spring)}
+.ib.heart.fl-pop::after{content:"";position:absolute;inset:7px;border-radius:50%;border:2px solid var(--fl-like);pointer-events:none;animation:fl-ring .55s ease-out forwards}
+@keyframes fl-pop{0%{transform:scale(.55)}45%{transform:scale(1.28)}100%{transform:scale(1)}}
+@keyframes fl-ring{from{opacity:.9;transform:scale(.4)}to{opacity:0;transform:scale(1.7)}}
+
+/* ---------- Sheets: slide up from the bottom, swipe down to dismiss ---------- */
+.scrim.fl-out{animation:fl-out .22s ease forwards;pointer-events:none}
+.scrim.fl-out .sheet{animation:fl-down .22s var(--fl-ease) forwards}
+.scrim.fl-out[data-dragged] .sheet{animation:none}
+@keyframes fl-out{to{opacity:0}}
+@keyframes fl-down{to{transform:translateY(48px)}}
+@media(max-width:699px){
+ .sheet{animation:fl-sheet-in .34s var(--fl-ease)}
+ @keyframes fl-sheet-in{from{transform:translateY(100%)}}
+ .scrim.fl-out .sheet{animation-name:fl-sheet-out}
+ @keyframes fl-sheet-out{to{transform:translateY(100%)}}
+ .sheet>header{position:relative;padding-top:22px;touch-action:none}
+ .sheet>header::before{content:"";position:absolute;top:8px;left:50%;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:var(--fl-line-strong)}
+}
+
+/* ---------- Outfit ideas: a swipeable row on phones ---------- */
+@media(max-width:699px){
+ .ideas{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:86%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px;scroll-padding:0 16px;overscroll-behavior-x:contain}
+ .ideas::-webkit-scrollbar{display:none}
+ .ideas>*{scroll-snap-align:start}
+ .fl-dots{display:flex;justify-content:center;gap:6px}
+ .fl-dots i{width:6px;height:6px;border-radius:3px;background:var(--fl-line-strong);transition:width .25s var(--fl-ease),background-color .25s}
+ .fl-dots i.on{width:18px;background:var(--fl-ink)}
+}
+@media(min-width:700px){.fl-dots{display:none}}
+
+/* ---------- Skeleton loading ---------- */
+.fl-skel{display:grid}
+.fl-skpost{background:var(--fl-surface);border:1px solid var(--fl-line);border-radius:var(--fl-r-xl);margin-bottom:14px}
+:is(.post .photo,.tile,.ci .pic,.sp .th,.outfit .op,.storepic,.pickgrid .op) img{transition:opacity .35s ease}
+:is(.post .photo,.tile,.ci .pic,.sp .th,.outfit .op,.storepic,.pickgrid .op) img:not(.ld){opacity:0}
+:is(.post .photo,.tile,.ci .pic,.sp .th,.outfit .op,.storepic,.pickgrid .op):has(img:not(.ld)){background-color:var(--fl-surface-2);background-image:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%);background-size:250% 100%;animation:fl-shim 1.4s linear infinite}
+@keyframes fl-shim{from{background-position:100% 0}to{background-position:0 0}}
 </style>
 </body>
 </html>
