@@ -1,6 +1,8 @@
-/* Friday Looks back office (mock).
-   Everything here is generated demo data, except signups that this browser's own
-   waitlist and brand forms saved to localStorage ('fl-signups', see js/waitlist.js).
+/* Friday Looks back office.
+   Waitlist and Brand leads show real signups from Supabase once an admin signs in
+   (see supabase/migrations/20261224000000_admin_signups.sql). Everything else, and
+   those two pages when signed out, is generated demo data plus anything this
+   browser's own forms saved to localStorage ('fl-signups', see js/waitlist.js).
    Admin decisions (lead status, campaign pause, moderation) are kept in
    localStorage under 'fl-admin' so the demo remembers them.
    Sections: helpers · mock data · state · charts · views · actions · router */
@@ -123,6 +125,38 @@ const REPORTS0 = [
   {id:'r5', img:'theo1', handle:'theo.film', caption:'Black on black on film', reason:'Other', note:'"Too dark." Probably not a rule break.', by:'jordan.k', at:ago(3)}
 ];
 
+/* ---------- real signups (Supabase) ---------- */
+const CFG = window.FL_CONFIG || {};
+const sbc = CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:true, autoRefreshToken:true}}) : null;
+// auth: 'off' (no backend) · 'checking' · 'out' · 'notadmin' · 'in' · 'error'
+const LIVE = {auth:sbc ? 'checking' : 'off', email:'', err:'', waitlist:[], leads:[]};
+const real = () => LIVE.auth === 'in';
+function fromRows(rows) {
+  LIVE.waitlist = rows.filter(r => r.form !== 'brand').map(r => ({email:r.email, source:(r.data && (r.data.source || r.data.page)) || 'Site', at:r.created_at, real:true}));
+  LIVE.leads = rows.filter(r => r.form === 'brand').map(r => { const d = r.data || {}; return {id:'s' + r.id, sid:r.id, brand:d.brand || '(no name)', name:d.name || '', email:r.email, website:d.website || '', interest:[].concat(d.interest || []), message:d.message || '', at:new Date(r.created_at), status:r.status || 'new', real:true}; });
+}
+async function loadLive() {
+  if (!sbc) return;
+  const {data:{session}} = await sbc.auth.getSession();
+  if (!session) { LIVE.auth = 'out'; render(); return; }
+  LIVE.email = session.user.email || '';
+  const {data, error} = await sbc.rpc('fl_admin_signups');
+  if (error) { LIVE.auth = /not an admin/.test(error.message) ? 'notadmin' : 'error'; LIVE.err = error.message; }
+  else { fromRows(data || []); LIVE.auth = 'in'; }
+  render();
+}
+function authBar() {
+  const s = LIVE.auth;
+  if (s === 'off') return `<b>Demo back office.</b> No backend is set up in js/config.js, so everything here is made up.`;
+  if (s === 'checking') return `Checking your sign-in…`;
+  if (s === 'out') return `<span><b>Waitlist and Brand leads are demo data until you sign in.</b> Use your Friday Looks app account (it must be listed as an admin).</span>
+    <form class="row" data-submit="admin-signin" style="margin-top:8px;flex-wrap:wrap;gap:8px"><input class="sr" type="email" name="email" placeholder="Email" autocomplete="email" required aria-label="Email"><input class="sr" type="password" name="password" placeholder="Password" autocomplete="current-password" required aria-label="Password"><button class="btn sm dark" type="submit">Sign in</button></form>`;
+  const out = `<button class="btn sm" data-act="admin-signout">Sign out</button>`;
+  if (s === 'notadmin') return `<span>Signed in as <b>${esc(LIVE.email)}</b>, but this account isn't an admin, so you're seeing demo data. Add it to the <code>admins</code> table (see supabase/migrations/20261224000000_admin_signups.sql).</span> ${out}`;
+  if (s === 'error') return `<span>Couldn't load real signups: ${esc(LIVE.err)}</span> ${out}`;
+  return `<span><b>Live:</b> Waitlist and Brand leads are real signups (${plural(LIVE.waitlist.length, 'waitlist signup')}, ${plural(LIVE.leads.length, 'brand lead')}). Campaigns, affiliate, Premium and moderation are still demo data. Signed in as ${esc(LIVE.email)}.</span> ${out}`;
+}
+
 /* ---------- admin state ---------- */
 const AKEY = 'fl-admin';
 const blank = () => ({leads:{}, camps:{}, newCamps:[], mod:{}, users:{}});
@@ -130,10 +164,12 @@ let A = (() => { try { return {...blank(), ...JSON.parse(localStorage.getItem(AK
 const saveA = () => { try { localStorage.setItem(AKEY, JSON.stringify(A)); } catch {} };
 
 function allWaitlist() {
+  if (real()) return [...LIVE.waitlist].sort((a, b) => new Date(b.at) - new Date(a.at));
   const loc = localSignups().filter(s => s.form === 'waitlist').map(s => ({email:s.email, source:s.page && s.page.includes('index') || s.page === '/' ? 'Homepage (this browser)' : `${s.page || 'Site'} (this browser)`, at:s.at, local:true}));
   return [...loc, ...waitlist].sort((a, b) => new Date(b.at) - new Date(a.at));
 }
 function allLeads() {
+  if (real()) return [...LIVE.leads].sort((a, b) => b.at - a.at);
   const loc = localSignups().filter(s => s.form === 'brand-inquiry').map((s, i) => ({id:'local' + i, brand:s.brand || '(no name)', name:s.name || '', email:s.email, website:s.website || '', interest:[].concat(s.interest || []), message:s.message || '', at:new Date(s.at), status:'new', local:true}));
   return [...loc, ...LEADS0].map(l => ({...l, status:A.leads[l.id] || l.status})).sort((a, b) => b.at - a.at);
 }
@@ -205,6 +241,8 @@ const hbars = rows => { const m = Math.max(...rows.map(r => r[1])) || 1; return 
 const kpi = (lb, v, d) => `<div class="card kpi"><div class="lb">${lb}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
 const head = (t, p, actions = '') => `<div class="head"><div><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div>${actions ? `<div class="row">${actions}</div>` : ''}</div>`;
 
+const liveDaily = () => Array.from({length:WL_DAYS}, (_, i) => { const date = ago(WL_DAYS - 1 - i), next = +date + DAY; return {date, v:LIVE.waitlist.filter(s => { const t = +new Date(s.at); return t >= +date && t < next; }).length}; });
+
 /* ---------- views ---------- */
 const V = {};
 const ui = {wlPage:0, wlQ:'', leadF:'open', campF:'all', modF:'open'};
@@ -228,7 +266,7 @@ V.overview = () => {
    ${kpi('Affiliate commission, 30 days', fmt$(aff30), `${(AFF_RATE * 100).toFixed(0)}% of ${fmt$(sum(AFF, a => a.sales))} at ${STORE}`)}
   </div>
   <div class="grid c21">
-   <div class="card"><h2>Waitlist signups per day <small>last ${WL_DAYS} days</small></h2>${lineChart(waitlistDaily, {label:'Signups'})}</div>
+   <div class="card"><h2>Waitlist signups per day <small>last ${WL_DAYS} days</small></h2>${lineChart(real() ? liveDaily() : waitlistDaily, {label:'Signups'})}</div>
    <div class="card"><h2>Needs attention</h2><ul class="feed">
     <li><span class="ico">${ic('brief')}</span><span><a href="#leads">${plural(newLeads, 'new brand lead')}</a><small>Reply within 2 business days</small></span></li>
     <li><span class="ico">${ic('flag')}</span><span><a href="#moderation">${plural(openReports, 'report')} to review</a><small>Oldest from ${openReports ? fmtD(REPORTS0.filter(r => !A.mod[r.id]).at(-1).at) : '—'}</small></span></li>
@@ -256,7 +294,7 @@ V.waitlist = () => {
     <div class="pg"><span>Page ${ui.wlPage + 1} of ${pages}</span><span class="row"><button class="btn sm" data-act="wl-page" data-v="-1" ${ui.wlPage === 0 ? 'disabled' : ''}>Previous</button><button class="btn sm" data-act="wl-page" data-v="1" ${ui.wlPage >= pages - 1 ? 'disabled' : ''}>Next</button></span></div>
    </div>
    <div class="card"><h2>Where they came from</h2>${hbars(Object.entries(bySrc).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, fmtN]))}
-    <p class="mut xs" style="margin-top:16px">Source for mock entries is made up. Real signups will show the page they used once Formspree is connected.</p></div>
+    <p class="mut xs" style="margin-top:16px">${real() ? 'Source is the form they used on the site.' : 'Demo data: these people and sources are made up. Sign in as an admin to see real signups.'}</p></div>
   </div>`;
 };
 
@@ -330,8 +368,8 @@ V.moderation = () => {
 
 V.settings = () => `${head('Settings', 'Where data comes from, and what it takes to go live.')}
   <div class="grid c11">
-   <div class="card"><h2>Form collection</h2><p id="fsStatus" class="mut">Checking js/waitlist.js…</p>
-    <p class="mut" style="margin-top:10px">With a Formspree id, real signups are emailed to you and listed in the Formspree dashboard. This page can't read them from there without a server, so it only shows what this browser saved.</p></div>
+   <div class="card"><h2>Form collection</h2><p id="fsStatus" class="mut">${sbc ? `${pill(['Connected', 'good'])} The homepage waitlist and the For brands form save to the Supabase <code>signups</code> table. Visitors can add a row but can't read any.` : 'Checking js/waitlist.js…'}</p>
+    <p class="mut" style="margin-top:10px">${sbc ? 'Admins (people in the <code>admins</code> table) see them on the Waitlist and Brand leads pages after signing in.' : 'With a Formspree id, real signups are emailed to you and listed in the Formspree dashboard. This page can\'t read them from there without a server, so it only shows what this browser saved.'}</p></div>
    <div class="card"><h2>Demo data</h2><p class="mut">${plural(localSignups().length, 'form entry')} saved in this browser. Admin changes (lead status, paused campaigns, moderation) are saved here too.</p>
     <div class="row" style="margin-top:14px"><button class="btn" data-act="reset-admin">Reset admin changes</button><button class="btn bad" data-act="clear-local">Clear this browser's form entries</button></div></div>
   </div>
@@ -345,7 +383,7 @@ V.settings = () => `${head('Settings', 'Where data comes from, and what it takes
 /* ---------- actions ---------- */
 const ACT = {};
 ACT['wl-page'] = b => { ui.wlPage += +b.dataset.v; render(); };
-ACT['wl-csv'] = () => { csv('fridaylooks-waitlist.csv', [['email', 'source', 'joined', 'mock'], ...allWaitlist().map(s => [s.email, s.source, s.at, s.local ? 'no' : 'yes'])]); toast('Waitlist exported'); };
+ACT['wl-csv'] = () => { csv('fridaylooks-waitlist.csv', [['email', 'source', 'joined', 'mock'], ...allWaitlist().map(s => [s.email, s.source, s.at, s.local || s.real ? 'no' : 'yes'])]); toast('Waitlist exported'); };
 ACT['lead-f'] = b => { ui.leadF = b.dataset.v; render(); };
 ACT['lead-csv'] = () => { csv('fridaylooks-brand-leads.csv', [['brand', 'name', 'email', 'website', 'interest', 'message', 'received', 'status'], ...allLeads().map(l => [l.brand, l.name, l.email, l.website, l.interest.join(' '), l.message, new Date(l.at).toISOString(), LEAD_STATUS[l.status][0]])]); toast('Leads exported'); };
 ACT['lead-open'] = b => {
@@ -389,7 +427,23 @@ ACT['reset-admin'] = () => { A = blank(); saveA(); render(); toast('Admin change
 ACT['clear-local'] = () => { localStorage.removeItem('fl-signups'); render(); toast('Form entries cleared'); };
 ACT.close = () => closeDlg();
 const CHANGE = {};
-CHANGE['lead-status'] = s => { A.leads[s.dataset.id] = s.value; saveA(); render(); toast(`Marked ${LEAD_STATUS[s.value][0].toLowerCase()}`); };
+CHANGE['lead-status'] = async s => {
+  const live = real() && LIVE.leads.find(l => l.id === s.dataset.id);
+  if (live) {
+    const {error} = await sbc.rpc('fl_admin_set_status', {signup_id:live.sid, new_status:s.value});
+    if (error) { toast('Couldn’t save that. Try again.'); render(); return; }
+    live.status = s.value;
+  } else { A.leads[s.dataset.id] = s.value; saveA(); }
+  render(); toast(`Marked ${LEAD_STATUS[s.value][0].toLowerCase()}`);
+};
+ACT['admin-signout'] = async () => { await sbc.auth.signOut(); LIVE.auth = 'out'; LIVE.waitlist = []; LIVE.leads = []; render(); };
+SUBMIT['admin-signin'] = async f => {
+  const b = f.querySelector('button'); b.disabled = true;
+  const {error} = await sbc.auth.signInWithPassword({email:f.email.value.trim(), password:f.password.value});
+  b.disabled = false;
+  if (error) { toast(error.message); return; }
+  LIVE.auth = 'checking'; render(); loadLive();
+};
 
 const dlg = $('#dlg');
 function openDlg(html) { dlg.innerHTML = html; dlg.showModal(); dlg.querySelector('input,select,textarea,a,button')?.focus(); }
@@ -418,7 +472,8 @@ function render() {
   SERIES.clear(); sid = 0;
   $('#view').innerHTML = V[r]();
   document.title = `${NAV.find(n => n[0] === r)[1]} · Friday Looks back office`;
-  if (r === 'settings') checkFormspree();
+  if (r === 'settings' && !sbc) checkFormspree();
+  const bar = document.getElementById('authBar'); if (bar) bar.innerHTML = authBar();
   if (r !== last) { last = r; window.scrollTo(0, 0); }
 }
 async function checkFormspree() {
@@ -430,4 +485,5 @@ async function checkFormspree() {
 }
 window.addEventListener('hashchange', render);
 render();
+loadLive();
 })();
