@@ -172,6 +172,53 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
  </div>
 </section>
 <style>
+.film{padding:clamp(72px,9vw,112px) 0;border-top:1px solid var(--line)}
+.film .kick{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.film h2{font-size:clamp(34px,5vw,58px);font-weight:700;margin-top:14px;max-width:18ch}
+.film .frame{position:relative;margin-top:40px;max-width:1100px;aspect-ratio:16/9;border-radius:var(--fl-r-2xl,28px);overflow:hidden;background:#0b0b0b url(video/launch-poster.jpg) center/cover;border:1px solid var(--line)}
+.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.film .tog{position:absolute;right:14px;bottom:14px;width:40px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.film .tog svg{width:16px;height:16px;fill:currentColor}
+.film .tog .pl,.film .frame.paused .tog .pa{display:none}
+.film .frame.paused .tog .pl{display:block}
+@media(max-width:700px){.film .frame{margin-top:28px;border-radius:var(--fl-r-xl,20px)}}
+</style>
+<section class="film" id="watch" aria-labelledby="watch-h">
+ <div class="wrap">
+  <p class="kick">Watch</p>
+  <h2 id="watch-h">Friday Looks in 40 seconds.</h2>
+  <div class="frame paused">
+   <video muted loop playsinline preload="none" poster="video/launch-poster.jpg" aria-label="40-second silent launch video: the nothing-to-wear problem, then Friday Looks building your closet from your fits"
+     data-src="video/launch-1080.mp4" data-src-small="video/launch-720.mp4"></video>
+   <button class="tog" type="button" aria-label="Pause video"><svg class="pa" viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><svg class="pl" viewBox="0 0 16 16"><path d="M4 2.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L5.2 1.5A.8.8 0 0 0 4 2.2z"/></svg></button>
+  </div>
+ </div>
+</section>
+<script>
+/* Launch video: loads only when scrolled near, plays muted inline while on screen,
+   picks the 720p file on small screens, and never autoplays for reduced motion. */
+(function () {
+  const frame = document.querySelector('.film .frame'), v = frame && frame.querySelector('video'), btn = frame && frame.querySelector('.tog');
+  if (!v) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let userPaused = still, loaded = false;
+  const load = () => {
+    if (loaded) return; loaded = true;
+    const small = matchMedia('(max-width: 900px)').matches || (navigator.connection && navigator.connection.saveData);
+    v.src = small ? v.dataset.srcSmall : v.dataset.src;
+    v.preload = 'auto';
+  };
+  const sync = () => { frame.classList.toggle('paused', v.paused); btn.setAttribute('aria-label', v.paused ? 'Play video' : 'Pause video'); };
+  v.addEventListener('play', sync); v.addEventListener('pause', sync);
+  const play = () => { load(); const p = v.play(); if (p && p.catch) p.catch(sync); };
+  btn.addEventListener('click', () => { if (v.paused) { userPaused = false; play(); } else { userPaused = true; v.pause(); } });
+  v.addEventListener('click', () => btn.click());
+  if (!('IntersectionObserver' in window)) { load(); if (!userPaused) play(); return; }
+  new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) load(); }), {rootMargin: '600px 0px'}).observe(frame);
+  new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { if (!userPaused) play(); } else if (!v.paused) v.pause(); }), {threshold: 0.35}).observe(frame);
+})();
+</script>
+<style>
 .band{padding:88px 0;border-top:1px solid var(--line)}
 .band h2{font-size:clamp(34px,5vw,58px);font-weight:800;max-width:16ch}
 .band .sub{font-size:19px;color:var(--mut);max-width:52ch;margin-top:16px}

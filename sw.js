@@ -27,6 +27,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (LONG_LIVED.some(r => r.test(req.url))) { e.respondWith(cacheFirst(req)); return; }
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/video/')) return; // big, range-requested media: let the browser stream it
   e.respondWith(networkFirst(req));
 });
 
