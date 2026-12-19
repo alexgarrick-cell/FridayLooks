@@ -15,6 +15,8 @@ The live project is already set up (Supabase project `fridaylooks`, ref `iurehfl
 2. In the function's **Settings**, turn **Verify JWT with legacy secret** off. The function checks who is signed in itself.
 3. **Edge Functions > Secrets:** add `ANTHROPIC_API_KEY` with a key from [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys). Optional: `AI_DAILY_LIMIT` (AI calls per person per day, default 40).
 
+After changing `supabase/functions/ai/index.ts`, redeploy it the same way (paste and deploy). The app keeps working with an older copy; it just misses the newest options.
+
 The function uses Claude Opus 5.5 (`claude-opus-5-5`) with structured outputs, and falls back to another model automatically if a request is declined. A clothing scan costs a few cents. Outfit ideas cost less because they send no photo.
 
 ## 3. Things to know

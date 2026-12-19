@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Friday Looks">
 <title>Friday Looks web app</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon-180.png">
 <meta name="claude:search" content="A clickable prototype of Friday Looks, a social fashion app where you post a daily outfit photo, tag the clothes in it and build a digital closet that counts how often you wear each piece. It has a friends feed, public Discover grid, closet insights and audience privacy controls, all with demo data saved in your browser. Similar to an outfit diary, a wardrobe tracker or a mirror-selfie social app.">
@@ -336,6 +342,7 @@ body.busy,body.busy *{cursor:progress}
 <script src="js/vendor/supabase-2.120.1.js"></script>
 <script src="js/cloud.js"></script>
 <script>if (window.FLCloud) document.getElementById('modeNote').textContent = 'Early access.';</script>
+<script src="js/cutout.js"></script>
 <script src="app.js"></script>
 <style>
 /* Monochrome theme */
@@ -421,6 +428,31 @@ main:focus,main:focus-visible{outline:none}
 .storepic{aspect-ratio:1;border-radius:var(--r);overflow:hidden;background:var(--soft)}
 .storepic img{width:100%;height:100%;object-fit:cover}
 .price{font-size:26px;font-weight:700;letter-spacing:-.02em}
+/* Home screen app: room for the status bar and notch, no tap flash, no double-tap zoom */
+.top{padding-top:calc(8px + env(safe-area-inset-top));padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right))}
+html{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@media (display-mode:standalone){body{overscroll-behavior-y:none}.top{background:rgba(0,0,0,.92)}}
+/* Install hint */
+.install{display:flex;align-items:center;gap:12px;margin-top:16px;padding:12px 8px 12px 12px}
+.install img{width:44px;height:44px;border-radius:11px;flex:none}
+.install div{flex:1;display:grid}
+.install small{color:var(--mut);font-size:13px}
+.steps-ol{margin:0;padding-left:22px;display:grid;gap:12px}
+.steps-ol li::marker{font-weight:700}
+.kbd{display:inline-grid;place-items:center;vertical-align:-5px;width:26px;height:26px;border-radius:7px;background:var(--soft);border:1px solid var(--line)}
+.kbd svg{width:16px;height:16px}
+/* Today's fit */
+.tfit{margin-top:16px;padding:16px;display:grid;gap:12px;background:linear-gradient(160deg,#151515,#0b0b0b)}
+.tfit-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tfit-head h2{font-size:20px;margin-top:2px}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.wx{flex:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:14px;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.tfit .outfit .op{background:#EFEFEF}
+.tfit .aiload{padding:10px 0;background:none;animation:none}
+/* Clean cut-out loading state on an item page */
+.aiload.cutload{height:100%;flex-direction:column;justify-content:center;border-radius:0;text-align:center;padding:24px}
+.cutload .aiload-pic{width:52%;height:auto;aspect-ratio:1}
+.cutload .aiload-txt{flex:none;width:72%}
 </style>
 </body>
 </html>

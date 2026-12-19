@@ -2,7 +2,8 @@
 //
 // POST /functions/v1/ai with the signed-in user's token and a JSON body:
 //   {action: "detect", image, width, height, closet}  finds clothing in a fit photo
-//   {action: "outfits", closet, days}                 builds outfits from the closet
+//   {action: "outfits", closet, days, count, week?, avoid?}  builds outfits from the closet
+//        week: false skips the week plan (Today's fit); avoid: outfits (lists of item ids) not to repeat
 //   {action: "delete_account"}                        deletes the caller's account, data and photos
 //
 // Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY.
@@ -159,6 +160,11 @@ async function outfits(client: Anthropic, body: any) {
     date: clean(d?.date, 10), label: clean(d?.label, 12), hi: Math.round(Number(d?.hi) || 0), lo: Math.round(Number(d?.lo) || 0), sky: clean(d?.sky, 30),
   }));
   const count = Math.min(4, Math.max(1, Number(body.count) || 3));
+  const plan = body.week !== false && days.length > 0;
+  const ids0 = new Set(closet.map((c) => c.id));
+  const avoid = (Array.isArray(body.avoid) ? body.avoid : []).slice(0, 6)
+    .map((o: unknown) => (Array.isArray(o) ? o : []).map((i) => clean(i, 40)).filter((i) => ids0.has(i)))
+    .filter((o: string[]) => o.length >= 2);
   const system = `You are a friendly stylist inside a closet app. You build outfits only from the clothes the person already owns.
 
 Rules:
@@ -171,15 +177,15 @@ Rules:
 
 The closet:
 ${closetText(closet)}`;
-  const text = `Give ${count} outfit ideas for today${days[0] ? ` (${days[0].hi}°F high, ${days[0].lo}°F low, ${days[0].sky})` : ""} in "ideas".
-${days.length ? `Then plan one outfit for each of these days in "week", using each date exactly as written:\n${days.map((d) => `- ${d.date} (${d.label}): high ${d.hi}°F, low ${d.lo}°F, ${d.sky}`).join("\n")}` : `Leave "week" empty.`}`;
+  const text = `Give ${count} outfit ${count === 1 ? "idea" : "ideas"} for today${days[0] ? ` (${days[0].hi}°F high, ${days[0].lo}°F low, ${days[0].sky})` : ""} in "ideas".
+${avoid.length ? `The person already saw these outfits today, so make yours clearly different:\n${avoid.map((o: string[]) => `- ${o.join(", ")}`).join("\n")}\n` : ""}${plan ? `Then plan one outfit for each of these days in "week", using each date exactly as written:\n${days.map((d) => `- ${d.date} (${d.label}): high ${d.hi}°F, low ${d.lo}°F, ${d.sky}`).join("\n")}` : `Leave "week" empty.`}`;
   const out = await ask(client, system, [{ type: "text", text }], OUTFIT_SCHEMA);
   const ids = new Set(closet.map((c) => c.id));
   const keep = (o: any) => ({ itemIds: [...new Set((o.item_ids || []).filter((i: string) => ids.has(i)))].slice(0, 5) as string[], why: clean(o.why, 160) });
   const dates = new Set(days.map((d) => d.date));
   return {
     ideas: (out.ideas || []).map(keep).filter((o: any) => o.itemIds.length >= 2).slice(0, count),
-    week: (out.week || []).filter((o: any) => dates.has(o.date)).map((o: any) => ({ date: o.date, ...keep(o) })).filter((o: any) => o.itemIds.length >= 2),
+    week: (plan ? out.week || [] : []).filter((o: any) => dates.has(o.date)).map((o: any) => ({ date: o.date, ...keep(o) })).filter((o: any) => o.itemIds.length >= 2),
   };
 }
 
