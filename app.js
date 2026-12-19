@@ -1,9 +1,15 @@
-/* Friday Looks — interactive prototype. Plain JS, no build step.
-   Sections: constants · dates · icons · storage (localStorage + IndexedDB) · seed data ·
-   access rules · derived analytics · simulated services · UI helpers · views · actions · boot. */
+/* Friday Looks web app. Plain JS, no build step.
+   Two modes: with Supabase settings in js/config.js it is the real app (accounts, a shared
+   database, private photo storage, Claude for AI, see js/cloud.js); without them it is the
+   local demo with sample people kept in this browser.
+   Sections: constants · dates · icons · storage (localStorage + IndexedDB, or the cloud) · seed data ·
+   access rules · derived analytics · services · UI helpers · views · actions · boot. */
 {
 'use strict';
-const LS = 'fitcheck.v1', ME = 'u1', ANON = 'anon', FRIEND_PREVIEW = 'u2';
+const CLOUD = window.FLCloud || null;
+const LS = 'fitcheck.v1', ANON = 'anon', FRIEND_PREVIEW = CLOUD ? '__friend_preview' : 'u2';
+let ME = CLOUD ? null : 'u1';
+const SHOP_DEMO = !CLOUD; // sponsored fits and shop links use fictional brands, so they only appear in the demo
 const CATS = ['Tops','T-shirts','Shirts','Hoodies','Sweaters','Jackets','Pants','Jeans','Shorts','Skirts','Dresses','Shoes','Hats','Bags','Accessories','Other'];
 const GROUP = {Tops:'Tops','T-shirts':'Tops',Shirts:'Tops',Hoodies:'Tops',Sweaters:'Tops',Jackets:'Outerwear',Pants:'Bottoms',Jeans:'Bottoms',Shorts:'Bottoms',Skirts:'Bottoms',Dresses:'Dresses',Shoes:'Shoes',Hats:'Accessories',Bags:'Accessories',Accessories:'Accessories',Other:'Other'};
 const BRANDS = ['Nike','adidas','Aritzia','Essentials',"Levi's",'Carhartt','Uniqlo','Lululemon','New Balance','Converse','Vintage / no brand'];
@@ -105,7 +111,10 @@ function freshUi() {
     dfilter:'All', dq:'', ptab:'outfits', paud:'all', viewAs:'me', calMonth:null, calDay:null, showTags:true, fitAs:'me',
     draft:null, haul:[], haulForm:{}, haulEdit:null, pq:''};
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { /* storage unavailable: keep in memory */ } }
+function save() {
+  if (CLOUD) { if (ME) CLOUD.queue(S); return; }
+  try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { /* storage unavailable: keep in memory */ }
+}
 function load() { try { const s = JSON.parse(localStorage.getItem(LS)); if (s && s.v === 1) return s; } catch (e) {} return null; }
 let dbp = null;
 function db() {
@@ -122,7 +131,29 @@ const idbPut = (k, v) => idb('readwrite', s => s.put(v, k)).catch(() => {});
 const idbGet = k => idb('readonly', s => s.get(k)).catch(() => null);
 const idbDel = k => idb('readwrite', s => s.delete(k)).catch(() => {});
 const idbClear = () => idb('readwrite', s => s.clear()).catch(() => {});
-const src = ref => !ref ? '' : ref.startsWith('idb:') ? (imgCache.get(ref) || '') : 'img/' + ref + '.jpg';
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+const isUpload = ref => !!ref && (ref.startsWith('idb:') || ref.startsWith('sb:'));
+const src = ref => !ref ? '' : isUpload(ref) ? (imgCache.get(ref) || BLANK) : 'img/' + ref + '.jpg';
+const blobs = new Map(); // photo ref -> {blob, w, h}, kept for this visit so AI can read photos without downloading them again
+function forget(ref) {
+  if (!ref) return;
+  if (ref.startsWith('idb:')) idbDel(ref.slice(4));
+  else if (ref.startsWith('sb:') && CLOUD) CLOUD.remove([ref]).catch(() => {});
+  imgCache.delete(ref); blobs.delete(ref);
+}
+const signedAt = new Map();
+async function hydrateCloud() {
+  const refs = new Set();
+  S.posts.forEach(p => p.img?.startsWith('sb:') && refs.add(p.img));
+  S.items.forEach(i => i.photo?.startsWith('sb:') && refs.add(i.photo));
+  S.suggestions.forEach(s => s.photo?.startsWith('sb:') && refs.add(s.photo));
+  const old = Date.now() - 5 * 3600e3;
+  const need = [...refs].filter(r => !imgCache.has(r) || (signedAt.get(r) || 0) < old && !imgCache.get(r).startsWith('blob:'));
+  if (!need.length) return false;
+  const urls = await CLOUD.sign(need);
+  urls.forEach((u, r) => { imgCache.set(r, u); signedAt.set(r, Date.now()); });
+  return urls.size > 0;
+}
 async function hydrateIdb() {
   const refs = new Set();
   S.posts.forEach(p => p.img?.startsWith('idb:') && refs.add(p.img));
@@ -222,7 +253,7 @@ const post = id => S.posts.find(p => p.id === id);
 const item = id => S.items.find(i => i.id === id);
 const tagsOf = pid => S.tags.filter(t => t.postId === pid);
 const friendship = (a, b) => S.friendships.find(f => (f.a === a && f.b === b) || (f.a === b && f.b === a));
-const areFriends = (a, b) => friendship(a, b)?.status === 'accepted';
+const areFriends = (a, b) => (a === FRIEND_PREVIEW && b === ME) || (b === FRIEND_PREVIEW && a === ME) || friendship(a, b)?.status === 'accepted';
 const friendIds = id => S.friendships.filter(f => f.status === 'accepted' && (f.a === id || f.b === id)).map(f => f.a === id ? f.b : f.a);
 
 /* ---------- access rules (UI-level only; production must enforce these on the server) ---------- */
@@ -323,10 +354,11 @@ const ProductSearch = {
   }
 };
 const Vision = {
-  // Simulated: only the bundled sample photo gets suggestions. Uploaded photos never receive invented recognition.
-  connected: false,
+  // With the cloud, findClothes() asks Claude about each new fit. In the demo, only the bundled
+  // sample photo gets suggestions, and uploaded photos never receive invented recognition.
+  connected: !!CLOUD,
   suggest(p) {
-    if (p.img !== 'alex-hero' || !me().aiSuggest) return [];
+    if (CLOUD || p.img !== 'alex-hero' || !me().aiSuggest) return [];
     return [
       {id:uid('g'), postId:p.id, kind:'match', itemId:'c1', x:.51, y:.56, conf:'Likely', text:'Looks like your gray Essentials hoodie'},
       {id:uid('g'), postId:p.id, kind:'match', itemId:'c2', x:.52, y:.77, conf:'Likely', text:'These might be your Essentials sweatpants'},
@@ -334,6 +366,69 @@ const Vision = {
     ];
   }
 };
+
+// AI clothing detection for one fit: turns Claude's findings into suggestions the person confirms.
+const aiState = new Map(); // post id -> 'working' | {error}
+async function findClothes(p) {
+  if (!CLOUD || aiState.get(p.id) === 'working') return;
+  aiState.set(p.id, 'working'); rerender();
+  try {
+    const ph = await photoData(p.img);
+    const image = await blobB64(ph.blob);
+    const closet = activeItems(ME).map(i => ({id:i.id, category:i.category, brand:noBrand(i.brand) ? '' : i.brand, name:i.name, color:i.color}));
+    const r = await CLOUD.ai('detect', {image, width:ph.w, height:ph.h, closet});
+    const tagged = new Set(tagsOf(p.id).map(t => t.itemId).filter(Boolean)), seen = new Set();
+    const out = [];
+    for (const f of r.items || []) {
+      const x = +((f.box.x0 + f.box.x1) / 2).toFixed(3), y = +((f.box.y0 + f.box.y1) / 2).toFixed(3);
+      const conf = f.confidence === 'likely' ? 'Likely' : 'Possible';
+      const it = f.matchId && item(f.matchId);
+      if (it && it.ownerId === ME) {
+        if (tagged.has(it.id) || seen.has(it.id)) continue;
+        seen.add(it.id);
+        out.push({id:uid('g'), postId:p.id, kind:'match', itemId:it.id, x, y, conf, text:`${conf === 'Likely' ? 'Looks like' : 'Might be'} your ${itemTitle(it)}`});
+      } else {
+        let photo = null;
+        try { photo = await cropTo(ph, f.box); } catch (e) { /* the suggestion still works without a picture */ }
+        const label = [f.color, f.name || f.category.toLowerCase()].filter(Boolean).join(' ').toLowerCase();
+        out.push({id:uid('g'), postId:p.id, kind:'new', category:f.category, color:f.color, brand:f.brand, name:f.name, photo, x, y, conf, text:`Possibly new: ${label}`});
+      }
+    }
+    if (!post(p.id)) { out.forEach(dropCrop); aiState.delete(p.id); return; }
+    S.suggestions = S.suggestions.filter(s => s.postId !== p.id).concat(out);
+    const cur = post(p.id);
+    if (r.alt && (!cur.alt || cur.alt === 'Your outfit photo')) cur.alt = r.alt;
+    if (!cur.styles.length && r.styles?.length) cur.styles = r.styles;
+    aiState.delete(p.id); save(); rerender();
+    toast(out.length ? `AI found ${plural(out.length, 'piece')} to review` : 'AI didn\u2019t spot anything new. Tag pieces by tapping the photo.');
+  } catch (e) {
+    aiState.set(p.id, {error:e.message || 'The AI couldn\u2019t check this photo.'}); rerender();
+  }
+}
+const blobB64 = blob => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1]); f.onerror = rej; f.readAsDataURL(blob); });
+async function cropTo(ph, b) {
+  const bmp = await createImageBitmap(ph.blob);
+  const W = bmp.width, Hh = bmp.height, pad = .06;
+  let x0 = Math.max(0, (b.x0 - pad) * W), y0 = Math.max(0, (b.y0 - pad) * Hh), x1 = Math.min(W, (b.x1 + pad) * W), y1 = Math.min(Hh, (b.y1 + pad) * Hh);
+  // square it up around the center so closet thumbnails look even
+  const side = Math.min(Math.max(x1 - x0, y1 - y0), W, Hh), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  x0 = Math.min(Math.max(0, cx - side / 2), W - side); y0 = Math.min(Math.max(0, cy - side / 2), Hh - side);
+  const out = Math.min(600, Math.round(side)), c = document.createElement('canvas'); c.width = c.height = out;
+  c.getContext('2d').drawImage(bmp, x0, y0, side, side, 0, 0, out, out);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .86));
+  return (await storeBlob(blob, out, out)).ref;
+}
+function dropCrop(s) {
+  const ref = s && s.photo;
+  if (!isUpload(ref) || S.items.some(i => i.photo === ref) || S.suggestions.some(x => x !== s && x.photo === ref)) return;
+  forget(ref);
+}
+function aiStatus(p, cls = '') {
+  const st = aiState.get(p.id);
+  if (st === 'working') return `<div class="note ai-working ${cls}" role="status">${ic('spark', 'sm')}<span>AI is finding the clothes in this fit. This takes a few seconds.</span></div>`;
+  if (st?.error) return `<div class="note ${cls}" role="alert">${ic('info', 'sm')}<span style="flex:1">${esc(st.error)}</span><button class="btn sm" data-act="ai-retry" data-id="${p.id}">Try again</button></div>`;
+  return '';
+}
 
 /* ---------- UI helpers ---------- */
 function toast(msg, bad) {
@@ -348,6 +443,7 @@ const thumb = (ref, alt = '') => ref ? `<img src="${esc(src(ref))}" alt="${esc(a
 const itemPic = it => it && it.photo ? thumb(it.photo, itemTitle(it)) : `<div class="ph">${catIcon(it ? it.category : 'Other')}</div>`;
 const postImg = (p, cls = '') => `<img class="${cls}" src="${esc(src(p.img))}" alt="${esc(p.alt || 'Outfit photo by ' + user(p.authorId).name)}" loading="lazy">`;
 const isMine = p => p.authorId === ME;
+const lookupOn = () => !CLOUD && me().productLookup; // the product catalog is demo data, so lookups stay in the demo
 const unread = () => S.notifications.filter(n => !n.read).length;
 
 /* sheets & dialogs with focus trap and focus restore */
@@ -426,11 +522,32 @@ async function intakeImage(file, max = 1200) {
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .84));
-    const key = uid('img'); await idbPut(key, blob);
-    const ref = 'idb:' + key; imgCache.set(ref, URL.createObjectURL(blob));
-    return {ref, w:c.width, h:c.height};
-  } catch (e) { return {error:'This browser couldn\u2019t read that photo. Try a JPG or PNG.'}; }
+    return await storeBlob(blob, c.width, c.height);
+  } catch (e) { return {error:e.upload ? 'Your photo didn\u2019t upload. Check your connection and try again.' : 'This browser couldn\u2019t read that photo. Try a JPG or PNG.'}; }
 }
+
+async function storeBlob(blob, w, h) {
+  const key = uid('img');
+  let ref;
+  if (CLOUD) {
+    busy(true);
+    try { ref = await CLOUD.upload(blob, key); } catch (e) { e.upload = true; throw e; } finally { busy(false); }
+  } else { await idbPut(key, blob); ref = 'idb:' + key; }
+  imgCache.set(ref, URL.createObjectURL(blob)); blobs.set(ref, {blob, w, h});
+  return {ref, w, h};
+}
+// The photo as a JPEG blob with its size, for AI and crops.
+async function photoData(ref) {
+  if (blobs.has(ref)) return blobs.get(ref);
+  const blob = await (await fetch(src(ref))).blob();
+  const bmp = await createImageBitmap(blob), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const out = {blob:await new Promise(r => c.toBlob(r, 'image/jpeg', .84)), w:c.width, h:c.height};
+  blobs.set(ref, out); return out;
+}
+let busyN = 0;
+function busy(on) { busyN = Math.max(0, busyN + (on ? 1 : -1)); document.body.classList.toggle('busy', busyN > 0); }
 
 /* ---------- routing ---------- */
 const NAV = [['today','Feed','home'],['people','Friends','users'],['post','Fit check','plus'],['closet','Closet','hanger'],['profile','Profile','user']];
@@ -442,6 +559,8 @@ function route() {
 const tabFor = v => ({fit:'', tag:'post', item:'closet', haul:'closet', insights:'closet', user:'people', discover:'', activity:'', settings:'profile', premium:'profile', shop:''}[v] ?? v);
 let lastHash = null;
 function render() {
+  if (CLOUD && !ME) return renderAuth();
+  if (!S) return;
   const r = route(), view = V[r.v] || V.today;
   const changed = lastHash !== location.hash; lastHash = location.hash;
   const y = window.scrollY;
@@ -469,7 +588,7 @@ function sideHtml() {
   ${top ? `<p class="small" style="margin-top:6px">Most worn this month: <b>${esc(itemTitle(item(top[0])))}</b></p>` : ''}</div>
   ${req.length ? `<h3>Friend requests</h3>${req.map(f => { const u = user(f.a); return `<div class="card row">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div class="xs mut">@${esc(u.handle)}</div></div><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}` : ''}
   ${isPremium() ? '' : `<h3>Premium</h3><a class="card prem-side" href="#premium">${ic('spark')}<span><b>Outfit ideas and no ads</b><small class="mut">Try Premium free for 7 days</small></span></a>`}
-  <p class="demo"><b>DEMO</b> Fictional people and brands. Sample photos from Pexels.</p>`;
+  ${CLOUD ? '' : '<p class="demo"><b>DEMO</b> Fictional people and brands. Sample photos from Pexels.</p>'}`;
 }
 
 V.today = () => {
@@ -538,9 +657,9 @@ V.post = () => {
     <div class="choose" style="margin-top:16px">
       <button class="btn" data-act="pick" data-cam="1">${ic('camera')}Take photo</button>
       <button class="btn" data-act="pick">${ic('upload')}Upload photo</button>
-      <button class="btn" data-act="demo-photo">${ic('image')}Use demo photo <span class="xs mut" style="margin-left:auto">Gray hoodie fit · sample</span></button>
+      ${CLOUD ? '' : `<button class="btn" data-act="demo-photo">${ic('image')}Use demo photo <span class="xs mut" style="margin-left:auto">Gray hoodie fit · sample</span></button>`}
     </div>
-    <div class="note" style="margin-top:16px">${ic('lock', 'sm')}<span>Photos you upload stay in this browser. Nothing is sent to a server or an AI service.</span></div>
+    <div class="note" style="margin-top:16px">${ic('lock', 'sm')}<span>${CLOUD ? `Your photo is stored privately in your account. Only the audience you pick can see it.${me().aiSuggest ? ' AI matching is on, so it\u2019s also sent to Claude (Anthropic) to spot your clothes. You can turn that off in Settings.' : ''}` : 'Photos you upload stay in this browser. Nothing is sent to a server or an AI service.'}</span></div>
     ${d.err ? `<p class="err" role="alert" style="margin-top:10px">${esc(d.err)}</p>` : ''}`;
   if (d.step === 2) return `<div class="row between"><h1>Looks good?</h1><button class="btn sm ghost" data-act="discard">Discard</button></div>${steps}
     <p class="mut">Step 2 of 3 · Your photo keeps its original proportions. Nothing about you is edited.</p>
@@ -569,13 +688,13 @@ V.post = () => {
     <p class="mut">Saved to your history for ${fmtDay(p.date, {weekday:'long', month:'long', day:'numeric'})}. ${audPill(p.audience)}</p>
     <div class="row" style="justify-content:center"><a class="btn lime" href="#tag-${p.id}">${ic('tag')}Tag clothing</a><button class="btn" data-act="post-done">Done</button></div>
     <p class="xs mut">Tagging is optional. You can do it later from the fit.</p></div>
-    ${sugs.length ? `<section class="sec card pad">${sugPanel(p)}</section>` : p.img.startsWith('idb:') ? `<div class="note sec">${ic('info', 'sm')}<span>AI matching is not connected in this demo, so your own photo gets no automatic suggestions. Tag pieces by tapping them on the photo.</span></div>` : ''}`;
+    ${aiStatus(p, 'sec') || (sugs.length ? `<section class="sec card pad">${sugPanel(p)}</section>` : !Vision.connected && p.img.startsWith('idb:') ? `<div class="note sec">${ic('info', 'sm')}<span>AI matching is not connected in this demo, so your own photo gets no automatic suggestions. Tag pieces by tapping them on the photo.</span></div>` : '')}`;
 };
 function sugPanel(p) {
   const sugs = S.suggestions.filter(s => s.postId === p.id);
   if (!sugs.length) return '';
-  return `<div class="row between"><h2>Suggested from your closet</h2><span class="pill">${ic('spark')}Simulated</span></div>
-  <p class="small mut" style="margin-top:4px">Demo suggestions for the sample photo. Nothing changes in your closet until you confirm.</p>
+  return `<div class="row between"><h2>${Vision.connected ? 'Found in your fit' : 'Suggested from your closet'}</h2><span class="pill">${ic('spark')}${Vision.connected ? 'AI' : 'Simulated'}</span></div>
+  <p class="small mut" style="margin-top:4px">${Vision.connected ? 'AI spotted these pieces and can get things wrong.' : 'Demo suggestions for the sample photo.'} Nothing changes in your closet until you confirm.</p>
   <div style="margin-top:6px">${sugs.map(s => { const it = s.itemId && item(s.itemId); return `<div class="sug"><div class="th">${it ? itemPic(it) : thumb(s.photo, 'Possible new item')}</div><div class="stack" style="gap:8px">
     <div><b>${esc(s.text)}</b><div class="xs mut">${s.conf} · ${esc(it ? it.category : s.category)}${it ? ' · already in closet' : ' · not in your closet yet'}</div></div>
     <div class="row" style="gap:6px">${it ? `<button class="btn sm dark" data-act="sug-ok" data-id="${s.id}">${ic('check', 'sm')}Confirm</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">Choose different item</button>` : `<button class="btn sm dark" data-act="sug-new" data-id="${s.id}">Add new item</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">It\u2019s one I own</button>`}<button class="btn sm ghost" data-act="sug-no" data-id="${s.id}">Dismiss</button></div>
@@ -598,7 +717,7 @@ V.tag = ({id}) => {
       <h1>Tag clothing</h1>
       <p class="mut">Tap the hoodie, shoes, jacket or anything else on the photo. Only the category is required.</p>
       <button class="btn" data-act="tag-list">${ic('plus', 'sm')}Add a tag without tapping the photo</button>
-      ${sugs.length ? `<div class="card pad">${sugPanel(p)}</div>` : !Vision.connected && p.img.startsWith('idb:') ? `<div class="note">${ic('info', 'sm')}<span>AI matching is not connected in this demo. Tag pieces manually.</span></div>` : ''}
+      ${aiStatus(p) || (sugs.length ? `<div class="card pad">${sugPanel(p)}</div>` : !Vision.connected && p.img.startsWith('idb:') ? `<div class="note">${ic('info', 'sm')}<span>AI matching is not connected in this demo. Tag pieces manually.</span></div>` : Vision.connected && !tags.length ? `<button class="btn" data-act="ai-retry" data-id="${p.id}">${ic('spark', 'sm')}Find my clothes with AI</button>` : '')}
       <section><h2 style="margin-bottom:6px">Tagged in this fit (${tags.length})</h2>
       ${tags.length ? `<div class="list">${tags.map(t => { const inf = tagInfo(t); return `<button class="li" data-act="edit-tag" data-id="${t.id}"><span class="th">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf?.category)}</div>`}</span><span class="tx"><b>${esc(itemTitle(inf) || 'Untitled item')}</b><small>${esc(inf?.category || '')}${t.itemId ? ' · in closet' : ' · this fit only'}${t.vis === 'private' ? ' · private to you' : ''}</small></span>${ic('edit', 'sm')}</button>`; }).join('')}</div>` : `<p class="mut small">Nothing tagged yet. That\u2019s fine too.</p>`}
       </section>
@@ -660,7 +779,7 @@ function itemFormHtml(d, pre) {
   ${pre === 'td' ? `<label class="sw"><input type="checkbox" data-on="td-closet" ${d.addToCloset ? 'checked' : ''}>Add to my closet<span class="xs mut" style="font-weight:400">${d.addToCloset ? 'Counts as a wear for this fit' : 'Tag this fit only'}</span></label>` : ''}`;
 }
 function productBlock(d, pre) {
-  if (!me().productLookup) return `<p class="xs mut">Product lookup is turned off in Settings. Brand-only tags work fine.</p>`;
+  if (!lookupOn()) return `<p class="xs mut">Product lookup is turned off in Settings. Brand-only tags work fine.</p>`;
   const sel = d.productId && product(d.productId);
   if (sel) return `<div class="prod"><div class="th">${sel.photo ? thumb(sel.photo, sel.name) : `<div class="ph">${catIcon(sel.category)}</div>`}</div><div><b>${esc(sel.name)}</b><div class="xs mut">Confirmed by you · demo catalog listing</div><button class="btn sm ghost" data-act="${pre}-unprod" style="margin-left:-12px">Change</button></div></div>`;
   return `<div class="stack" style="gap:8px"><button class="btn" data-act="${pre}-find">${ic('search', 'sm')}Find this product <span class="xs mut">optional</span></button>
@@ -692,7 +811,7 @@ V.fit = ({id}) => {
       ${!mine ? `<div class="row"><button class="btn sm" data-act="like" data-id="${p.id}" aria-pressed="${liked}">${ic('heart', 'sm')}${liked ? 'Liked' : 'Like'}</button><button class="btn sm" data-act="save" data-id="${p.id}" aria-pressed="${saved}">${ic('save', 'sm')}${saved ? 'Saved' : 'Save'}</button></div>` : !preview ? `<p class="small mut">${likes.length ? `Liked by ${likes.map(r => esc(user(r.userId).name)).join(', ')}` : 'No likes yet'} · only you see this</p>` : ''}
       <section class="card pad stack" style="gap:6px">
         <div class="row between"><h2>Items in this fit</h2>${tags.length ? `<label class="sw small"><input type="checkbox" data-on="show-tags" ${ui.showTags ? 'checked' : ''}>Show on photo</label>` : ''}</div>
-        ${tags.length ? `<div class="list">${tags.map(t => { const inf = tagInfo(t), pr = inf?.productId && product(inf.productId); return `<button class="li" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}"><span class="th">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf?.category)}</div>`}</span><span class="tx"><b>${esc(itemTitle(inf))}</b><small>${esc(noBrand(inf?.brand) ? 'No brand' : inf.brand)} · ${esc(inf?.category)} · ${pr ? (PRICE[pr.id] != null ? `${money(PRICE[pr.id])} at ${STORE}` : 'Product confirmed') : 'Brand only'}${t.vis === 'private' ? ' · private to you' : ''}</small></span>${ic('next', 'sm')}</button>`; }).join('')}</div>` : `<p class="small mut">${mine ? 'No clothing tagged yet.' : 'No items shared for this fit.'}</p>`}
+        ${tags.length ? `<div class="list">${tags.map(t => { const inf = tagInfo(t), pr = inf?.productId && product(inf.productId); return `<button class="li" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}"><span class="th">${t.itemId ? itemPic(inf) : `<div class="ph">${catIcon(inf?.category)}</div>`}</span><span class="tx"><b>${esc(itemTitle(inf))}</b><small>${esc(noBrand(inf?.brand) ? 'No brand' : inf.brand)} · ${esc(inf?.category)} · ${pr ? (shopItem(pr.id) ? `${money(PRICE[pr.id])} at ${STORE}` : 'Product confirmed') : 'Brand only'}${t.vis === 'private' ? ' · private to you' : ''}</small></span>${ic('next', 'sm')}</button>`; }).join('')}</div>` : `<p class="small mut">${mine ? 'No clothing tagged yet.' : 'No items shared for this fit.'}</p>`}
         ${mine && !preview ? `<a class="btn sm" href="#tag-${p.id}" style="justify-self:start">${ic('tag', 'sm')}${tagsOf(p.id).length ? 'Edit tags' : 'Tag clothing'}</a>` : ''}
       </section>
       ${mine && !preview ? `<section class="card pad stack">
@@ -825,7 +944,7 @@ V.item = ({id}) => {
       ${fits.length ? `<section><h3 style="margin-bottom:8px">Recent fits</h3><div class="chips">${fits.slice(0, 8).map(p => `<a href="#fit-${p.id}" class="tile" style="width:84px;flex:none">${postImg(p)}</a>`).join('')}</div></section>` : ''}
       <dl class="kv card pad">${it.color ? `<dt>Color</dt><dd>${esc(it.color)}</dd>` : ''}${it.size ? `<dt>Size</dt><dd>${esc(it.size)}</dd>` : ''}${it.price ? `<dt>Price</dt><dd>${money(it.price)} <span class="xs mut">private</span></dd>` : ''}${it.purchasedAt ? `<dt>Purchased</dt><dd>${fmtDay(it.purchasedAt, {month:'short', day:'numeric', year:'numeric'})}</dd>` : ''}<dt>Added</dt><dd>${new Date(it.createdAt).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'})}</dd>${it.notes ? `<dt>Notes</dt><dd>${esc(it.notes)}</dd>` : ''}</dl>
       ${pr ? `<div class="prod"><div class="th">${pr.photo ? thumb(pr.photo, pr.name) : `<div class="ph">${catIcon(pr.category)}</div>`}</div><div><b>${esc(pr.name)}</b><div class="xs mut">Confirmed match${shopItem(pr.id) ? ` · ${money(PRICE[pr.id])} at ${STORE}` : ''}</div><div class="row" style="gap:4px">${shopItem(pr.id) ? `<a class="btn sm" href="#shop-${pr.id}">${ic('bag', 'sm')}Buy again</a>` : ''}<button class="btn sm ghost" data-act="unlink-prod" data-id="${it.id}">Remove match</button></div></div></div>`
-        : `<div class="note">${ic('info', 'sm')}<span style="flex:1">Brand only. No exact product confirmed.</span>${me().productLookup ? `<button class="btn sm" data-act="find-for-item" data-id="${it.id}">Find product</button>` : ''}</div>`}
+        : `<div class="note">${ic('info', 'sm')}<span style="flex:1">Brand only. No exact product confirmed.</span>${lookupOn() ? `<button class="btn sm" data-act="find-for-item" data-id="${it.id}">Find product</button>` : ''}</div>`}
       <fieldset style="border:0;padding:0;margin:0" class="stack"><legend class="small" style="font-weight:600;margin-bottom:6px">Item details on shared fits</legend>
         <label class="opt"><input type="radio" name="ish" value="audience" data-on="item-share" data-id="${it.id}" ${it.share === 'audience' ? 'checked' : ''}><span><b>${ic('eye', 'sm')}Follow each fit\u2019s audience</b><span class="small mut">People who can see a fit can see this item\u2019s tag.</span></span></label>
         <label class="opt"><input type="radio" name="ish" value="private" data-on="item-share" data-id="${it.id}" ${it.share === 'private' ? 'checked' : ''}><span><b>${ic('lock', 'sm')}Private to me</b><span class="small mut">Hidden on every fit, and left out of profile brand stats.</span></span></label>
@@ -956,7 +1075,7 @@ V.people = () => {
   const fids = friendIds(ME).map(user), t = today();
   const posted = fids.map(u => ({u, p:S.posts.filter(x => x.authorId === u.id && x.date === t && canViewOutfit(ME, x)).sort((a, b) => b.at.localeCompare(a.at))[0]}));
   posted.sort((a, b) => (b.p ? 1 : 0) - (a.p ? 1 : 0));
-  return `<h1>Friends</h1><p class="mut">Who you share fits with. Everyone here is a fictional demo account.</p>
+  return `<h1>Friends</h1><p class="mut">Who you share fits with.${CLOUD ? ' Search by name or @username to add someone.' : ' Everyone here is a fictional demo account.'}</p>
   ${fids.length ? `<section class="sec"><header><h2>Wearing today</h2><span class="small mut">${posted.filter(x => x.p).length} of ${fids.length} posted</span></header>
   <div class="chips wt">${posted.map(({u, p}) => p ? `<a class="wtile" href="#fit-${p.id}">${postImg(p)}<span>${esc(u.name)}</span></a>` : `<a class="wtile none" href="#user-${u.id}"><div>Not yet</div><span>${esc(u.name)}</span></a>`).join('')}</div></section>` : ''}
   <div class="search" style="margin-top:16px">${ic('search', 'sm')}<label class="sr" for="pq">Search people</label><input id="pq" type="search" data-on="pq" value="${esc(ui.pq)}" placeholder="Search by name or @username"></div>
@@ -964,7 +1083,7 @@ V.people = () => {
   ${incoming.length ? `<section class="sec"><h2>Requests</h2><div class="list" style="margin-top:6px">${incoming.map(f => row(user(f.a), `<button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button>`)).join('')}</div></section>` : ''}
   ${sent.length ? `<section class="sec"><h2>Sent</h2><div class="list" style="margin-top:6px">${sent.map(f => row(user(f.b), `<button class="btn sm" data-act="cancel-req" data-id="${f.id}">Cancel</button>`)).join('')}</div></section>` : ''}
   <section class="sec"><h2>Friends (${fr.length})</h2><div class="list" style="margin-top:6px">${fr.length ? fr.map(u => row(u, `<button class="btn sm ghost" data-act="unfriend" data-id="${u.id}">Remove</button>`)).join('') : '<div class="empty"><h3>No friends yet</h3><p>Add someone below to start a friends feed.</p></div>'}</div></section>
-  ${others.filter(u => !friendship(ME, u.id)).length ? `<section class="sec"><h2>People you might know</h2><div class="list" style="margin-top:6px">${others.map(u => row(u, actFor(u))).join('')}</div></section>` : ''}`;
+  ${!CLOUD && others.filter(u => !friendship(ME, u.id)).length ? `<section class="sec"><h2>People you might know</h2><div class="list" style="margin-top:6px">${others.map(u => row(u, actFor(u))).join('')}</div></section>` : ''}`;
 };
 
 /* --- Activity --- */
@@ -974,7 +1093,7 @@ V.activity = () => {
   ${ns.length ? `<div style="margin-top:12px">${ns.map(n => { const u = n.userId ? user(n.userId) : null; const href = n.postId ? '#fit-' + n.postId : n.type === 'request' ? '#people' : n.userId ? '#user-' + n.userId : '#post';
     return `<div class="notif ${n.read ? '' : 'unread'}">${u ? av(u, 'sm') : `<span class="av sm" style="background:var(--lime)">${ic('sun', 'sm')}</span>`}<div class="tx"><a href="${href}" data-act="notif-open" data-id="${n.id}" style="text-decoration:none">${u ? `<b>${esc(u.name)}</b> ` : ''}${esc(n.text)}</a><div class="xs mut">${rel(n.at)}</div></div><button class="btn sm ghost" data-act="notif-toggle" data-id="${n.id}">${n.read ? 'Mark unread' : 'Mark read'}</button></div>`; }).join('')}</div>`
     : '<div class="empty" style="margin-top:14px"><h3>All clear</h3><p>Likes, comments and friend requests will show up here.</p></div>'}
-  <p class="demo" style="margin-top:16px">Notifications here are local demo data. No push notifications are sent.</p>`;
+  <p class="demo" style="margin-top:16px">${CLOUD ? 'Activity shows here when you open Friday Looks. Push notifications aren\u2019t on yet.' : 'Notifications here are local demo data. No push notifications are sent.'}</p>`;
 };
 
 /* --- Settings --- */
@@ -993,13 +1112,23 @@ V.settings = () => {
     ${sw('showFriends', 'Show my friend count on my profile')}${sw('allowRequests', 'Allow friend requests')}
     <p class="small mut">Closet insights, prices and private fits are always private.</p></section>
   <section class="sec card pad stack"><h2>AI and lookups</h2>
-    ${sw('aiSuggest', 'Closet match suggestions', 'Simulated for the demo photo only. Nothing is sent anywhere.')}
+    ${CLOUD ? sw('aiSuggest', 'Find my clothes with AI', 'When you post a fit, the photo is sent to Claude (by Anthropic) to spot each piece and match it to your closet. Nothing is added until you confirm. Off means you tag by hand.')
+      : `${sw('aiSuggest', 'Closet match suggestions', 'Simulated for the demo photo only. Nothing is sent anywhere.')}
     ${sw('productLookup', 'Product lookup', 'Searches a built-in demo catalog. No live store search.')}
-    ${sw('imageConsent', 'Allow future image processing', 'Off. No image service is connected in this prototype.')}</section>
+    ${sw('imageConsent', 'Allow future image processing', 'Off. No image service is connected in this prototype.')}`}
+    ${CLOUD ? '<p class="small mut">Premium outfit ideas send your closet list (not photos) and, if you share it, your rough location\u2019s forecast.</p>' : ''}</section>
   <section class="sec card pad stack"><h2>Plan</h2>
-    <p class="small">${isPremium() ? 'Premium (demo). Unlimited closet, outfit ideas, planner and no ads.' : `Free plan. ${activeItems(ME).length} of ${FREE_LIMIT} closet items used. Sponsored fits show in your feed.`}</p>
+    <p class="small">${isPremium() ? `Premium${CLOUD ? ' (free during early access)' : ' (demo)'}. Unlimited closet, outfit ideas, planner and no ads.` : `Free plan. ${activeItems(ME).length} of ${FREE_LIMIT} closet items used.${SHOP_DEMO ? " Sponsored fits show in your feed." : ""}`}</p>
     <a class="btn sm" href="#premium" style="justify-self:start">${ic('spark', 'sm')}${isPremium() ? 'Manage Premium' : 'See Premium'}</a></section>
-  <section class="sec card pad stack"><h2>Demo data</h2>
+  ${CLOUD ? `<section class="sec card pad stack"><h2>Account</h2>
+    <p class="small">Signed in as <b>${esc(CLOUD.email)}</b></p>
+    <div class="row"><button class="btn sm" data-act="sign-out">${ic('out', 'sm')}Sign out</button><button class="btn sm" data-act="change-pw">Change password</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy my data</button></div>
+    <button class="btn sm bad" data-act="delete-account" style="justify-self:start">${ic('trash', 'sm')}Delete my account</button>
+  </section>
+  <section class="sec stack small mut"><h2 style="color:var(--ink)">About</h2>
+    <a class="btn sm" href="index.html" style="justify-self:start;color:var(--ink)">${ic('back', 'sm')}Friday Looks homepage</a>
+    <p>Your fits, closet and friends are stored in your account. Privacy rules on the server decide who sees what, so a fit set to Just me is never sent to anyone else.</p>
+    <p>Not here yet: push notifications, blocking and reporting, payments.</p></section>` : `<section class="sec card pad stack"><h2>Demo data</h2>
     <p class="small mut">Everything is saved in this browser only. There\u2019s no account, sign-in, payment or upload.</p>
     <div class="row"><button class="btn sm" data-act="onboarding">${ic('spark', 'sm')}Preview onboarding</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy data as JSON</button><button class="btn sm bad" data-act="reset">${ic('trash', 'sm')}Reset demo</button></div>
   </section>
@@ -1007,7 +1136,7 @@ V.settings = () => {
     <a class="btn sm" href="index.html" style="justify-self:start;color:var(--ink)">${ic('back', 'sm')}Friday Looks homepage</a>
     <p><b>Simulated:</b> closet match suggestions, product lookup (demo catalog), notifications and reminders, all other people and their activity, sponsored fits and brand stores (fictional brands), affiliate shop links, Premium and its outfit ideas.</p>
     <p><b>Would need a real backend:</b> accounts and sign-in, server-side privacy enforcement, secure image storage, real friend graph, moderation and reporting, blocking, push notifications, licensed product search.</p>
-    <p><b>Photos:</b> sample outfit and clothing photos from Pexels (free license). People shown are not the fictional users.</p></section>`;
+    <p><b>Photos:</b> sample outfit and clothing photos from Pexels (free license). People shown are not the fictional users.</p></section>`}`;
 };
 
 /* --- onboarding --- */
@@ -1019,7 +1148,7 @@ function openOnboarding() {
 function drawOb() {
   const d = OB, steps = `<div class="steps" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${d.step >= i ? 'on' : ''}"></i>`).join('')}</div>`;
   let body = steps;
-  if (d.step === 1) body += `<p class="mut">Step 1 of 3 · This is a demo account. Nothing is collected.</p><label class="f">Display name<input id="ob-name" type="text" data-on="ob" data-k="name" value="${esc(d.name)}" maxlength="30"></label><label class="f">Username<input id="ob-handle" type="text" data-on="ob" data-k="handle" value="${esc(d.handle)}" maxlength="20"></label>`;
+  if (d.step === 1) body += `<p class="mut">Step 1 of 3 · ${CLOUD ? 'This is how friends find you.' : 'This is a demo account. Nothing is collected.'}</p><label class="f">Display name<input id="ob-name" type="text" data-on="ob" data-k="name" value="${esc(d.name)}" maxlength="30"></label><label class="f">Username<input id="ob-handle" type="text" data-on="ob" data-k="handle" value="${esc(d.handle)}" maxlength="20"></label>`;
   if (d.step === 2) body += `<p class="mut">Step 2 of 3 · Who should see new fits by default? You can change it on every post.</p>${Object.entries(AUD).map(([k, a]) => `<label class="opt"><input type="radio" name="obaud" value="${k}" data-on="ob" data-k="aud" ${d.aud === k ? 'checked' : ''}><span><b>${ic(a.icon, 'sm')}${a.label}${k === 'private' ? ' <span class="xs mut">(recommended)</span>' : ''}</b><span class="small mut">${a.desc}</span></span></label>`).join('')}`;
   if (d.step === 3) body += `<p class="mut">Step 3 of 3 · A gentle morning nudge. Optional.</p><label class="sw"><input type="checkbox" data-on="ob" data-k="remOn" ${d.remOn ? 'checked' : ''}>Morning reminder</label><label class="f">Time<input id="ob-time" type="time" data-on="ob" data-k="time" value="${esc(d.time)}"></label><p class="xs mut">Simulated in the website. Your browser won\u2019t ask for notification permission.</p>`;
   if (d.err) body += `<p class="err" role="alert">${esc(d.err)}</p>`;
@@ -1065,17 +1194,17 @@ A.pick = async el => {
   const d = ui.draft;
   if (r.cancel) return;
   if (r.error) { d.err = r.error; render(); toast(r.error, true); return; }
-  if (d.img && d.img.startsWith('idb:')) { idbDel(d.img.slice(4)); }
+  if (isUpload(d.img)) forget(d.img);
   Object.assign(d, {img:r.ref, step:2, err:'', demo:false}); render();
 };
 A['demo-photo'] = () => { Object.assign(ui.draft, {img:'alex-hero', step:2, err:'', demo:true}); render(); };
 A['fit-mode'] = el => { ui.draft.fit = el.dataset.v; render(); };
 A.style = el => { const d = ui.draft, v = el.dataset.v; d.styles = d.styles.includes(v) ? d.styles.filter(s => s !== v) : [...d.styles, v]; render(); };
-A['remove-photo'] = () => { const d = ui.draft; if (d.img?.startsWith('idb:')) idbDel(d.img.slice(4)); Object.assign(d, {img:null, step:1}); render(); };
+A['remove-photo'] = () => { const d = ui.draft; if (isUpload(d.img)) forget(d.img); Object.assign(d, {img:null, step:1}); render(); };
 A.step = el => { const d = ui.draft; if (+el.dataset.v > 1 && !d.img) return; d.step = +el.dataset.v; render(); };
 A.discard = async () => {
   if (!await confirmBox({title:'Discard this fit?', text:'The photo and caption will be removed. Nothing was posted.', ok:'Discard', danger:true})) return;
-  const d = ui.draft; if (d.img?.startsWith('idb:')) idbDel(d.img.slice(4));
+  const d = ui.draft; if (isUpload(d.img)) forget(d.img);
   ui.draft = null; render(); toast('Draft discarded');
 };
 A.publish = () => {
@@ -1086,7 +1215,9 @@ A.publish = () => {
   S.suggestions.push(...Vision.suggest(p));
   save(); d.step = 4; d.postId = p.id; render();
   toast('Fit check posted');
+  if (Vision.connected && me().aiSuggest) findClothes(p);
 };
+A['ai-retry'] = el => { const p = post(el.dataset.id); if (p) findClothes(p); };
 A['post-done'] = () => { const id = ui.draft?.postId; ui.draft = null; go(id ? '#fit-' + id : '#today'); };
 
 /* suggestions */
@@ -1094,12 +1225,12 @@ const sug = id => S.suggestions.find(s => s.id === id);
 A['sug-ok'] = el => {
   const s = sug(el.dataset.id); if (!s) return;
   S.tags.push({id:uid('t'), postId:s.postId, itemId:s.itemId, standalone:null, x:s.x, y:s.y, vis:'audience', createdAt:new Date().toISOString()});
-  S.suggestions = S.suggestions.filter(x => x !== s); save(); render();
+  S.suggestions = S.suggestions.filter(x => x !== s); dropCrop(s); save(); render();
   toast(`Confirmed: ${itemTitle(item(s.itemId))} now has ${wearIndex().count.get(s.itemId)} wears`);
 };
-A['sug-no'] = el => { S.suggestions = S.suggestions.filter(x => x.id !== el.dataset.id); save(); render(); toast('Suggestion dismissed'); };
+A['sug-no'] = el => { const s = sug(el.dataset.id); if (!s) return; S.suggestions = S.suggestions.filter(x => x !== s); dropCrop(s); save(); render(); toast('Suggestion dismissed'); };
 A['sug-other'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'existing', cat:s.itemId ? item(s.itemId).category : s.category}); };
-A['sug-new'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'new', cropOffer:s.photo, form:{category:s.category, brand:'', name:'', color:s.color, notes:'', price:'', size:'', purchasedAt:'', photo:null}}); };
+A['sug-new'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'new', cropOffer:s.photo, form:{category:s.category, brand:s.brand || '', name:s.name || '', color:s.color, notes:'', price:'', size:'', purchasedAt:'', photo:null}}); };
 A['sug-focus'] = el => { const s = sug(el.dataset.id); s.itemId ? A['sug-other'](el) : A['sug-new'](el); };
 
 /* tagging */
@@ -1136,7 +1267,7 @@ A['td-save'] = () => {
   const dup = itemId && S.tags.some(t => t.postId === p.id && t.itemId === itemId && t.id !== d.tagId);
   if (d.tagId) Object.assign(S.tags.find(t => t.id === d.tagId), {itemId, standalone, vis:d.vis});
   else S.tags.push({id:uid('t'), postId:p.id, itemId, standalone, x:d.x, y:d.y, vis:d.vis, createdAt:new Date().toISOString()});
-  if (d.sugId) S.suggestions = S.suggestions.filter(s => s.id !== d.sugId);
+  if (d.sugId) { const s0 = sug(d.sugId); S.suggestions = S.suggestions.filter(s => s.id !== d.sugId); if (s0) dropCrop(s0); }
   save(); closeSheet(true); TD = null; render();
   if (itemId) { const n = wearIndex().count.get(itemId); toast(dup ? `Already tagged here. Still counts once (${plural(n, 'wear')})` : `Tagged. ${itemTitle(item(itemId))}: ${plural(n, 'wear')}`); }
   else toast('Tagged on this fit only');
@@ -1151,7 +1282,7 @@ A['del-post'] = async el => {
   S.posts = S.posts.filter(x => x !== p); S.tags = S.tags.filter(t => t.postId !== p.id);
   S.reactions = S.reactions.filter(r => r.postId !== p.id); S.comments = S.comments.filter(c => c.postId !== p.id);
   S.suggestions = S.suggestions.filter(s => s.postId !== p.id); S.saved = S.saved.filter(x => x !== p.id);
-  if (p.img.startsWith('idb:') && !S.posts.some(x => x.img === p.img)) idbDel(p.img.slice(4));
+  if (isUpload(p.img) && !S.posts.some(x => x.img === p.img)) forget(p.img);
   if (p.primary) { const next = S.posts.filter(x => x.authorId === ME && x.date === p.date).sort((a, b) => a.at.localeCompare(b.at))[0]; if (next) next.primary = true; }
   save(); ui.fitAs = 'me'; go('#profile'); toast('Fit deleted');
 };
@@ -1199,7 +1330,7 @@ A['del-item'] = async el => {
   const it = item(el.dataset.id), n = S.tags.filter(t => t.itemId === it.id).length;
   if (!await confirmBox({title:`Delete ${itemTitle(it)}?`, text:`It leaves your closet and its wear history is removed.${n ? ` The ${plural(n, 'tag')} on your fits will stay as plain tags.` : ''} Archive instead if you just don\u2019t wear it anymore.`, ok:'Delete item', danger:true})) return;
   S.tags.forEach(t => { if (t.itemId === it.id) { t.itemId = null; t.standalone = {category:it.category, brand:it.brand, name:it.name, color:it.color, productId:it.productId}; } });
-  S.items = S.items.filter(x => x !== it); if (it.photo?.startsWith('idb:')) idbDel(it.photo.slice(4));
+  S.items = S.items.filter(x => x !== it); if (isUpload(it.photo) && !S.items.some(x => x.photo === it.photo)) forget(it.photo);
   save(); go('#closet'); toast('Item deleted');
 };
 A['merge-item'] = el => {
@@ -1263,12 +1394,12 @@ A['edit-profile'] = () => {
   const e = sheet({title:'Edit profile', body:''}); e.render = draw; draw();
   H.ep = el => { st[el.dataset.k] = el.value; };
   A['ep-color'] = el => { st.color = el.dataset.v; draw(); };
-  A['ep-save'] = () => {
+  A['ep-save'] = async () => {
     st.err = {};
     if (!st.name.trim()) st.err.name = 'Enter a display name.';
     const h = st.handle.trim().toLowerCase();
     if (!/^[a-z0-9._]{3,20}$/.test(h)) st.err.handle = 'Use 3 to 20 letters, numbers, dots or underscores.';
-    else if (S.users.some(x => x.id !== ME && x.handle === h)) st.err.handle = 'That username is taken.';
+    else if (S.users.some(x => x.id !== ME && x.handle === h) || (CLOUD && h !== u.handle && await CLOUD.handleTaken(h).catch(() => false))) st.err.handle = 'That username is taken.';
     if (Object.keys(st.err).length) return draw();
     Object.assign(u, {name:st.name.trim(), handle:h, bio:st.bio.trim(), color:st.color}); save(); closeSheet(true); render(); toast('Profile updated');
   };
@@ -1278,13 +1409,13 @@ A['edit-profile'] = () => {
 A['notif-toggle'] = el => { const n = S.notifications.find(x => x.id === el.dataset.id); n.read = !n.read; save(); render(); };
 A['notif-open'] = el => { const n = S.notifications.find(x => x.id === el.dataset.id); n.read = true; save(); go(el.getAttribute('href')); };
 A['read-all'] = () => { S.notifications.forEach(n => { n.read = true; }); save(); render(); };
-A['clear-notifs'] = async () => { if (await confirmBox({title:'Clear all activity?', text:'All demo notifications will be removed.', ok:'Clear all', danger:true})) { S.notifications = []; save(); render(); } };
+A['clear-notifs'] = async () => { if (await confirmBox({title:'Clear all activity?', text:CLOUD ? 'All your notifications will be removed.' : 'All demo notifications will be removed.', ok:'Clear all', danger:true})) { S.notifications = []; save(); render(); } };
 
 /* settings */
 A.onboarding = () => openOnboarding();
 A['ob-back'] = () => { OB.step--; OB.err = ''; drawOb(); };
-A['ob-next'] = () => {
-  if (OB.step === 1) { const h = OB.handle.trim().toLowerCase(); if (!OB.name.trim()) { OB.err = 'Enter a display name.'; return drawOb(); } if (!/^[a-z0-9._]{3,20}$/.test(h)) { OB.err = 'Usernames use 3 to 20 letters, numbers, dots or underscores.'; return drawOb(); } }
+A['ob-next'] = async () => {
+  if (OB.step === 1) { const h = OB.handle.trim().toLowerCase(); if (!OB.name.trim()) { OB.err = 'Enter a display name.'; return drawOb(); } if (!/^[a-z0-9._]{3,20}$/.test(h)) { OB.err = 'Usernames use 3 to 20 letters, numbers, dots or underscores.'; return drawOb(); } if (CLOUD && h !== me().handle && await CLOUD.handleTaken(h).catch(() => false)) { OB.err = 'That username is taken. Try another.'; return drawOb(); } }
   OB.err = '';
   if (OB.step < 3) { OB.step++; return drawOb(); }
   Object.assign(me(), {name:OB.name.trim(), handle:OB.handle.trim().toLowerCase(), defaultAudience:OB.aud, reminderOn:OB.remOn, reminderTime:OB.time || '08:00'});
@@ -1292,8 +1423,8 @@ A['ob-next'] = () => {
 };
 A.export = async () => {
   const json = JSON.stringify(S, null, 2);
-  try { await navigator.clipboard.writeText(json); toast('Demo data copied to clipboard'); }
-  catch (e) { sheet({title:'Your demo data', body:`<p class="small mut">Copying isn\u2019t allowed here. Select the text below and copy it.</p><textarea readonly style="min-height:300px;font-size:12px;font-family:ui-monospace,monospace">${esc(json)}</textarea>`}); }
+  try { await navigator.clipboard.writeText(json); toast(CLOUD ? 'Your data is copied to the clipboard' : 'Demo data copied to clipboard'); }
+  catch (e) { sheet({title:CLOUD ? 'Your data' : 'Your demo data', body:`<p class="small mut">Copying isn\u2019t allowed here. Select the text below and copy it.</p><textarea readonly style="min-height:300px;font-size:12px;font-family:ui-monospace,monospace">${esc(json)}</textarea>`}); }
 };
 A.reset = async () => {
   if (!await confirmBox({title:'Reset the demo?', text:'Every change you made, including uploaded photos, new items and posts, will be erased and the sample data restored.', ok:'Reset demo', danger:true})) return;
@@ -1325,7 +1456,18 @@ H['show-arch'] = el => { ui.showArch = el.checked; render(); };
 H['item-share'] = el => { item(el.dataset.id).share = el.value; save(); render(); toast(el.value === 'private' ? 'Item is private on every fit' : 'Item follows each fit\u2019s audience'); };
 H.share = el => { me()[el.dataset.k] = el.checked; save(); render(); toast(el.checked ? 'Shown on your profile' : 'Hidden from your profile'); };
 H.dq = el => { ui.dq = el.value; render(); };
-H.pq = el => { ui.pq = el.value; render(); };
+let pqT = null;
+H.pq = el => {
+  ui.pq = el.value; render();
+  if (!CLOUD) return;
+  clearTimeout(pqT);
+  pqT = setTimeout(async () => {
+    const q = ui.pq; if (q.trim().length < 2) return;
+    const found = await CLOUD.searchPeople(q).catch(() => []);
+    found.forEach(u => { if (!S.users.some(x => x.id === u.id)) S.users.push(u); });
+    if (ui.pq === q && found.length) { render(); const i = $('#pq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+  }, 300);
+};
 H.set = el => { me()[el.dataset.k] = el.checked; save(); render(); };
 H['def-aud'] = el => { me().defaultAudience = el.value; save(); render(); toast(`New fits default to ${AUD[el.value].label}. Existing fits keep their audience.`); };
 H['rem-time'] = el => { if (el.value) { me().reminderTime = el.value; save(); } };
@@ -1359,6 +1501,7 @@ const ADS = [
 ];
 // One shape for everything you can shop: a sponsor's product (opens the brand's site) or a catalog product (affiliate link to the store).
 function shopItem(id) {
+  if (!SHOP_DEMO) return null;
   const s = SPROD.find(p => p.id === id); if (s) return s;
   const p = product(id); if (!p || PRICE[id] == null) return null;
   return {...p, price:PRICE[id], kind:'affiliate', store:STORE};
@@ -1368,7 +1511,7 @@ const shopPic = s => s.photo ? thumb(s.photo, s.name) : `<div class="ph">${catIc
 const shopCard = s => `<a class="sp" href="#shop-${s.id}"><span class="th">${shopPic(s)}</span><span class="xs mut">${esc(s.brand)}</span><b>${esc(s.name)}</b><small>${money(s.price)} · ${shopLabel(s)}</small></a>`;
 const tagShop = t => { const inf = tagInfo(t); return inf?.productId ? shopItem(inf.productId) : null; };
 const isPremium = () => !!S.premium;
-const feedAds = () => isPremium() ? [] : ADS.filter(a => !S.hiddenAds.includes(a.id));
+const feedAds = () => !SHOP_DEMO || isPremium() ? [] : ADS.filter(a => !S.hiddenAds.includes(a.id));
 const brandAv = b => `<span class="av brandav" style="background:${esc(b.color)}" aria-hidden="true">${esc(b.name[0])}</span>`;
 
 function adCard(ad) {
@@ -1401,6 +1544,7 @@ function completeLook(base, n = 4) {
   return out;
 }
 function completeLookHtml(base, lead) {
+  if (!SHOP_DEMO) return '';
   const picks = completeLook(base);
   if (!picks.length) return '';
   return `<section class="card pad stack ctl" aria-label="Complete the look">
@@ -1428,25 +1572,79 @@ const outfitHtml = o => `<div class="outfit">${o.items.map(i => `<a class="op" h
 V.premium = () => {
   const on = isPremium(), n = activeItems(ME).length, plan = ui.plan || 'year', seed = ui.seed || 0;
   const perks = [['hanger','Unlimited closet',`Free plan holds ${FREE_LIMIT} items. You have ${n}.`],['spark','AI outfit ideas','Daily outfits built from your own closet.'],['cal','Outfit planner','Plan the week around the forecast.'],['eye','No ads','No sponsored fits or sponsored picks.']];
-  const ideas = [0, 1, 2].map(k => outfitFor(k, seed));
   const lock = html => on ? html : `<div class="locked"><div aria-hidden="true" inert>${html}</div><button class="btn lime" data-act="premium-on">${ic('lock', 'sm')}Unlock with Premium</button></div>`;
-  return `<a class="btn sm ghost" href="#profile" style="margin-left:-10px">${ic('back', 'sm')}Profile</a>
+  const head = `<a class="btn sm ghost" href="#profile" style="margin-left:-10px">${ic('back', 'sm')}Profile</a>
   <section class="prem card">
     <span class="pill">${ic('spark')}Premium${on ? ' · active' : ''}</span>
     <h1>${on ? 'You\u2019re on Premium' : 'Get more from your closet'}</h1>
-    <p class="mut">${on ? `Thanks for trying Premium. ${S.premium.plan === 'month' ? '$3.99 a month' : '$29.99 a year'} after the 7-day trial.` : 'Unlimited closet, outfit ideas from what you already own, a weekly planner and no ads.'}</p>
-    ${on ? `<div class="row"><button class="btn" data-act="premium-off">Cancel Premium</button></div>` : `
+    <p class="mut">${on ? (CLOUD ? 'Thanks for trying Premium.' : `Thanks for trying Premium. ${S.premium.plan === 'month' ? '$3.99 a month' : '$29.99 a year'} after the 7-day trial.`) : 'Unlimited closet, outfit ideas from what you already own, a weekly planner and no ads.'}</p>
+    ${on ? `<div class="row"><button class="btn" data-act="premium-off">${CLOUD ? 'Turn off Premium' : 'Cancel Premium'}</button></div>` : `
     <div class="seg" role="group" aria-label="Billing" style="max-width:420px"><button data-act="plan" data-v="month" aria-pressed="${plan === 'month'}">$3.99 / month</button><button data-act="plan" data-v="year" aria-pressed="${plan === 'year'}">$29.99 / year <span class="xs">save 37%</span></button></div>
-    <div class="row"><button class="btn lime" data-act="premium-on">${ic('spark', 'sm')}Start 7-day free trial</button></div>`}
-    <p class="demo"><b>DEMO</b> No payment is taken. This only switches the prototype to Premium.</p>
+    <div class="row"><button class="btn lime" data-act="premium-on">${ic('spark', 'sm')}${CLOUD ? 'Try Premium free' : 'Start 7-day free trial'}</button></div>`}
+    <p class="demo">${CLOUD ? '<b>EARLY ACCESS</b> Payments aren\u2019t switched on yet, so Premium is free for now.' : '<b>DEMO</b> No payment is taken. This only switches the prototype to Premium.'}</p>
   </section>
-  <div class="perks sec">${perks.map(([i, t, d]) => `<div class="card pad">${ic(i)}<b>${t}</b><small class="mut">${d}</small></div>`).join('')}</div>
+  <div class="perks sec">${perks.map(([i, t, d]) => `<div class="card pad">${ic(i)}<b>${t}</b><small class="mut">${d}</small></div>`).join('')}</div>`;
+  if (CLOUD && on) return head + aiIdeasHtml();
+  const ideas = [0, 1, 2].map(k => outfitFor(k, seed));
+  return head + `
   <section class="sec stack"><div class="row between"><h2>Outfit ideas for today</h2>${on ? `<button class="btn sm" data-act="shuffle">${ic('spark', 'sm')}New ideas</button>` : ''}</div>
     ${lock(`<div class="ideas">${ideas.map(o => `<div class="card pad stack" style="gap:8px">${outfitHtml(o)}<p class="small">${esc(o.why)}</p></div>`).join('')}</div>`)}
-    <p class="xs mut">Simulated: picked by simple rules from your closet. A real version would use an AI model.</p></section>
+    <p class="xs mut">${CLOUD ? 'With Premium, AI builds these from your own closet and the weather where you are.' : 'Simulated: picked by simple rules from your closet. A real version would use an AI model.'}</p></section>
   <section class="sec stack"><h2>Plan your week</h2>
     ${lock(`<div class="plan">${FORECAST.map(([t, sky], k) => { const d = ago(-k); return `<div class="card pad stack" style="gap:8px"><div class="row between"><b>${k ? d.toLocaleDateString('en-US', {weekday:'short'}) : 'Today'}</b><span class="xs mut">${t}\u00b0 · ${sky}</span></div>${outfitHtml(outfitFor(k + 3, seed, t))}</div>`; }).join('')}</div>`)}
-    <p class="xs mut">Sample forecast. Jackets are added on days under 55\u00b0.</p></section>`;
+    <p class="xs mut">${CLOUD ? 'Example week. Premium uses your real local forecast.' : 'Sample forecast. Jackets are added on days under 55\u00b0.'}</p></section>`;
+};
+
+// Real outfit ideas: Claude picks from your closet, using your local forecast when you share a location.
+function aiIdeasHtml() {
+  const n = activeItems(ME).length, A0 = S.aiIdeas, fresh = A0 && A0.date === today();
+  if (S.weatherLoc && !ui.fc && !ui.fcBusy && !ui.fcErr) setTimeout(loadForecast);
+  const wantWeather = S.weatherLoc && !ui.fcErr;
+  if (n >= 3 && !fresh && !ui.ideasBusy && !ui.ideasErr && (!wantWeather || ui.fc)) setTimeout(fetchIdeas);
+  const days = new Map((ui.fc || []).map(d => [d.date, d]));
+  const pieces = o => ({items:(o.itemIds || []).map(item).filter(i => i && !i.archivedAt), why:o.why});
+  const wx = ui.fc?.[0];
+  const where = `<div class="note">${ic('sun', 'sm')}<span style="flex:1">${S.weatherLoc ? (ui.fcErr ? esc(ui.fcErr) : wx ? `Today near you: ${wx.hi}\u00b0 high, ${wx.lo}\u00b0 low, ${esc(wx.sky.toLowerCase())}.` : 'Checking the forecast\u2026') : 'Share your location once to dress for the real weather. Only your rough area is saved, to your account.'}</span><button class="btn sm" data-act="use-location">${S.weatherLoc ? 'Update location' : 'Use my location'}</button></div>`;
+  const busyNote = `<div class="note ai-working" role="status">${ic('spark', 'sm')}<span>AI is putting outfits together from your closet\u2026</span></div>`;
+  if (n < 3) return `<section class="sec stack"><h2>Outfit ideas for today</h2><div class="empty"><h3>Add a few more pieces</h3><p>AI needs at least 3 items in your closet to build outfits. Tag clothes on your fits or add items to your closet.</p><a class="btn" href="#closet">Go to closet</a></div></section>`;
+  return `<section class="sec stack"><div class="row between"><h2>Outfit ideas for today</h2><button class="btn sm" data-act="ai-ideas" ${ui.ideasBusy ? 'disabled' : ''}>${ic('spark', 'sm')}New ideas</button></div>
+    ${where}
+    ${ui.ideasBusy ? busyNote : ''}
+    ${ui.ideasErr ? `<div class="note" role="alert">${ic('info', 'sm')}<span style="flex:1">${esc(ui.ideasErr)}</span><button class="btn sm" data-act="ai-ideas">Try again</button></div>` : ''}
+    ${A0?.ideas?.length ? `<div class="ideas">${A0.ideas.map(pieces).filter(o => o.items.length >= 2).map(o => `<div class="card pad stack" style="gap:8px">${outfitHtml(o)}<p class="small">${esc(o.why)}</p></div>`).join('')}</div>` : ''}
+    ${A0 ? `<p class="xs mut">Made by AI from your closet${A0.weather ? ' and the forecast' : ''}, ${rel(A0.at)}. It only uses clothes you own.</p>` : ''}</section>
+  <section class="sec stack"><h2>Plan your week</h2>
+    ${A0?.week?.length ? `<div class="plan">${A0.week.map(o => { const d = days.get(o.date), pc = pieces(o); return pc.items.length < 2 ? '' : `<div class="card pad stack" style="gap:8px"><div class="row between"><b>${o.date === today() ? 'Today' : parseYmd(o.date).toLocaleDateString('en-US', {weekday:'short'})}</b>${d ? `<span class="xs mut">${d.hi}\u00b0 · ${esc(d.sky)}</span>` : ''}</div>${outfitHtml(pc)}<p class="xs mut">${esc(o.why)}</p></div>`; }).join('')}</div>`
+      : `<p class="small mut">${S.weatherLoc ? (ui.ideasBusy ? 'Planning\u2026' : 'Press New ideas to plan the week around the forecast.') : 'Share your location above and AI will plan the next five days around the forecast.'}</p>`}</section>`;
+}
+async function loadForecast() {
+  if (!CLOUD || !S.weatherLoc || ui.fcBusy) return;
+  ui.fcBusy = true;
+  try { ui.fc = await CLOUD.forecast(S.weatherLoc.lat, S.weatherLoc.lon); ui.fcErr = ''; }
+  catch (e) { ui.fcErr = 'The forecast isn\u2019t available right now, so ideas skip the weather.'; }
+  ui.fcBusy = false; rerender();
+}
+async function fetchIdeas() {
+  if (!CLOUD || ui.ideasBusy) return;
+  ui.ideasBusy = true; ui.ideasErr = ''; rerender();
+  try {
+    const W = wearIndex(ME, '30'), Wall = wearIndex(ME);
+    const closet = activeItems(ME).map(i => ({id:i.id, category:i.category, brand:noBrand(i.brand) ? '' : i.brand, name:i.name, color:i.color, wears30:W.count.get(i.id) || 0, lastWorn:Wall.last.get(i.id) || null}));
+    const days = (ui.fc || []).slice(0, 5).map((d, k) => ({...d, label:k ? parseYmd(d.date).toLocaleDateString('en-US', {weekday:'long'}) : 'Today'}));
+    const r = await CLOUD.ai('outfits', {closet, days, count:3});
+    S.aiIdeas = {date:today(), at:new Date().toISOString(), ideas:r.ideas || [], week:r.week || [], weather:days.length > 0};
+    save();
+  } catch (e) { ui.ideasErr = e.message || 'AI couldn\u2019t build outfits right now.'; }
+  ui.ideasBusy = false; rerender();
+}
+A['ai-ideas'] = () => { ui.ideasErr = ''; fetchIdeas(); };
+A['use-location'] = () => {
+  if (!navigator.geolocation) { toast('This browser can\u2019t share a location.', true); return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    // about 1 km of precision is plenty for a forecast
+    S.weatherLoc = {lat:+pos.coords.latitude.toFixed(2), lon:+pos.coords.longitude.toFixed(2)};
+    ui.fc = null; ui.fcErr = ''; S.aiIdeas = null; save(); loadForecast(); toast('Location saved for the forecast');
+  }, () => toast('Location wasn\u2019t shared. Ideas will skip the weather.', true), {maximumAge:3600e3, timeout:15000});
 };
 
 V.shop = ({id}) => {
@@ -1508,15 +1706,164 @@ const TEXTY = /^(text|search|number|date|time)$/;
 document.addEventListener('input', e => { const t = e.target; if (!t.dataset.on || !(TEXTY.test(t.type) || t.tagName === 'TEXTAREA')) return; H[t.dataset.on]?.(t, e); });
 document.addEventListener('change', e => { const t = e.target; if (!t.dataset.on || TEXTY.test(t.type) || t.tagName === 'TEXTAREA') return; H[t.dataset.on]?.(t, e); });
 document.addEventListener('submit', e => {
-  const f = e.target; if (f.dataset.form !== 'comment') return; e.preventDefault();
+  const f = e.target;
+  if (f.dataset.form === 'auth') { e.preventDefault(); authSubmit(f); return; }
+  if (f.dataset.form !== 'comment') return; e.preventDefault();
   const inp = f.querySelector('input'), txt = inp.value.trim(); if (!txt) return;
   S.comments.push({id:uid('k'), postId:f.dataset.id, userId:ME, text:txt.slice(0, 200), at:new Date().toISOString()});
   save(); render(); toast('Comment added');
 });
 window.addEventListener('hashchange', () => { while (stack.length) closeSheet(true); const r = route(); if (r.v !== 'fit') ui.fitAs = 'me'; if (r.v !== 'profile') ui.viewAs = 'me'; if (r.v === 'post' && ui.draft?.step === 4) ui.draft = null; render(); });
 
+/* ---------- accounts (cloud only) ---------- */
+let AU = {mode:'in', email:'', err:'', msg:'', busy:false}, recovering = false;
+function renderAuth() {
+  document.body.dataset.auth = 'out';
+  ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
+  const m = AU.mode, f = (id, label, type, extra = '') => `<label class="f">${label}<input id="au-${id}" name="${id}" type="${type}" ${extra}></label>`;
+  const titles = {in:'Sign in', up:'Create your account', forgot:'Reset your password', reset:'Choose a new password', check:'Check your email'};
+  const leads = {in:'Your fits, your closet, your friends.', up:'Post a daily fit check and your closet builds itself.', forgot:'We\u2019ll email you a link to choose a new password.', reset:'Pick a new password for your account.', check:''};
+  let body = '';
+  if (m === 'in') body = f('email', 'Email', 'email', `autocomplete="email" required value="${esc(AU.email)}"`) + f('password', 'Password', 'password', 'autocomplete="current-password" required minlength="6"');
+  if (m === 'up') body = f('name', 'Your name', 'text', 'autocomplete="name" required maxlength="30"') + f('handle', 'Username <small>3 to 20 letters, numbers, dots or underscores</small>', 'text', 'autocapitalize="off" autocomplete="username" required pattern="[A-Za-z0-9._]{3,20}" maxlength="20"')
+    + f('email', 'Email', 'email', `autocomplete="email" required value="${esc(AU.email)}"`) + f('password', 'Password <small>At least 8 characters</small>', 'password', 'autocomplete="new-password" required minlength="8"')
+    + `<label class="sw"><input type="checkbox" name="age" required><span>I\u2019m 13 or older</span></label>`;
+  if (m === 'forgot') body = f('email', 'Email', 'email', `autocomplete="email" required value="${esc(AU.email)}"`);
+  if (m === 'reset') body = f('password', 'New password <small>At least 8 characters</small>', 'password', 'autocomplete="new-password" required minlength="8"');
+  const btn = {in:'Sign in', up:'Create account', forgot:'Send reset link', reset:'Save password'}[m];
+  $('#main').innerHTML = `<section class="authbox stack" aria-labelledby="au-title">
+    <h1 id="au-title">${titles[m]}</h1>${leads[m] ? `<p class="mut">${leads[m]}</p>` : ''}
+    ${m === 'check' ? `<div class="note">${ic('check', 'sm')}<span>${esc(AU.msg)}</span></div><button class="btn" data-act="au-mode" data-v="in">Back to sign in</button>` : `
+    <form class="stack" data-form="auth" novalidate>${body}
+      ${AU.err ? `<p class="err" role="alert">${esc(AU.err)}</p>` : ''}${AU.msg ? `<p class="small" role="status">${esc(AU.msg)}</p>` : ''}
+      <button class="btn lime" ${AU.busy ? 'disabled' : ''}>${AU.busy ? 'One moment\u2026' : btn}</button>
+    </form>`}
+    <div class="row small" style="gap:14px">${m === 'in' ? `<button class="btn sm ghost" data-act="au-mode" data-v="up">Create an account</button><button class="btn sm ghost" data-act="au-mode" data-v="forgot">Forgot password?</button>`
+      : m === 'up' || m === 'forgot' ? `<button class="btn sm ghost" data-act="au-mode" data-v="in">I already have an account</button>` : ''}</div>
+    ${m === 'up' ? '<p class="xs mut">Fits you post are private to you until you choose to share them.</p>' : ''}
+    <a class="xs mut" href="index.html">About Friday Looks</a>
+  </section>`;
+}
+A['au-mode'] = el => { AU = {...AU, mode:el.dataset.v, err:'', msg:''}; renderAuth(); $('#main input')?.focus(); };
+const authMsg = e => {
+  const m = (e && e.message) || '';
+  if (/invalid login/i.test(m)) return 'That email and password don\u2019t match. Try again or reset your password.';
+  if (/not confirmed/i.test(m)) return 'Please confirm your email first. Check your inbox for the link.';
+  if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+  if (/already registered/i.test(m)) return 'There\u2019s already an account with that email. Sign in instead.';
+  return m || 'Something went wrong. Try again.';
+};
+async function authSubmit(form) {
+  const v = n => (form.elements[n]?.value || '').trim(), m = AU.mode;
+  AU.email = v('email') || AU.email; AU.err = ''; AU.msg = '';
+  const bad = msg => { AU.err = msg; AU.busy = false; renderAuth(); };
+  if (m !== 'reset' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(AU.email)) return bad('Enter a valid email address.');
+  if (m === 'up') {
+    if (!v('name')) return bad('Enter your name.');
+    if (!/^[a-z0-9._]{3,20}$/i.test(v('handle'))) return bad('Usernames use 3 to 20 letters, numbers, dots or underscores.');
+    if (form.elements.password.value.length < 8) return bad('Use at least 8 characters for your password.');
+    if (!form.elements.age.checked) return bad('You need to be 13 or older to use Friday Looks.');
+  }
+  if (m === 'reset' && form.elements.password.value.length < 8) return bad('Use at least 8 characters for your password.');
+  AU.busy = true; renderAuth();
+  try {
+    const pw = form.elements.password?.value;
+    if (m === 'in') { const {error} = await CLOUD.auth.signIn(AU.email, pw); if (error) throw error; }
+    if (m === 'up') {
+      const {data, error} = await CLOUD.auth.signUp(AU.email, pw, {name:v('name'), handle:v('handle').toLowerCase()});
+      if (error) throw error;
+      if (!data.session) { AU = {...AU, mode:'check', busy:false, msg:`We sent a link to ${AU.email}. Open it on this device to finish signing up.`}; return renderAuth(); }
+    }
+    if (m === 'forgot') {
+      const {error} = await CLOUD.auth.forgot(AU.email); if (error) throw error;
+      AU = {...AU, mode:'check', busy:false, msg:`If there\u2019s an account for ${AU.email}, a reset link is on its way. Open it on this device.`}; return renderAuth();
+    }
+    if (m === 'reset') {
+      const {data, error} = await CLOUD.auth.setPassword(pw); if (error) throw error;
+      recovering = false; AU = {mode:'in', email:'', err:'', msg:'', busy:false};
+      toast('Password updated'); await enter(data.user); return;
+    }
+    AU.busy = false;
+  } catch (e) { bad(authMsg(e)); }
+}
+let pollT = null, refreshing = false;
+async function enter(u) {
+  if (!u || (ME === u.id && S)) return;
+  CLOUD.setUser(u); ME = u.id; S = null;
+  document.body.dataset.auth = 'in';
+  $('#main').innerHTML = '<p class="mut">Loading your closet\u2026</p>';
+  try { S = await CLOUD.load(); CLOUD.adopt(S); }
+  catch (e) {
+    console.error(e);
+    $('#main').innerHTML = `<div class="empty"><h3>Couldn\u2019t load your closet</h3><p>${esc(e.message || 'Check your connection.')}</p><button class="btn" data-act="reload">Try again</button></div>`;
+    ME = null; return;
+  }
+  ui = freshUi(); lastHash = null;
+  await hydrateCloud().catch(() => {});
+  render();
+  if (!me().onboarded) { me().onboarded = true; save(); openOnboarding(); }
+  clearInterval(pollT); pollT = setInterval(refresh, 30000);
+}
+A.reload = () => location.reload();
+function signedOut() {
+  clearInterval(pollT); while (stack.length) closeSheet(true);
+  ME = null; S = null; CLOUD.setUser(null); imgCache.clear(); blobs.clear(); aiState.clear(); ui = freshUi();
+  AU = {mode:'in', email:'', err:'', msg:'', busy:false}; renderAuth();
+}
+// Pulls in friends' new fits, likes and comments. Skips while you're in the middle of something.
+async function refresh() {
+  if (!CLOUD || !ME || !S || refreshing || document.visibilityState !== 'visible' || stack.length) return;
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value) return;
+  refreshing = true;
+  try {
+    await CLOUD.flush(S);
+    const mark = CLOUD.dirtyAt, who = ME, next = await CLOUD.load();
+    if (CLOUD.dirtyAt !== mark || ME !== who || CLOUD.pending() || stack.length) return;
+    S = next; CLOUD.adopt(S);
+    await hydrateCloud().catch(() => {});
+    render();
+  } catch (e) { console.warn('Friday Looks refresh', e); }
+  finally { refreshing = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+A['sign-out'] = async () => {
+  if (CLOUD.pending()) await CLOUD.flush(S).catch(() => {});
+  await CLOUD.auth.signOut(); // fires SIGNED_OUT, which resets the app
+  signedOut();
+};
+A['change-pw'] = async () => {
+  const {error} = await CLOUD.auth.forgot(CLOUD.email);
+  toast(error ? authMsg(error) : `We emailed a link to ${CLOUD.email} to set a new password`, !!error);
+};
+A['delete-account'] = async () => {
+  if (!await confirmBox({title:'Delete your account?', text:'Your fits, photos, closet, friends, likes and comments are permanently deleted. This can\u2019t be undone.', ok:'Delete everything', danger:true})) return;
+  busy(true);
+  try { await CLOUD.deleteAccount(); await CLOUD.auth.signOut().catch(() => {}); signedOut(); toast('Your account was deleted'); }
+  catch (e) { toast(e.message || 'Couldn\u2019t delete your account. Try again.', true); }
+  finally { busy(false); }
+};
+window.addEventListener('beforeunload', e => { if (CLOUD && ME && CLOUD.pending()) { CLOUD.flush(S); e.preventDefault(); } });
+
 /* ---------- boot ---------- */
+async function startCloud() {
+  $('#brandlist').innerHTML = BRANDS.map(b => `<option value="${esc(b)}">`).join('');
+  let warned = false;
+  CLOUD.onError(e => { console.warn(e); if (!warned) { warned = true; toast('Some changes haven\u2019t saved yet. Retrying\u2026', true); setTimeout(() => { warned = false; }, 20000); } });
+  CLOUD.auth.onChange((ev, session) => {
+    // Supabase asks that no other auth calls run inside this callback, so work is deferred.
+    if (ev === 'PASSWORD_RECOVERY') { recovering = true; AU = {mode:'reset', email:'', err:'', msg:'', busy:false}; setTimeout(renderAuth); return; }
+    if (ev === 'SIGNED_OUT') { if (ME) setTimeout(signedOut); return; }
+    if (session?.user && !recovering && session.user.id !== ME) setTimeout(() => enter(session.user));
+    else if (ev === 'INITIAL_SESSION' && !session) setTimeout(renderAuth);
+  });
+  if (/[?&](code|error_description)=/.test(location.search)) {
+    const err = new URLSearchParams(location.search).get('error_description');
+    if (err) { AU.err = err; setTimeout(renderAuth); }
+    setTimeout(() => history.replaceState(null, '', location.pathname + location.hash), 1500);
+  }
+}
 async function start(d) {
+  if (CLOUD) return startCloud();
   S = load() || d?.S || seed();
   S.hiddenAds ??= []; S.adLikes ??= []; S.premium ??= false;
   save();

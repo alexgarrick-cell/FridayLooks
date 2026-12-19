@@ -1,0 +1,237 @@
+/* Friday Looks cloud adapter: sign-in, database sync, photo storage, AI and weather.
+   Loaded before app.js. When js/config.js has no Supabase settings, window.FLCloud
+   stays null and the app runs as a local demo.
+
+   The app keeps one state object (S) and calls save() after every change. Here,
+   save() becomes a diff against the last copy the server confirmed: new records are
+   inserted, changed ones updated and removed ones deleted, one table per collection.
+   The database privacy rules decide what each person may read and write. */
+(() => {
+'use strict';
+const cfg = window.FL_CONFIG || {};
+// app.html?demo opens the sample-data demo even when a backend is configured.
+if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase || /[?&]demo\b/.test(location.search)) { window.FLCloud = null; return; }
+
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+  auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce'}
+});
+const BUCKET = 'photos';
+let me = null;           // signed-in user id
+let user = null;         // signed-in auth user
+let snap = new Map();    // collection -> Map(id -> {json, del})
+let privSnap = '';
+let timer = null, flushing = null, dirtyAt = 0, onError = () => {};
+const fails = new Map();
+
+// What the browser may write. ins/upd/del get (row, S) and say whether this person may do it.
+const own = k => r => r[k] === me;
+const postMine = (S, id) => S.posts.some(p => p.id === id && p.authorId === me);
+const C = {
+  users:         {table: 'profiles',      ins: () => false, upd: r => r.id === me, del: () => false},
+  friendships:   {table: 'friendships',   ins: own('a'), upd: r => r.a === me || r.b === me, del: r => r.a === me || r.b === me},
+  items:         {table: 'items',         ins: own('ownerId'), upd: own('ownerId'), del: own('ownerId')},
+  posts:         {table: 'posts',         ins: own('authorId'), upd: own('authorId'), del: own('authorId')},
+  tags:          {table: 'tags',          ins: (r, S) => postMine(S, r.postId), upd: (r, S) => postMine(S, r.postId), del: (r, S) => postMine(S, r.postId)},
+  reactions:     {table: 'reactions',     key: r => r.postId + ':' + r.userId, ins: own('userId'), upd: () => false, del: (r, S) => r.userId === me || postMine(S, r.postId)},
+  comments:      {table: 'comments',      ins: own('userId'), upd: own('userId'), del: (r, S) => r.userId === me || postMine(S, r.postId)},
+  notifications: {table: 'notifications', ins: r => r.type === 'reminder', upd: () => true, del: () => true},
+  suggestions:   {table: 'suggestions',   ins: () => true, upd: () => true, del: () => true}
+};
+const ORDER = ['users', 'friendships', 'items', 'posts', 'tags', 'reactions', 'comments', 'notifications', 'suggestions'];
+const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas'];
+const keyOf = (c, r) => (C[c].key ? C[c].key(r) : r.id);
+const privOf = S => JSON.stringify(Object.fromEntries(PRIV.map(k => [k, S[k] ?? null])));
+
+function snapshot(S) {
+  snap = new Map(ORDER.map(c => [c, new Map((S[c] || []).map(r => [keyOf(c, r), {json: JSON.stringify(r), del: C[c].del(r, S)}]))]));
+  privSnap = privOf(S);
+}
+
+async function all(q) {
+  const {data, error} = await q;
+  if (error) throw error;
+  return data || [];
+}
+
+/* ---------- load ---------- */
+async function load() {
+  const t = name => sb.from(name).select('id,data');
+  const [friendships, items, posts, tags, reactions, comments, notifications, suggestions, priv] = await Promise.all([
+    all(t('friendships')), all(t('items')),
+    all(t('posts').order('created_at', {ascending: false}).limit(2000)),
+    all(t('tags')), all(t('reactions')),
+    all(t('comments').order('created_at', {ascending: true}).limit(5000)),
+    all(t('notifications').order('created_at', {ascending: false}).limit(200)),
+    all(t('suggestions')),
+    all(sb.from('private_state').select('data').eq('id', me))
+  ]);
+  const d = rows => rows.map(r => r.data);
+  const S = {v: 1, friendships: d(friendships), items: d(items), posts: d(posts), tags: d(tags), reactions: d(reactions),
+    comments: d(comments), notifications: d(notifications), suggestions: d(suggestions)};
+  // Profiles for everyone this person can see something from.
+  const ids = new Set([me]);
+  S.friendships.forEach(f => { ids.add(f.a); ids.add(f.b); });
+  S.posts.forEach(p => ids.add(p.authorId));
+  S.comments.forEach(c => ids.add(c.userId));
+  S.reactions.forEach(r => ids.add(r.userId));
+  S.notifications.forEach(n => n.userId && ids.add(n.userId));
+  const list = [...ids].filter(Boolean), users = [];
+  for (let i = 0; i < list.length; i += 150) users.push(...d(await all(sb.from('profiles').select('id,data').in('id', list.slice(i, i + 150)))));
+  if (!users.some(u => u.id === me)) {
+    // The sign-up trigger normally creates this; make one if it is missing.
+    const base = (user.email || 'me').split('@')[0].toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 14).padEnd(3, 'x');
+    const mine = {id: me, name: (user.user_metadata?.name || base).slice(0, 30), handle: base + Math.floor(1000 + Math.random() * 9000), bio: '', color: '#F2CC6B',
+      defaultAudience: 'private', shareWear: false, shareOwned: false, showFriends: true, allowRequests: true, reminderOn: false, reminderTime: '08:00',
+      aiSuggest: true, productLookup: true, onboarded: false};
+    const {error} = await sb.from('profiles').insert({id: me, data: mine});
+    if (error) throw error;
+    users.push(mine);
+  }
+  S.users = users;
+  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null}, priv[0]?.data || {});
+  return S; // call adopt(S) once this copy becomes the app's state
+}
+async function handleTaken(h) {
+  const rows = await all(sb.from('profiles').select('id').eq('handle', h.toLowerCase()).neq('id', me).limit(1));
+  return rows.length > 0;
+}
+
+/* ---------- sync ---------- */
+function queue(S) {
+  dirtyAt = Date.now();
+  clearTimeout(timer);
+  timer = setTimeout(() => flush(S), 350);
+}
+async function flush(S) {
+  clearTimeout(timer);
+  if (flushing) { await flushing; }
+  flushing = doFlush(S).finally(() => { flushing = null; });
+  return flushing;
+}
+const failed = (id, e) => {
+  const n = (fails.get(id) || 0) + 1; fails.set(id, n);
+  console.warn('Friday Looks sync', id, e);
+  return n >= 3; // give up on this change after three tries
+};
+async function doFlush(S) {
+  let problem = null;
+  const ops = [];
+  for (const c of ORDER) {
+    const before = snap.get(c) || new Map(), cur = new Map((S[c] || []).map(r => [keyOf(c, r), r]));
+    const ins = [], upd = [];
+    for (const [id, r] of cur) {
+      const json = JSON.stringify(r), old = before.get(id);
+      if (!old) { if (C[c].ins(r, S)) ins.push([id, r, json]); else before.set(id, {json, del: false}); }
+      else if (old.json !== json) { if (C[c].upd(r, S)) upd.push([id, r, json]); else old.json = json; }
+    }
+    const dels = [...before].filter(([id]) => !cur.has(id));
+    ops.push({c, ins, upd, dels, before});
+  }
+  const table = c => sb.from(C[c].table);
+  // Inserts and updates in dependency order (fits before their tags), deletes in reverse.
+  for (const {c, ins, upd, before} of ops) {
+    if (ins.length) {
+      const {error} = await table(c).insert(ins.map(([id, r]) => ({id, data: r})));
+      if (!error) ins.forEach(([id, r, json]) => before.set(id, {json, del: C[c].del(r, S)}));
+      else for (const [id, r, json] of ins) {
+        const {error: e} = await table(c).insert({id, data: r});
+        if (!e || e.code === '23505' || failed(c + id, e)) { before.set(id, {json, del: C[c].del(r, S)}); if (e && e.code !== '23505') problem = e; }
+        else problem = e;
+      }
+    }
+    for (const [id, r, json] of upd) {
+      const {error: e} = await table(c).update({data: r}).eq('id', id);
+      if (!e || failed(c + id, e)) { before.get(id).json = json; if (e) problem = e; }
+      else problem = e;
+    }
+  }
+  for (const {c, dels, before} of [...ops].reverse()) {
+    const ids = dels.filter(([, s]) => s.del).map(([id]) => id);
+    dels.filter(([, s]) => !s.del).forEach(([id]) => before.delete(id));
+    if (!ids.length) continue;
+    const {error} = await table(c).delete().in('id', ids);
+    if (!error || failed(c + ids.join(), error)) ids.forEach(id => before.delete(id));
+    if (error) problem = error;
+  }
+  const p = privOf(S);
+  if (p !== privSnap) {
+    const {error} = await sb.from('private_state').upsert({id: me, data: JSON.parse(p)});
+    if (!error || failed('private', error)) privSnap = p;
+    if (error) problem = error;
+  }
+  if (problem) { onError(problem); clearTimeout(timer); timer = setTimeout(() => flush(S), 4000); }
+  return !problem;
+}
+const pending = () => !!flushing || !!timer;
+
+/* ---------- photos ---------- */
+async function upload(blob, name) {
+  const path = `${me}/${name}.jpg`;
+  const {error} = await sb.storage.from(BUCKET).upload(path, blob, {contentType: 'image/jpeg', upsert: true, cacheControl: '31536000'});
+  if (error) throw error;
+  return 'sb:' + path;
+}
+async function sign(refs) {
+  const out = new Map(), paths = refs.map(r => r.slice(3));
+  for (let i = 0; i < paths.length; i += 100) {
+    const {data, error} = await sb.storage.from(BUCKET).createSignedUrls(paths.slice(i, i + 100), 6 * 3600);
+    if (error) { console.warn('Friday Looks photos', error); continue; }
+    (data || []).forEach(d => { if (d.signedUrl) out.set('sb:' + d.path, d.signedUrl); });
+  }
+  return out;
+}
+async function remove(refs) {
+  const paths = refs.filter(r => r && r.startsWith('sb:' + me + '/')).map(r => r.slice(3));
+  if (paths.length) await sb.storage.from(BUCKET).remove(paths);
+}
+
+/* ---------- people ---------- */
+async function searchPeople(q) {
+  const s = q.trim().replace(/^@/, '').replace(/[%*,()":\\]/g, '');
+  if (s.length < 2) return [];
+  const rows = await all(sb.from('profiles').select('id,data').or(`handle.ilike.*${s}*,data->>name.ilike.*${s}*`).limit(25));
+  return rows.map(r => r.data);
+}
+
+/* ---------- AI ---------- */
+async function ai(action, body) {
+  const {data, error} = await sb.functions.invoke('ai', {body: {action, ...body}});
+  if (error) {
+    let msg = 'The AI couldn\u2019t be reached. Try again in a minute.';
+    try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch (e) { /* not JSON */ }
+    throw new Error(msg);
+  }
+  return data;
+}
+
+/* ---------- weather (Open-Meteo, free, no key) ---------- */
+const SKY = c => c === 0 ? 'Sunny' : c <= 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 57 ? 'Drizzle' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Storms';
+async function forecast(lat, lon) {
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto&forecast_days=7`;
+  const r = await fetch(u);
+  if (!r.ok) throw new Error('Weather is unavailable right now.');
+  const j = await r.json(), d = j.daily;
+  return d.time.map((date, i) => ({date, hi: Math.round(d.temperature_2m_max[i]), lo: Math.round(d.temperature_2m_min[i]), sky: SKY(d.weather_code[i])}));
+}
+
+/* ---------- auth ---------- */
+const here = () => location.origin + location.pathname;
+const auth = {
+  session: async () => (await sb.auth.getSession()).data.session,
+  signUp: (email, password, meta) => sb.auth.signUp({email, password, options: {data: meta, emailRedirectTo: here()}}),
+  signIn: (email, password) => sb.auth.signInWithPassword({email, password}),
+  forgot: email => sb.auth.resetPasswordForEmail(email, {redirectTo: here()}),
+  setPassword: password => sb.auth.updateUser({password}),
+  signOut: () => sb.auth.signOut(),
+  onChange: fn => sb.auth.onAuthStateChange((ev, s) => fn(ev, s))
+};
+function setUser(u) { user = u; me = u?.id || null; snap = new Map(); privSnap = ''; fails.clear(); }
+
+window.FLCloud = {
+  auth, setUser, get me() { return me; }, get email() { return user?.email || ''; },
+  load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
+  upload, sign, remove, searchPeople, ai, forecast,
+  deleteAccount: () => ai('delete_account', {}),
+  onError: fn => { onError = fn; }
+};
+})();

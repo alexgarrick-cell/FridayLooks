@@ -1,5 +1,7 @@
 // Waitlist and brand-inquiry forms.
-// Signups go to Formspree (free plan: 50 submissions a month).
+// With Supabase set up in js/config.js, entries go to the `signups` table
+// (read them in Supabase > Table Editor > signups). Otherwise they can go to
+// Formspree (free plan: 50 submissions a month).
 // To turn collection on: create a form at https://formspree.io, then paste
 // its id (the part after /f/ in the endpoint, e.g. "xyzabcde") below.
 // Until then, entries are only kept in this browser's localStorage so the
@@ -8,6 +10,17 @@ const FORMSPREE_ID = '';
 
 (() => {
   const endpoint = FORMSPREE_ID ? `https://formspree.io/f/${FORMSPREE_ID}` : '';
+  const sb = window.FL_CONFIG && window.FL_CONFIG.supabaseUrl && window.FL_CONFIG.supabaseAnonKey ? window.FL_CONFIG : null;
+  const toSupabase = async data => {
+    const extra = {};
+    for (const k of new Set(data.keys())) if (!['email', 'form'].includes(k)) { const v = data.getAll(k).map(String); extra[k] = v.length > 1 ? v : v[0]; }
+    const r = await fetch(`${sb.supabaseUrl}/rest/v1/signups`, {
+      method: 'POST',
+      headers: {apikey: sb.supabaseAnonKey, Authorization: `Bearer ${sb.supabaseAnonKey}`, 'Content-Type': 'application/json', Prefer: 'return=minimal'},
+      body: JSON.stringify({form: data.get('form') === 'brand-inquiry' ? 'brand' : 'waitlist', email: String(data.get('email')).trim(), data: extra})
+    });
+    if (!r.ok) throw new Error(r.status);
+  };
   const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
   document.querySelectorAll('form[data-form]').forEach(form => {
@@ -25,7 +38,9 @@ const FORMSPREE_ID = '';
       btn.disabled = true;
       say('Sending…');
       try {
-        if (endpoint) {
+        if (sb) {
+          await toSupabase(data);
+        } else if (endpoint) {
           const r = await fetch(endpoint, {method: 'POST', body: data, headers: {Accept: 'application/json'}});
           if (!r.ok) throw new Error(r.status);
         } else {
