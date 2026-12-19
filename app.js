@@ -1279,7 +1279,8 @@ V.settings = () => {
   <section class="sec stack small mut"><h2 style="color:var(--ink)">About</h2>
     <a class="btn sm" href="index.html" style="justify-self:start;color:var(--ink)">${ic('back', 'sm')}Friday Looks homepage</a>
     <p>Your fits, closet and friends are stored in your account. Privacy rules on the server decide who sees what, so a fit set to Just me is never sent to anyone else.</p>
-    <p>Not here yet: blocking and reporting.</p></section>` : `<section class="sec card pad stack"><h2>Demo data</h2>
+    <p>Not here yet: blocking and reporting.</p>
+    <p><a href="privacy.html">Privacy policy</a> \u00b7 <a href="terms.html">Terms of service</a></p></section>` : `<section class="sec card pad stack"><h2>Demo data</h2>
     <p class="small mut">Everything is saved in this browser only. There\u2019s no account, sign-in, payment or upload.</p>
     <div class="row"><button class="btn sm" data-act="onboarding">${ic('spark', 'sm')}Preview onboarding</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy data as JSON</button><button class="btn sm bad" data-act="reset">${ic('trash', 'sm')}Reset demo</button></div>
   </section>
@@ -2097,8 +2098,8 @@ function renderAuth() {
     </form>`}
     <div class="row small" style="gap:14px">${m === 'in' ? `<button class="btn sm ghost" data-act="au-mode" data-v="up">Create an account</button><button class="btn sm ghost" data-act="au-mode" data-v="forgot">Forgot password?</button>`
       : m === 'up' || m === 'forgot' ? `<button class="btn sm ghost" data-act="au-mode" data-v="in">I already have an account</button>` : ''}</div>
-    ${m === 'up' ? '<p class="xs mut">Fits you post are private to you until you choose to share them.</p>' : ''}
-    <a class="xs mut" href="index.html">About Friday Looks</a>
+    ${m === 'up' ? '<p class="xs mut">By creating an account you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of service</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>. Fits you post are private to you until you choose to share them.</p>' : ''}
+    <p class="xs mut row" style="gap:14px"><a href="index.html">About Friday Looks</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></p>
   </section>`;
 }
 A['au-mode'] = el => { AU = {...AU, mode:el.dataset.v, err:'', msg:''}; renderAuth(); $('#main input')?.focus(); };
@@ -2341,7 +2342,7 @@ function premiumCloud() {
   const buy = P.configured && !on ? `
     <div class="seg" role="group" aria-label="Billing" style="max-width:420px"><button data-act="plan" data-v="month" aria-pressed="${plan === 'month'}">${money(pr.month)} / month</button><button data-act="plan" data-v="year" aria-pressed="${plan === 'year'}">${money(pr.year)} / year <span class="xs">save ${Math.round((1 - pr.year / (pr.month * 12)) * 100)}%</span></button></div>
     <div class="row"><button class="btn lime" data-act="pro-checkout" ${ui.payBusy ? 'disabled' : ''}>${ic('spark', 'sm')}${ui.payBusy ? 'Opening checkout\u2026' : trial ? `Start ${days}-day free trial` : 'Get Pro'}</button></div>
-    <p class="xs mut">${trial ? `Free for ${days} days, then ` : ''}${money(pr[plan])} a ${plan}. Cancel anytime in Manage billing.${trial ? ' You won\u2019t be charged if you cancel during the trial.' : ''} Payments are handled by Stripe.</p>` : '';
+    <p class="xs mut">${trial ? `Free for ${days} days, then ` : ''}${money(pr[plan])} a ${plan}. Cancel anytime in Manage billing.${trial ? ' You won\u2019t be charged if you cancel during the trial.' : ''} Renews automatically until you cancel. Payments are handled by Stripe. See the <a href="terms.html#pro" target="_blank" rel="noopener">subscription terms</a> and <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p>` : '';
   const manage = P.configured && P.hasBilling && !P.comped ? `<div class="row"><button class="btn" data-act="pro-portal" ${ui.payBusy ? 'disabled' : ''}>${ic('gear', 'sm')}${on ? 'Manage billing' : 'Billing history'}</button></div>
     ${on ? '<p class="xs mut">Change your card, switch between monthly and yearly, see receipts or cancel. Opens Stripe.</p>' : ''}` : '';
   const scans = P.scanLimit ? `Free plan: ${P.scanLimit} a day. You\u2019ve used ${Math.min(P.scansToday || 0, P.scanLimit)} today.` : 'Find the clothes in every fit with AI, as often as you like.';

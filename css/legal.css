@@ -1,0 +1,36 @@
+/* Privacy policy and terms pages. Uses the shared tokens from css/fl.css. */
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--fl-bg);color:var(--fl-ink);font:17px/1.65 var(--fl-font)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--fl-accent);outline-offset:2px;border-radius:6px}
+.wrap{width:100%;padding:0 clamp(20px,5vw,120px)}
+.nav{position:sticky;top:0;z-index:20;background:rgba(0,0,0,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--fl-line)}
+.nav .wrap{display:flex;align-items:center;gap:24px;min-height:68px}
+.nav nav{margin-left:auto;display:flex;gap:20px;font-size:15px;color:var(--fl-mut)}
+.nav nav a{text-decoration:none}.nav nav a:hover,.nav nav a[aria-current]{color:var(--fl-ink)}
+.wm{font-weight:900;font-size:26px;letter-spacing:-.06em;text-decoration:none;display:inline-flex;align-items:baseline;gap:1px}
+.wm svg.lg{width:1.55em;height:1.55em;margin:0 .1em 0 -.22em;align-self:center;flex:none}
+main{max-width:760px;margin:0 auto;padding:56px 20px 80px}
+h1{font-size:clamp(36px,6vw,56px);letter-spacing:-.04em;line-height:1.04;margin:0 0 12px}
+h2{font-size:24px;letter-spacing:-.03em;line-height:1.2;margin:48px 0 12px;scroll-margin-top:90px}
+h3{font-size:18px;margin:28px 0 8px}
+p,ul{margin:0 0 14px}
+ul{padding-left:22px}li{margin:6px 0}
+.meta{color:var(--fl-mut);font-size:15px}
+.draft{border:1px solid var(--fl-warn);color:var(--fl-ink);background:rgba(245,196,81,.08);border-radius:var(--fl-r-md);padding:14px 18px;font-size:15px;margin:24px 0}
+.ph{background:rgba(245,196,81,.16);color:var(--fl-warn);border-radius:4px;padding:0 4px;font-style:normal}
+.toc{border:1px solid var(--fl-line);border-radius:var(--fl-r-lg);padding:18px 22px;margin:28px 0;font-size:15px}
+.toc ol{margin:0;padding-left:24px;columns:2;column-gap:40px}
+.toc li{margin:0 0 6px;break-inside:avoid}
+@media (max-width:600px){.toc ol{columns:1}.nav nav{display:none}}
+.sum{background:var(--fl-surface);border-radius:var(--fl-r-lg);padding:20px 24px;margin:24px 0}
+.sum ul{margin:0}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0 16px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--fl-line)}
+th{color:var(--fl-mut);font-weight:600}
+.caps{text-transform:uppercase;font-size:14px;letter-spacing:.01em}
+footer{border-top:1px solid #1A1A1A;padding:40px 0 48px;font-size:14px;color:var(--fl-mut)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:center;justify-content:space-between}
+footer nav{display:flex;gap:20px;flex-wrap:wrap}
+footer a{text-decoration:none}footer a:hover{color:var(--fl-ink)}
