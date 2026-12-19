@@ -371,7 +371,7 @@ const Vision = {
 const aiState = new Map(); // post id -> 'working' | {error}
 async function findClothes(p) {
   if (!CLOUD || aiState.get(p.id) === 'working') return;
-  aiState.set(p.id, 'working'); rerender();
+  aiState.set(p.id, 'working'); aiStart.set('fit' + p.id, Date.now()); rerender();
   try {
     const ph = await photoData(p.img);
     const image = await blobB64(ph.blob);
@@ -390,7 +390,7 @@ async function findClothes(p) {
       } else {
         let photo = null;
         try { photo = await cropTo(ph, f.box); } catch (e) { /* the suggestion still works without a picture */ }
-        const label = [f.color, f.name || f.category.toLowerCase()].filter(Boolean).join(' ').toLowerCase();
+        const label = aiLabel(f);
         out.push({id:uid('g'), postId:p.id, kind:'new', category:f.category, color:f.color, brand:f.brand, name:f.name, photo, x, y, conf, text:`Possibly new: ${label}`});
       }
     }
@@ -423,9 +423,41 @@ function dropCrop(s) {
   if (!isUpload(ref) || S.items.some(i => i.photo === ref) || S.suggestions.some(x => x !== s && x.photo === ref)) return;
   forget(ref);
 }
+// "Black" + "Black graphic tee" should read "Black graphic tee", not "black black graphic tee"
+function aiLabel(f) {
+  const name = (f.name || f.category || '').trim(), color = (f.color || '').trim();
+  const words = color.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2);
+  const has = words.some(w => new RegExp('\\b' + w + '\\b', 'i').test(name));
+  const t = color && !has ? `${color} ${name.charAt(0).toLowerCase() + name.slice(1)}` : name;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/* AI loading card: little notes that change every couple of seconds while Claude works */
+const AI_NOTES = {
+  fit: ['Checking the fit\u2026', 'Spotting each piece\u2026', 'Looking in your closet\u2026', 'Matching colors and brands\u2026', 'Reading the vibe\u2026', 'Cropping pieces for your closet\u2026', 'Almost there\u2026'],
+  ideas: ['Opening your closet\u2026', 'Checking the weather\u2026', 'Digging out forgotten favorites\u2026', 'Mixing and matching\u2026', 'Skipping what you just wore\u2026', 'Planning your week\u2026', 'Almost there\u2026']
+};
+const aiStart = new Map();
+function aiNote(key) {
+  const notes = AI_NOTES[key.startsWith('fit') ? 'fit' : 'ideas'], n = notes.length;
+  const k = Math.floor((Date.now() - (aiStart.get(key) || Date.now())) / 2000);
+  return notes[k < n ? k : 2 + (k - 2) % (n - 2)];
+}
+function aiLoader(key, title, pic, cls = '') {
+  if (!aiStart.has(key)) aiStart.set(key, Date.now());
+  return `<div class="aiload ${cls}" data-ai-key="${esc(key)}">
+    <div class="aiload-pic">${pic || ''}<span class="aiload-scan"></span><span class="aiload-spark">${ic('spark')}</span></div>
+    <div class="aiload-txt"><div class="xs mut" role="status">${esc(title)}</div><div class="aiload-note in" aria-hidden="true">${aiNote(key)}</div><div class="aiload-bar"><span></span></div></div></div>`;
+}
+setInterval(() => document.querySelectorAll('.aiload').forEach(el => {
+  const note = el.querySelector('.aiload-note'), t = aiNote(el.dataset.aiKey);
+  if (note.textContent === t) return;
+  note.classList.remove('in'); void note.offsetWidth; note.textContent = t; note.classList.add('in');
+}), 300);
+
 function aiStatus(p, cls = '') {
   const st = aiState.get(p.id);
-  if (st === 'working') return `<div class="note ai-working ${cls}" role="status">${ic('spark', 'sm')}<span>AI is finding the clothes in this fit. This takes a few seconds.</span></div>`;
+  if (st === 'working') return aiLoader('fit' + p.id, 'AI is finding the clothes in this fit', postImg(p), cls);
   if (st?.error) return `<div class="note ${cls}" role="alert">${ic('info', 'sm')}<span style="flex:1">${esc(st.error)}</span><button class="btn sm" data-act="ai-retry" data-id="${p.id}">Try again</button></div>`;
   return '';
 }
@@ -1605,7 +1637,7 @@ function aiIdeasHtml() {
   const pieces = o => ({items:(o.itemIds || []).map(item).filter(i => i && !i.archivedAt), why:o.why});
   const wx = ui.fc?.[0];
   const where = `<div class="note">${ic('sun', 'sm')}<span style="flex:1">${S.weatherLoc ? (ui.fcErr ? esc(ui.fcErr) : wx ? `Today near you: ${wx.hi}\u00b0 high, ${wx.lo}\u00b0 low, ${esc(wx.sky.toLowerCase())}.` : 'Checking the forecast\u2026') : 'Share your location once to dress for the real weather. Only your rough area is saved, to your account.'}</span><button class="btn sm" data-act="use-location">${S.weatherLoc ? 'Update location' : 'Use my location'}</button></div>`;
-  const busyNote = `<div class="note ai-working" role="status">${ic('spark', 'sm')}<span>AI is putting outfits together from your closet\u2026</span></div>`;
+  const busyNote = aiLoader('ideas', 'AI is putting outfits together from your closet');
   if (n < 3) return `<section class="sec stack"><h2>Outfit ideas for today</h2><div class="empty"><h3>Add a few more pieces</h3><p>AI needs at least 3 items in your closet to build outfits. Tag clothes on your fits or add items to your closet.</p><a class="btn" href="#closet">Go to closet</a></div></section>`;
   return `<section class="sec stack"><div class="row between"><h2>Outfit ideas for today</h2><button class="btn sm" data-act="ai-ideas" ${ui.ideasBusy ? 'disabled' : ''}>${ic('spark', 'sm')}New ideas</button></div>
     ${where}
@@ -1626,7 +1658,7 @@ async function loadForecast() {
 }
 async function fetchIdeas() {
   if (!CLOUD || ui.ideasBusy) return;
-  ui.ideasBusy = true; ui.ideasErr = ''; rerender();
+  ui.ideasBusy = true; ui.ideasErr = ''; aiStart.set('ideas', Date.now()); rerender();
   try {
     const W = wearIndex(ME, '30'), Wall = wearIndex(ME);
     const closet = activeItems(ME).map(i => ({id:i.id, category:i.category, brand:noBrand(i.brand) ? '' : i.brand, name:i.name, color:i.color, wears30:W.count.get(i.id) || 0, lastWorn:Wall.last.get(i.id) || null}));
