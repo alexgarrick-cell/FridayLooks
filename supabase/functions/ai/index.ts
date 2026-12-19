@@ -52,11 +52,13 @@ const DETECT_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["category", "color", "brand", "name", "box", "match_id", "confidence"],
+        required: ["category", "color", "brand", "brand_guess", "brand_why", "name", "box", "match_id", "confidence"],
         properties: {
           category: { type: "string", enum: CATS },
           color: { type: "string" },
           brand: { type: "string", description: "Only if a logo or label is clearly visible, else empty." },
+          brand_guess: { type: "string", description: "When brand is empty: the brand this most likely is, from distinctive design details. Empty if nothing distinctive." },
+          brand_why: { type: "string", description: "The design detail behind brand_guess, in a few plain words. Empty when brand_guess is empty." },
           name: { type: "string", description: "Short item name, like 'Gray pullover hoodie'." },
           box: {
             type: "object",
@@ -123,7 +125,8 @@ Rules:
 - Only list items you can actually see being worn. Skip background objects, phones and mirrors.
 - For each item give a bounding box in pixels of the photo as you see it (it is ${w} x ${h}), origin top left: x0,y0 is the top-left corner, x1,y1 the bottom-right.
 - Pick the closest category from the list. Hoodies go under Hoodies, sneakers and boots under Shoes, caps and beanies under Hats.
-- brand: only when a logo or label is clearly readable. Otherwise an empty string. Never guess a brand from style.
+- brand: only when a logo or label is clearly readable. Otherwise an empty string.
+- brand_guess: when brand is empty, your best guess of the brand from distinctive design details, like a logo shape (swoosh, three stripes, jumpman), signature stitching or panels (Dr. Martens yellow welt stitching, Converse Chuck Taylor toe cap, New Balance N), or an iconic silhouette (Nike Air Force 1, Adidas Samba, Carhartt WIP Detroit jacket, The North Face Nuptse). Use the brand's usual name. Leave it empty for plain or generic pieces; never guess from color or general style alone. brand_why says which detail you saw, in under 8 words.
 - match_id: if an item is clearly the same piece as one in the person's closet below (same category, color and kind), give that closet id. If unsure, leave it empty and describe the item instead. Never use an id that is not in the list.
 - confidence: "likely" when the item is clear and, for matches, the closet entry fits well; otherwise "possible".
 - At most 8 items. Most outfits have 2 to 5.
@@ -144,6 +147,7 @@ ${closet.length ? closetText(closet) : "(empty: nothing to match yet)"}`;
     return {
       category: CATS.includes(it.category) ? it.category : "Other",
       color: clean(it.color, 30), brand: clean(it.brand, 40), name: clean(it.name, 60),
+      brandGuess: it.brand ? "" : clean(it.brand_guess, 40), brandWhy: it.brand ? "" : clean(it.brand_why, 60),
       // normalized 0..1 so the app can place tags and crops at any display size
       box: { x0: x0 / w, y0: y0 / h, x1: x1 / w, y1: y1 / h },
       matchId: ids.has(it.match_id) ? it.match_id : null,

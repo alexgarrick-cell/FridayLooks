@@ -362,7 +362,7 @@ const Vision = {
     return [
       {id:uid('g'), postId:p.id, kind:'match', itemId:'c1', x:.51, y:.56, conf:'Likely', text:'Looks like your gray Essentials hoodie'},
       {id:uid('g'), postId:p.id, kind:'match', itemId:'c2', x:.52, y:.77, conf:'Likely', text:'These might be your Essentials sweatpants'},
-      {id:uid('g'), postId:p.id, kind:'new', category:'Shoes', color:'Black / white', photo:'c-hightops', x:.52, y:.915, conf:'Possible', text:'Possibly new: black and white high-top sneakers'}
+      {id:uid('g'), postId:p.id, kind:'new', category:'Shoes', color:'Black / white', brandGuess:'Converse', brandWhy:'Chuck Taylor style high-top with a rubber toe cap', photo:'c-hightops', x:.52, y:.915, conf:'Possible', text:'Possibly new: black and white high-top sneakers'}
     ];
   }
 };
@@ -393,7 +393,7 @@ async function findClothes(p) {
         try { photo = await cutOut(ph, f.box, f.category); cut = !!photo; } catch (e) { console.warn('Friday Looks cut-out', e); }
         if (!photo) try { photo = await cropTo(ph, f.box); } catch (e) { /* the suggestion still works without a picture */ }
         const label = aiLabel(f);
-        out.push({id:uid('g'), postId:p.id, kind:'new', category:f.category, color:f.color, brand:f.brand, name:f.name, photo, cut, x, y, conf, text:`Possibly new: ${label}`});
+        out.push({id:uid('g'), postId:p.id, kind:'new', category:f.category, color:f.color, brand:f.brand, brandGuess:f.brand ? '' : (f.brandGuess || ''), brandWhy:f.brandWhy || '', name:f.name, photo, cut, x, y, conf, text:`Possibly new: ${label}`});
       }
     }
     out.push(...plannedSugs(p, new Set([...tagged, ...seen])));
@@ -750,7 +750,7 @@ function sugPanel(p) {
   return `<div class="row between"><h2>${Vision.connected ? 'Found in your fit' : 'Suggested from your closet'}</h2><span class="pill">${ic('spark')}${Vision.connected ? 'AI' : 'Simulated'}</span></div>
   <p class="small mut" style="margin-top:4px">${Vision.connected ? 'AI spotted these pieces and can get things wrong.' : 'Demo suggestions for the sample photo.'} Nothing changes in your closet until you confirm.</p>
   <div style="margin-top:6px">${sugs.map(s => { const it = s.itemId && item(s.itemId); return `<div class="sug"><div class="th">${it ? itemPic(it) : thumb(s.photo, 'Possible new item')}</div><div class="stack" style="gap:8px">
-    <div><b>${esc(s.text)}</b><div class="xs mut">${s.conf} · ${esc(it ? it.category : s.category)}${it ? ' · already in closet' : ' · not in your closet yet'}</div></div>
+    <div><b>${esc(s.text)}</b><div class="xs mut">${s.conf} · ${esc(it ? it.category : s.category)}${it ? ' · already in closet' : ' · not in your closet yet'}${!it && !s.brand && s.brandGuess ? ` · might be ${esc(s.brandGuess)}` : ''}</div></div>
     <div class="row" style="gap:6px">${it ? `<button class="btn sm dark" data-act="sug-ok" data-id="${s.id}">${ic('check', 'sm')}Confirm</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">Choose different item</button>` : `<button class="btn sm dark" data-act="sug-new" data-id="${s.id}">Add new item</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">It\u2019s one I own</button>`}<button class="btn sm ghost" data-act="sug-no" data-id="${s.id}">Dismiss</button></div>
   </div></div>`; }).join('')}</div>`;
 }
@@ -818,7 +818,8 @@ function itemFormHtml(d, pre) {
   const f = d.form;
   return `
   <label class="f">Category <small>Required</small><select id="${pre}-category" data-on="${pre}-f" data-k="category" required><option value="">Choose a category</option>${CATS.map(c => `<option ${f.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-  <label class="f">Brand <small>Optional. Pick one or type your own.</small><input id="${pre}-brand" type="text" list="brandlist" data-on="${pre}-f" data-k="brand" value="${esc(f.brand)}" placeholder="e.g. Nike, Uniqlo, vintage" autocomplete="off"></label>
+  <label class="f">Brand <small>Optional. Pick one or type your own.</small><span class="bacwrap"><input id="${pre}-brand" type="text" data-on="${pre}-f" data-k="brand" data-brand-ac value="${esc(f.brand)}" placeholder="Start typing, e.g. Nike, Uniqlo" autocomplete="off" autocapitalize="words" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${pre}-brand-list"><span class="bac" id="${pre}-brand-list" role="listbox" hidden></span></span></label>
+  ${d.brandGuess && !(f.brand || '').trim() ? `<div class="note bguess">${ic('spark', 'sm')}<span style="flex:1">AI thinks this might be <b>${esc(d.brandGuess)}</b>${d.brandWhy ? ` <span class="mut">(${esc(d.brandWhy)})</span>` : ''}. It\u2019s a guess from the design, so check the label.</span><button class="btn sm" data-act="${pre}-useguess">Use it</button></div>` : ''}
   <div class="two"><label class="f">Item name <small>Optional</small><input id="${pre}-name" type="text" data-on="${pre}-f" data-k="name" value="${esc(f.name)}" maxlength="60" placeholder="Gray hoodie"></label>
   <label class="f">Color <small>Optional</small><input id="${pre}-color" type="text" data-on="${pre}-f" data-k="color" value="${esc(f.color)}" maxlength="30" placeholder="Gray"></label></div>
   <details class="more"><summary>More details</summary><div class="stack">
@@ -1290,7 +1291,7 @@ A['sug-ok'] = el => {
 };
 A['sug-no'] = el => { const s = sug(el.dataset.id); if (!s) return; S.suggestions = S.suggestions.filter(x => x !== s); dropCrop(s); save(); render(); toast('Suggestion dismissed'); };
 A['sug-other'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'existing', cat:s.itemId ? item(s.itemId).category : s.category}); };
-A['sug-new'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'new', cropOffer:s.photo, cropCut:!!s.cut, form:{category:s.category, brand:s.brand || '', name:s.name || '', color:s.color, notes:'', price:'', size:'', purchasedAt:'', photo:s.cut ? s.photo : null}}); };
+A['sug-new'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'new', cropOffer:s.photo, cropCut:!!s.cut, brandGuess:s.brandGuess || '', brandWhy:s.brandWhy || '', form:{category:s.category, brand:s.brand || '', name:s.name || '', color:s.color, notes:'', price:'', size:'', purchasedAt:'', photo:s.cut ? s.photo : null}}); };
 A['sug-focus'] = el => { const s = sug(el.dataset.id); s.itemId ? A['sug-other'](el) : A['sug-new'](el); };
 
 /* tagging */
@@ -1518,6 +1519,8 @@ H.caption = el => { ui.draft.caption = el.value; };
 H['draft-aud'] = el => { ui.draft.audience = el.value; };
 H['td-q'] = el => { TD.q = el.value; drawTagSheet(); };
 H['td-cat'] = el => { TD.cat = el.value; drawTagSheet(); };
+A['td-useguess'] = () => { TD.form.brand = TD.brandGuess; drawTagSheet(); };
+A['if-useguess'] = () => { IF.form.brand = IF.brandGuess; drawItemSheet(); };
 H['td-f'] = el => { TD.form[el.dataset.k] = el.value; if (el.dataset.k === 'category') { TD.err = ''; drawTagSheet(); } };
 H['td-vis'] = el => { TD.vis = el.value; };
 H['td-closet'] = el => { TD.addToCloset = el.checked; drawTagSheet(); };
@@ -2012,6 +2015,63 @@ async function start(d) {
   render();
   window.claude?.hot?.snapshot?.(() => ({S}));
 }
+/* ---------- brand autocomplete (js/brands.js) ---------- */
+const fold = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+let brandIdx = null;
+function brandMatches(q) {
+  if (!brandIdx) { const seen = new Set(); brandIdx = [...BRANDS, ...(window.FL_BRANDS || [])].filter(b => { const k = fold(b); if (!k || seen.has(k)) return false; seen.add(k); return true; }).map(b => ({b, k:fold(b), w:fold(b.split(/[\s&+.\-/]+/).slice(1).join(' ')) ? b.split(/[\s&+.\-/]+/).map(fold) : [fold(b)]})); }
+  // brands already in your closet come first, most used first
+  const mine = new Map();
+  (S?.items || []).forEach(i => { if (i.ownerId === ME && i.brand && !noBrand(i.brand)) { const k = fold(i.brand); const m = mine.get(k) || {b:i.brand.trim(), n:0}; m.n++; mine.set(k, m); } });
+  const k = fold(q);
+  if (!k) return [...mine.values()].sort((a, b) => b.n - a.n).slice(0, 6).map(m => ({b:m.b, mine:true}));
+  const scored = new Map();
+  const add = (b, key, score) => { const prev = scored.get(key); if (!prev || prev.score < score) scored.set(key, {b, score}); };
+  mine.forEach((m, key) => { if (key.startsWith(k)) add(m.b, key, 300 + m.n); else if (key.includes(k)) add(m.b, key, 150 + m.n); });
+  for (const e of brandIdx) {
+    if (e.k.startsWith(k)) add(e.b, e.k, 100 - e.k.length / 100);
+    else if (e.w.some(w => w.startsWith(k))) add(e.b, e.k, 60 - e.k.length / 100);
+    else if (k.length >= 3 && e.k.includes(k)) add(e.b, e.k, 30 - e.k.length / 100);
+  }
+  return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 7).map(x => ({b:x.b, mine:mine.has(fold(x.b))}));
+}
+function brandList(inp, show = true) {
+  const box = document.getElementById(inp.getAttribute('aria-controls'));
+  if (!box) return;
+  const list = show ? brandMatches(inp.value) : [];
+  const exact = list.length === 1 && list[0].b.toLowerCase() === inp.value.trim().toLowerCase();
+  if (!list.length || exact) { box.hidden = true; box.innerHTML = ''; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); return; }
+  const q = inp.value.trim(), hi = b => { const i = q ? b.toLowerCase().indexOf(q.toLowerCase()) : -1; return i < 0 ? esc(b) : esc(b.slice(0, i)) + '<b>' + esc(b.slice(i, i + q.length)) + '</b>' + esc(b.slice(i + q.length)); };
+  box.innerHTML = (q ? '' : '<span class="bac-h">In your closet</span>') + list.map((m, i) => `<span class="bac-o" role="option" id="${box.id}-${i}" data-v="${esc(m.b)}" aria-selected="false"><span>${hi(m.b)}</span>${m.mine && q ? '<small>in your closet</small>' : ''}</span>`).join('');
+  box.hidden = false; inp.setAttribute('aria-expanded', 'true');
+}
+function brandPick(inp, v) {
+  inp.value = v;
+  inp.dispatchEvent(new Event('input', {bubbles:true}));
+  brandList(inp, false);
+}
+document.addEventListener('input', e => { if (e.target.matches?.('[data-brand-ac]')) brandList(e.target); });
+document.addEventListener('focusin', e => { if (e.target.matches?.('[data-brand-ac]')) brandList(e.target); });
+document.addEventListener('focusout', e => { if (e.target.matches?.('[data-brand-ac]')) setTimeout(() => { if (document.activeElement !== e.target) brandList(e.target, false); }, 150); });
+document.addEventListener('pointerdown', e => {
+  const o = e.target.closest?.('.bac-o'); if (!o) return;
+  e.preventDefault(); // keep the keyboard open
+  const inp = o.closest('.bacwrap').querySelector('input');
+  brandPick(inp, o.dataset.v); inp.focus();
+});
+document.addEventListener('click', e => { if (e.target.closest?.('.bac')) e.preventDefault(); }, true);
+document.addEventListener('keydown', e => {
+  const inp = e.target; if (!inp.matches?.('[data-brand-ac]')) return;
+  const box = document.getElementById(inp.getAttribute('aria-controls')); if (!box || box.hidden) return;
+  const opts = [...box.querySelectorAll('.bac-o')], cur = opts.findIndex(o => o.getAttribute('aria-selected') === 'true');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = e.key === 'ArrowDown' ? (cur + 1) % opts.length : (cur <= 0 ? opts.length : cur) - 1;
+    opts.forEach((o, i) => o.setAttribute('aria-selected', i === n)); inp.setAttribute('aria-activedescendant', opts[n].id); opts[n].scrollIntoView({block:'nearest'});
+  } else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); brandPick(inp, opts[cur].dataset.v); }
+  else if (e.key === 'Escape') { e.stopPropagation(); brandList(inp, false); }
+}, true);
+
 /* ---------- home screen app (manifest.webmanifest + sw.js) ---------- */
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
