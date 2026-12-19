@@ -86,7 +86,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 <header class="nav">
  <div class="wrap">
   <a class="wm" href="#top" aria-label="Friday Looks home"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
-  <nav aria-label="Sections"><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></nav>
+  <nav aria-label="Sections"><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="brands.html">For brands</a></nav>
   <a class="btn dark" href="app.html#today">Open web app</a>
  </div>
 </header>
@@ -100,8 +100,12 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
    <p class="lede">You reach for the same few pieces, forget what’s in the back, and buy things you already own. Friday Looks fixes that with one pic a day: snap your fit, and it builds a closet that shows what you actually wear.</p>
    <div class="ctas">
     <a class="btn lime" href="app.html#today"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Use Friday Looks on the web</a>
-    <span class="soon"><svg class="i" viewBox="0 0 24 24"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2"/></svg>iPhone and Android apps coming soon</span>
-   </div>
+    </div>
+   <form class="wl" data-form="waitlist" novalidate>
+    <label for="wl-top">iPhone and Android apps are coming. Get them first.</label>
+    <div class="wlrow"><input id="wl-top" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn dark" type="submit">Join the waitlist</button></div>
+    <p class="fstatus" role="status" aria-live="polite"></p>
+   </form>
    <p class="fine"><span>✓ Private by default</span><span>✓ No sign-up to try it</span><span>✓ No body scores, ever</span></p>
   </div>
   <div class="stagep" aria-hidden="true">
@@ -294,6 +298,17 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
  </div>
 </section>
 
+<section class="proof" id="early" aria-labelledby="early-h">
+ <div class="wrap">
+  <p class="kick">Early fits</p>
+  <h2 id="early-h">The first real fits go here.</h2>
+  <p class="sub">Friday Looks is brand new, so instead of made-up reviews, these spots are saved for the first people who use it. Join the waitlist or post a fit on the web app, and you could be one of them.</p>
+  <!-- Social proof: when you have real, permissioned quotes, replace each .slot
+       with: <figure class="quote"><img src="img/..." alt=""><blockquote>“...”</blockquote><figcaption>Name, City</figcaption></figure> -->
+  <div class="slots" aria-hidden="true"><div class="slot"><span>Your fit</span></div><div class="slot"><span>Your fit</span></div><div class="slot"><span>Your fit</span></div></div>
+ </div>
+</section>
+
 <style>
 .faq{padding:0 0 96px}
 .faq .wrap{display:grid;gap:32px}
@@ -312,11 +327,26 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
   <div class="qs">
    <details open><summary>Do I have to share my outfits?</summary><p>No. Every fit is Just me by default. You can use Friday Looks purely as a private outfit diary and closet tracker.</p></details>
    <details><summary>Do I need to be into fashion?</summary><p>Not at all. If you already take mirror pics, you’re set. Tagging asks for a category like “Hoodies” and nothing else is required.</p></details>
-   <details><summary>Will it cost anything?</summary><p>The plan is to keep posting, your closet and every privacy control free. If optional extras come later, they won’t lock the basics.</p></details>
+   <details><summary>Will it cost anything?</summary><p>No. Posting, your closet and every privacy control stay free. Later there may be an optional Plus plan for extras like unlimited closet space, outfit ideas based on the weather, and no ads. It won’t lock the basics.</p></details>
+   <details><summary>How does Friday Looks make money?</summary><p>Brands can show sponsored fits in the feed, and some shopping links may earn a small commission. Both are always clearly labeled “Sponsored” or “Ad”. We never sell your photos or personal data. <a href="brands.html">See how it works for brands</a>.</p></details>
    <details><summary>Does it use AI on my photos?</summary><p>Only if you opt in, and only to match pieces against your own closet. You confirm every match. There’s no face recognition and no body analysis. In today’s web version the matching is simulated on a sample photo.</p></details>
-   <details><summary>Can I buy the stuff my friends wear?</summary><p>You can see the brand, and the exact product if your friend confirmed it, plus a search for similar pieces. Friday Looks doesn’t sell anything itself. If shopping links ever earn a commission, they’ll be labeled.</p></details>
+   <details><summary>Can I buy the stuff my friends wear?</summary><p>You can see the brand, and the exact product if your friend confirmed it, plus a search for similar pieces. Friday Looks doesn’t sell anything itself. If a shopping link earns a commission, it’s labeled.</p></details>
+   <details><summary>When do the phone apps come out?</summary><p>We’re building the iPhone and Android apps now. Join the waitlist and you’ll get one email when they’re ready, and early access before everyone else.</p></details>
    <details><summary>Is the web version the real thing?</summary><p>It’s an early working prototype with fictional demo friends. Everything you do is saved only in your browser, and you can reset it anytime in Settings.</p></details>
   </div>
+ </div>
+</section>
+
+<section class="join" id="waitlist">
+ <div class="wrap">
+  <h2>Be first when the apps launch.</h2>
+  <p class="sub">One email when Friday Looks hits the App Store and Google Play. No spam, and you can unsubscribe anytime.</p>
+  <form class="wl big" data-form="waitlist" novalidate>
+   <label class="vh" for="wl-bottom">Email address</label>
+   <div class="wlrow"><input id="wl-bottom" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn dark" type="submit">Join the waitlist</button></div>
+   <p class="fstatus" role="status" aria-live="polite"></p>
+  </form>
+  <p class="alt">Not a phone person? <a href="app.html#today">Use it on the web today</a>.</p>
  </div>
 </section>
 </main>
@@ -331,7 +361,7 @@ footer a:hover{color:var(--ink)}
 <footer>
  <div class="wrap">
   <a class="wm" href="#top" style="color:var(--ink)"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
-  <nav aria-label="Footer"><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="app.html#today">Web app</a></nav>
+  <nav aria-label="Footer"><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#waitlist">Waitlist</a><a href="brands.html">For brands</a><a href="app.html#today">Web app</a></nav>
   <p style="flex-basis:100%">Friday Looks is an early prototype. App screens show fictional demo accounts. Outfit photos are sample stock images from Pexels.</p>
  </div>
 </footer>
@@ -346,7 +376,7 @@ if (!reduce && 'IntersectionObserver' in window) {
   root.classList.add('js');
 
   // Fade, rise and unblur blocks as they enter, staggered among siblings
-  const sel = '.hero .eyebrow,.hero h1 span,.hero .lede,.prob .kick,.prob .sub,.pain,.cycle,.hero .ctas,.hero .fine,.strip .cap,.band h2,.band .sub,.step,.feat>div:not(.media),.priv .sub,.aud>div,.nevers p,.webcard,.faq h2,.qs details';
+  const sel = '.hero .eyebrow,.hero h1 span,.hero .lede,.prob .kick,.prob .sub,.pain,.cycle,.hero .ctas,.hero .fine,.strip .cap,.band h2,.band .sub,.step,.feat>div:not(.media),.priv .sub,.aud>div,.nevers p,.webcard,.hero .wl,.proof .kick,.proof h2,.proof .sub,.slot,.faq h2,.qs details,.join h2,.join .sub,.join .wl,.join .alt';
   document.querySelectorAll(sel).forEach(el => {
     el.classList.add('rv');
     const sibs = [...el.parentElement.children].filter(c => c.matches(sel));
@@ -539,5 +569,37 @@ footer{border-top-color:#1A1A1A}
 .js .fill mark .w.lit{color:#fff;background:linear-gradient(#fff,#fff) no-repeat 0 92%/100% 3px}
 @media (prefers-reduced-motion:reduce){.row{transform:none}.strip .row{flex-wrap:nowrap}}
 </style>
+<style>
+/* Waitlist, early fits */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wl{margin-top:28px;max-width:520px}
+.wl label{display:block;font-size:15px;color:var(--mut);margin-bottom:10px}
+.wlrow{display:flex;gap:8px;flex-wrap:wrap;background:#0E0E0E;border:1px solid #262626;border-radius:999px;padding:6px;transition:border-color .2s}
+.wlrow:focus-within{border-color:#8E8E93}
+.wl input{flex:1 1 200px;min-height:46px;background:none;border:0;color:var(--ink);font:inherit;font-size:16px;padding:0 18px;outline:none}
+.wl input::placeholder{color:#5A5A5E}
+.wl .btn{min-height:46px;padding:0 22px}
+.wl .btn:disabled{opacity:.6}
+.fstatus{min-height:1.5em;margin-top:10px;font-size:14px;color:var(--mut)}
+.fstatus[data-kind=ok]{color:#fff}.fstatus[data-kind=err]{color:#FF8A80}
+.wl.done .wlrow{border-color:#fff}
+@media(max-width:480px){.wlrow{border-radius:24px}.wl .btn{flex:1 1 100%}}
+.hero .ctas{margin-top:30px}
+.proof{padding:clamp(60px,8vw,110px) 0}
+.proof .kick{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.proof h2{font-size:clamp(34px,5vw,58px);font-weight:700;margin-top:14px;max-width:16ch}
+.proof .sub{font-size:19px;color:var(--mut);max-width:54ch;margin-top:16px}
+.slots{display:grid;gap:16px;margin-top:48px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.slot{aspect-ratio:4/3;border:1px dashed #2E2E2E;border-radius:28px;display:grid;place-items:center;color:#4A4A4E;font-size:14px;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+@media(max-width:700px){.slots{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.slot{aspect-ratio:3/4;border-radius:18px;font-size:11px}}
+.join{padding:clamp(100px,12vw,160px) 0;text-align:center;background:radial-gradient(60% 70% at 50% 100%,rgba(255,255,255,.07),transparent)}
+.join h2{font-size:clamp(40px,6.5vw,80px);font-weight:700;max-width:14ch;margin:0 auto}
+.join .sub{font-size:19px;color:var(--mut);max-width:46ch;margin:18px auto 0}
+.join .wl{margin:36px auto 0}
+.join .alt{margin-top:14px;color:var(--mut);font-size:15px}
+.join .alt a,.qs p a{color:var(--ink)}
+.faq{padding-bottom:clamp(40px,6vw,80px)}
+</style>
+<script src="js/waitlist.js" defer></script>
 </body>
 </html>
