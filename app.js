@@ -439,6 +439,72 @@ async function cutOut(ph, box, category) {
   const blob = await window.FLCutout.cut(ph.blob, box, category);
   return blob ? (await storeBlob(blob, 600, 600)).ref : null;
 }
+const FULL = {x0:0, y0:0, x1:1, y1:1};
+// A clean picture of a piece photographed on its own (see FLCutout.piece), or null.
+async function cutPiece(ph, box, category, worn) {
+  if (!window.FLCutout) return null;
+  const blob = await window.FLCutout.piece(ph.blob, box, category, worn);
+  return blob ? (await storeBlob(blob, 600, 600)).ref : null;
+}
+// Photo picked for the add-item form ('if' sheet or 'hf' haul form). On a new item the AI
+// fills in what's still empty, and the piece is cut out onto a clean tile.
+async function snapPhoto(pre, camera) {
+  const file = await pickFile(camera); // first, while the tap still counts
+  const ctx = () => pre === 'if' ? IF : ui;
+  const own = ctx(), form = () => pre === 'if' ? IF?.form : ui.haulForm, redraw = () => pre === 'if' ? IF && drawItemSheet() : render();
+  const get = () => pre === 'if' ? IF?.snap : ui.haulSnap, set = v => { if (pre === 'if') IF.snap = v; else ui.haulSnap = v; };
+  if (!file || !own) return;
+  const r = await intakeImage(file, 1200);
+  if (r.error) return toast(r.error, true);
+  if (!r.ref || ctx() !== own || !form()) return forget(r.ref);
+  dropSnap(get(), true);
+  const isNew = pre === 'if' ? !IF.id : !ui.haulEdit;
+  const x = {orig:r.ref, key:uid('item')};
+  set(x); form().photo = r.ref;
+  if (!isNew) return redraw();
+  x.working = true; aiStart.set(x.key, Date.now()); redraw();
+  window.FLCutout?.warm(true);
+  const alive = () => get() === x && form();
+  const ph = await photoData(r.ref);
+  let found = null;
+  if (CLOUD) {
+    try {
+      const closet = activeItems(ME).map(i => ({id:i.id, category:i.category, brand:noBrand(i.brand) ? '' : i.brand, name:i.name, color:i.color}));
+      found = await CLOUD.ai('item', {image:await blobB64(ph.blob), width:ph.w, height:ph.h, closet});
+      if (!alive()) return;
+      if (found && !found.found) { x.note = 'The AI didn\u2019t spot a piece of clothing in this photo. Fill in the details below.'; found = null; }
+    } catch (e) {
+      if (!alive()) return;
+      x.note = e.status === 400 && /unknown action/i.test(e.message) ? 'AI fill-in isn\u2019t switched on yet. Fill in the details below.' : `${e.message || 'The AI couldn\u2019t read this photo.'} Fill in the details below.`;
+    }
+  } else x.note = 'In the demo, AI fill-in is off. Sign in to have it fill in the details.';
+  if (found) {
+    const f = form();
+    if (!f.category) f.category = found.category;
+    if (!(f.name || '').trim()) f.name = found.name || '';
+    if (!(f.color || '').trim()) f.color = found.color || '';
+    if (!(f.brand || '').trim() && found.brand) f.brand = found.brand;
+    x.brandGuess = found.brandGuess || ''; x.brandWhy = found.brandWhy || '';
+    if (pre === 'if') { IF.brandGuess = x.brandGuess; IF.brandWhy = x.brandWhy; }
+    x.matchId = found.matchId && item(found.matchId)?.ownerId === ME ? found.matchId : null;
+  }
+  try { x.cut = await cutPiece(ph, found?.box || FULL, found?.category || form().category, !!found?.worn); }
+  catch (e) { console.warn('Friday Looks cut-out', e); }
+  if (!alive()) { if (x.cut) forget(x.cut); return; }
+  if (x.cut && form().photo === x.orig) form().photo = x.cut;
+  else if (!x.cut && found) x.note = [x.note, 'Couldn\u2019t lift the piece off the background, so the original photo is used.'].filter(Boolean).join(' ');
+  x.working = false; aiStart.delete(x.key); redraw();
+  if (found) toast(`Filled in: ${aiLabel(found)}. Check it over.`);
+}
+// Photos from a snap that the saved item doesn't use. all: drop even the one in use (replaced or removed).
+function dropSnap(x, all) {
+  if (!x) return;
+  [x.orig, x.cut].forEach(ref => {
+    if (!isUpload(ref) || S.items.some(i => i.photo === ref || i.photoBefore === ref) || ui.haul.some(h => h.photo === ref || h.photoBefore === ref)) return;
+    if (!all && (IF?.form.photo === ref || ui.haulForm.photo === ref)) return;
+    forget(ref);
+  });
+}
 function dropCrop(s) {
   const ref = s && s.photo;
   if (!isUpload(ref) || S.items.some(i => i.photo === ref) || S.suggestions.some(x => x !== s && x.photo === ref)) return;
@@ -456,13 +522,14 @@ function aiLabel(f) {
 /* AI loading card: little notes that change every couple of seconds while Claude works */
 const AI_NOTES = {
   fit: ['Checking the fit\u2026', 'Spotting each piece\u2026', 'Looking in your closet\u2026', 'Matching colors and brands\u2026', 'Reading the vibe\u2026', 'Cutting out each piece\u2026', 'Almost there\u2026'],
+  item: ['Looking at your piece\u2026', 'Naming it\u2026', 'Checking the color\u2026', 'Spotting brand details\u2026', 'Lifting it off the background\u2026', 'Smoothing the edges\u2026', 'Almost there\u2026'],
   cut: ['Finding the outline\u2026', 'Lifting it off the background\u2026', 'Smoothing the edges\u2026', 'Adding a soft shadow\u2026', 'Almost there\u2026'],
   today: ['Checking the weather\u2026', 'Opening your closet\u2026', 'Digging out forgotten favorites\u2026', 'Mixing and matching\u2026', 'Almost there\u2026'],
   ideas: ['Opening your closet\u2026', 'Checking the weather\u2026', 'Digging out forgotten favorites\u2026', 'Mixing and matching\u2026', 'Skipping what you just wore\u2026', 'Planning your week\u2026', 'Almost there\u2026']
 };
 const aiStart = new Map();
 function aiNote(key) {
-  const notes = AI_NOTES[(key.match(/^(fit|cut|today)/) || ['ideas'])[0]], n = notes.length;
+  const notes = AI_NOTES[(key.match(/^(fit|cut|today|item)/) || ['ideas'])[0]], n = notes.length;
   const k = Math.floor((Date.now() - (aiStart.get(key) || Date.now())) / 2000);
   return notes[k < n ? k : 2 + (k - 2) % (n - 2)];
 }
@@ -823,7 +890,7 @@ function drawTagSheet() {
 }
 function itemFormHtml(d, pre) {
   const f = d.form;
-  return `
+  return `${pre === 'td' ? '' : itemPhotoHtml(d, pre)}
   <label class="f">Category <small>Required</small><select id="${pre}-category" data-on="${pre}-f" data-k="category" required><option value="">Choose a category</option>${CATS.map(c => `<option ${f.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
   <label class="f">Brand <small>Optional. Pick one or type your own.</small><span class="bacwrap"><input id="${pre}-brand" type="text" data-on="${pre}-f" data-k="brand" data-brand-ac value="${esc(f.brand)}" placeholder="Start typing, e.g. Nike, Uniqlo" autocomplete="off" autocapitalize="words" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${pre}-brand-list"><span class="bac" id="${pre}-brand-list" role="listbox" hidden></span></span></label>
   ${d.brandGuess && !(f.brand || '').trim() ? `<div class="note bguess">${ic('spark', 'sm')}<span style="flex:1">AI thinks this might be <b>${esc(d.brandGuess)}</b>${d.brandWhy ? ` <span class="mut">(${esc(d.brandWhy)})</span>` : ''}. It\u2019s a guess from the design, so check the label.</span><button class="btn sm" data-act="${pre}-useguess">Use it</button></div>` : ''}
@@ -834,11 +901,28 @@ function itemFormHtml(d, pre) {
     <label class="f">Price paid<input id="${pre}-price" type="number" min="0" step="0.01" inputmode="decimal" data-on="${pre}-f" data-k="price" value="${esc(f.price)}"></label></div>
     <label class="f">Date purchased<input id="${pre}-purchasedAt" type="date" data-on="${pre}-f" data-k="purchasedAt" value="${esc(f.purchasedAt)}"></label>
     <label class="f">Notes <small>Only you see notes</small><textarea id="${pre}-notes" data-on="${pre}-f" data-k="notes" maxlength="200">${esc(f.notes)}</textarea></label>
-    <div class="row">${f.photo ? `<span class="th" style="width:56px;height:56px;border-radius:10px;overflow:hidden">${thumb(f.photo, 'Item photo')}</span>` : ''}<button class="btn sm" data-act="${pre}-photo">${ic('image', 'sm')}${f.photo ? 'Replace photo' : 'Add item photo'}</button>${f.photo ? `<button class="btn sm ghost" data-act="${pre}-nophoto">Remove</button>` : ''}</div>
+    ${pre === 'td' ? `<div class="row">${f.photo ? `<span class="th" style="width:56px;height:56px;border-radius:10px;overflow:hidden">${thumb(f.photo, 'Item photo')}</span>` : ''}<button class="btn sm" data-act="td-photo">${ic('image', 'sm')}${f.photo ? 'Replace photo' : 'Add item photo'}</button>${f.photo ? `<button class="btn sm ghost" data-act="td-nophoto">Remove</button>` : ''}</div>` : ''}
   </div></details>
   ${d.cropOffer ? `<label class="opt"><input type="checkbox" data-on="${pre}-crop" ${f.photo === d.cropOffer ? 'checked' : ''}><span><b>${d.cropCut ? 'Use the clean cut-out from this fit as the item photo' : 'Use a crop from this fit as the item photo'}</b><span class="small mut">Only with your OK. You can replace it later.</span></span></label>` : ''}
   ${productBlock(d, pre)}
   ${pre === 'td' ? `<label class="sw"><input type="checkbox" data-on="td-closet" ${d.addToCloset ? 'checked' : ''}>Add to my closet<span class="xs mut" style="font-weight:400">${d.addToCloset ? 'Counts as a wear for this fit' : 'Tag this fit only'}</span></label>` : ''}`;
+}
+// The item photo at the top of the add/edit form: snap the piece (camera) or pick one.
+// On a new item the AI reads the photo, fills in the details and makes a clean cut-out.
+function itemPhotoHtml(d, pre) {
+  const f = d.form, x = d.snap || {};
+  if (x.working) return aiLoader(x.key, 'AI is reading your photo', thumb(x.orig, 'Your photo'), 'snapload');
+  const both = f.photo && x.cut && x.orig && (f.photo === x.cut || f.photo === x.orig);
+  const dup = x.matchId && item(x.matchId);
+  return `<div class="snap">
+    <div class="snap-pic">${f.photo ? thumb(f.photo, 'Item photo') : `<span class="snap-empty">${ic('camera')}</span>`}</div>
+    <div class="snap-txt">
+      <b>Photo</b> <small class="mut">Optional${!d.id ? '. Snap just the piece and AI fills in the details.' : ''}</small>
+      <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm ${f.photo ? '' : 'dark'}" data-act="${pre}-cam">${ic('camera', 'sm')}${f.photo ? 'Retake' : 'Take photo'}</button><button class="btn sm" data-act="${pre}-photo">${ic('image', 'sm')}${f.photo ? 'Library' : 'Choose photo'}</button>${f.photo ? `<button class="ib" data-act="${pre}-nophoto" aria-label="Remove photo">${ic('trash', 'sm')}</button>` : ''}</div>
+      ${both ? `<div class="seg sm" role="group" aria-label="Which picture to use" style="margin-top:8px"><button data-act="${pre}-usecut" aria-pressed="${f.photo === x.cut}">${ic('spark', 'sm')}Clean cut-out</button><button data-act="${pre}-useorig" aria-pressed="${f.photo === x.orig}">Original</button></div>` : ''}
+    </div></div>
+  ${x.note ? `<p class="xs mut" role="status">${ic('info', 'sm')} ${esc(x.note)}</p>` : ''}
+  ${dup ? `<div class="note">${ic('info', 'sm')}<span style="flex:1">This looks like your <b>${esc(itemTitle(dup))}</b>, which is already in your closet.</span><a class="btn sm" href="#item-${dup.id}" data-act="close-then">View it</a></div>` : ''}`;
 }
 function productBlock(d, pre) {
   if (!lookupOn()) return `<p class="xs mut">Product lookup is turned off in Settings. Brand-only tags work fine.</p>`;
@@ -917,7 +1001,7 @@ V.insights = () => { ui.closetTab = 'insights'; return V.closet(); };
 V.closet = () => {
   const all = S.items.filter(i => i.ownerId === ME), act = all.filter(i => !i.archivedAt), W = wearIndex();
   const head = `<div class="row between" style="align-items:flex-end"><div><h1>Closet</h1><p class="mut">${plural(act.length, 'item')} in your current wardrobe${isPremium() ? ' · Pro, unlimited' : ` · <a href="#premium">${act.length} of ${FREE_LIMIT} on the free plan</a>`}</p></div>
-    <div class="row"><a class="btn sm" href="#haul">${ic('bag', 'sm')}Add new finds</a><button class="btn sm dark" data-act="add-item">${ic('plus', 'sm')}Add item</button></div></div>
+    <div class="row"><a class="btn sm" href="#haul">${ic('bag', 'sm')}Add new finds</a><button class="btn sm" data-act="snap-item">${ic('camera', 'sm')}Snap an item</button><button class="btn sm dark" data-act="add-item">${ic('plus', 'sm')}Add item</button></div></div>
     <div class="seg" role="group" aria-label="Closet view" style="margin-top:16px"><button data-act="ctab" data-v="items" aria-pressed="${ui.closetTab === 'items'}">All items</button><button data-act="ctab" data-v="insights" aria-pressed="${ui.closetTab === 'insights'}">Insights</button></div>`;
   if (ui.closetTab === 'insights') return head + insightsHtml();
   const brands = [...new Set(act.map(i => noBrand(i.brand) ? 'No brand / vintage' : i.brand.trim()))].sort();
@@ -945,7 +1029,7 @@ V.closet = () => {
     <div class="row between"><span class="small mut">${plural(list.length, 'item')} shown</span><label class="sw small"><input type="checkbox" data-on="show-arch" ${ui.showArch ? 'checked' : ''}>Show archived</label></div>
   </div>
   ${list.length ? `<div class="closet" style="margin-top:12px">${list.map(i => { const n = W.count.get(i.id) || 0; return `<a class="ci ${i.archivedAt ? 'arch' : ''}" href="#item-${i.id}"><div class="pic">${itemPic(i)}</div><b>${esc(itemTitle(i))}</b><small>${esc(noBrand(i.brand) ? 'No brand' : i.brand)} · ${esc(i.category)}${i.archivedAt ? ' · archived' : ''}</small><div class="w">${n ? `${plural(n, 'wear')} <span class="mut" style="font-weight:500">· ${wornText(W.last.get(i.id)).replace('Last worn ', '')}</span>` : '<span class="mut" style="font-weight:500">Not worn yet</span>'}</div></a>`; }).join('')}</div>`
-    : `<div class="empty" style="margin-top:12px"><h3>${act.length ? 'No matches' : 'Your closet is empty'}</h3><p>${act.length ? 'Try a different search or clear the filters.' : 'Add your first piece, or tag clothing on a fit.'}</p>${act.length ? '<button class="btn" data-act="clear-filters">Clear filters</button>' : '<button class="btn lime" data-act="add-item">Add item</button>'}</div>`}`;
+    : `<div class="empty" style="margin-top:12px"><h3>${act.length ? 'No matches' : 'Your closet is empty'}</h3><p>${act.length ? 'Try a different search or clear the filters.' : 'Snap a photo of a piece and AI fills in the details, or tag clothing on a fit.'}</p>${act.length ? '<button class="btn" data-act="clear-filters">Clear filters</button>' : `<div class="row" style="justify-content:center"><button class="btn lime" data-act="snap-item">${ic('camera', 'sm')}Snap an item</button><button class="btn" data-act="add-item">Add by hand</button></div>`}</div>`}`;
 };
 
 function insightsHtml() {
@@ -1038,7 +1122,7 @@ let IF = null;
 function openItemSheet(existing, preset = {}) {
   const it = existing ? item(existing) : null;
   IF = {id:existing, form:it ? {category:it.category, brand:it.brand, name:it.name, color:it.color, notes:it.notes, price:it.price ?? '', size:it.size, purchasedAt:it.purchasedAt, photo:it.photo} : {category:'', brand:'', name:'', color:'', notes:'', price:'', size:'', purchasedAt:'', photo:null, ...preset.form}, productId:it?.productId || preset.productId || null, results:null, none:false, err:'', cropOffer:preset.cropOffer, onSave:preset.onSave};
-  const e = sheet({title:it ? 'Edit item' : 'Add item', body:'', onClose:() => { IF = null; }});
+  const e = sheet({title:it ? 'Edit item' : 'Add item', body:'', onClose:() => { if (IF) dropSnap(IF.snap); IF = null; }});
   e.render = drawItemSheet; drawItemSheet();
 }
 function drawItemSheet() {
@@ -1050,7 +1134,7 @@ function newItemFrom(f, productId) {
 
 /* --- Haul --- */
 V.haul = () => {
-  const f = ui.haulForm, d = {form:f, productId:f.productId, results:ui.haulResults, none:ui.haulNone};
+  const f = ui.haulForm, d = {form:f, productId:f.productId, results:ui.haulResults, none:ui.haulNone, snap:ui.haulSnap, brandGuess:ui.haulSnap?.brandGuess, brandWhy:ui.haulSnap?.brandWhy};
   return `<a class="btn sm ghost" href="#closet" style="margin-left:-10px">${ic('back', 'sm')}Closet</a>
   <h1 style="margin-top:6px">Add new finds</h1>
   <p class="mut">Just went shopping? Add one piece or a whole haul. Only the category is required. New items start with zero wears.</p>
@@ -1389,8 +1473,12 @@ A['if-find'] = () => { const f = IF.form; IF.results = ProductSearch.search({tex
 A['if-prod'] = el => { IF.productId = el.dataset.id; IF.results = null; drawItemSheet(); };
 A['if-none'] = () => { IF.productId = null; IF.results = null; IF.none = true; drawItemSheet(); };
 A['if-unprod'] = () => { IF.productId = null; drawItemSheet(); };
-A['if-photo'] = async () => { const r = await intakeImage(await pickFile(false), 800); if (r.ref) { IF.form.photo = r.ref; drawItemSheet(); } else if (r.error) toast(r.error, true); };
-A['if-nophoto'] = () => { IF.form.photo = null; drawItemSheet(); };
+A['if-cam'] = () => snapPhoto('if', true);
+A['if-photo'] = () => snapPhoto('if', false);
+A['if-nophoto'] = () => { dropSnap(IF.snap, true); IF.snap = null; IF.form.photo = null; drawItemSheet(); };
+A['if-usecut'] = () => { IF.form.photo = IF.snap.cut; drawItemSheet(); };
+A['if-useorig'] = () => { IF.form.photo = IF.snap.orig; drawItemSheet(); };
+A['snap-item'] = () => { if (closetFull()) return; openItemSheet(null, {onSave:it => go('#item-' + it.id)}); A['if-cam'](); };
 A['if-save'] = () => {
   const f = IF.form;
   if (!f.category) { IF.err = 'Choose a category. Everything else is optional.'; drawItemSheet(); document.getElementById('if-category')?.focus(); return; }
@@ -1401,9 +1489,9 @@ A['if-save'] = () => {
     if (b !== f.photo && isUpload(b) && !S.items.some(x => x !== it0 && (x.photo === b || x.photoBefore === b))) forget(b);
   }
   if (IF.id) { it = item(IF.id); Object.assign(it, {category:f.category, brand:(f.brand || '').trim(), name:(f.name || '').trim(), color:(f.color || '').trim(), notes:(f.notes || '').trim(), size:(f.size || '').trim(), price:f.price === '' || f.price == null ? null : Math.max(0, Number(f.price)), purchasedAt:f.purchasedAt || '', photo:f.photo || null, productId:IF.productId}); }
-  else { it = newItemFrom(f, IF.productId); S.items.push(it); }
-  const cb = IF.onSave, editing = IF.id;
-  save(); closeSheet(true); IF = null; render();
+  else { it = newItemFrom(f, IF.productId); if (IF.snap?.cut && f.photo === IF.snap.cut) it.photoBefore = IF.snap.orig; S.items.push(it); }
+  const cb = IF.onSave, editing = IF.id, snapped = IF.snap;
+  save(); closeSheet(true); IF = null; render(); dropSnap(snapped);
   toast(editing ? 'Item updated. Past tags stay linked.' : 'Added to your closet');
   if (cb) cb(it);
 };
@@ -1411,8 +1499,8 @@ A['cut-item'] = async el => {
   const it = item(el.dataset.id); if (!it?.photo || ui.cutting) return;
   ui.cutting = it.id; aiStart.set('cut' + it.id, Date.now()); render();
   try {
-    const ph = await photoData(it.photo), ref = await cutOut(ph, {x0:0, y0:0, x1:1, y1:1}, it.category);
-    if (!ref) toast('Couldn\u2019t find a clear outline in this photo. A photo of the piece being worn works best.', true);
+    const ph = await photoData(it.photo), ref = await cutPiece(ph, FULL, it.category, true);
+    if (!ref) toast('Couldn\u2019t find a clear outline in this photo. Try one with the piece on a plain background.', true);
     else if (item(it.id)) { it.photoBefore = it.photo; it.photo = ref; save(); toast('Clean cut-out saved. You can switch back anytime.'); }
   } catch (e) { console.warn('Friday Looks cut-out', e); toast('Cut-outs need a connection the first time, to download the tool. Try again in a moment.', true); }
   ui.cutting = null; render();
@@ -1453,24 +1541,31 @@ A['hf-find'] = () => { const f = hf(); ui.haulResults = ProductSearch.search({te
 A['hf-prod'] = el => { hf().productId = el.dataset.id; ui.haulResults = null; render(); };
 A['hf-none'] = () => { hf().productId = null; ui.haulResults = null; ui.haulNone = true; render(); };
 A['hf-unprod'] = () => { hf().productId = null; render(); };
-A['hf-photo'] = async () => { const r = await intakeImage(await pickFile(false), 800); if (r.ref) { hf().photo = r.ref; render(); } else if (r.error) toast(r.error, true); };
-A['hf-nophoto'] = () => { hf().photo = null; render(); };
+A['hf-cam'] = () => snapPhoto('hf', true);
+A['hf-photo'] = () => snapPhoto('hf', false);
+A['hf-nophoto'] = () => { dropSnap(ui.haulSnap, true); ui.haulSnap = null; hf().photo = null; render(); };
+A['hf-usecut'] = () => { hf().photo = ui.haulSnap.cut; render(); };
+A['hf-useorig'] = () => { hf().photo = ui.haulSnap.orig; render(); };
+A['hf-useguess'] = () => { hf().brand = ui.haulSnap.brandGuess; render(); };
 A['haul-add'] = () => {
   const f = hf();
   if (!f.category) { ui.haulErr = 'Choose a category. Everything else is optional.'; render(); document.getElementById('hf-category')?.focus(); return; }
+  const x = ui.haulSnap;
+  f.photoBefore = !f.photo ? undefined : x ? (x.cut && f.photo === x.cut ? x.orig : undefined) : f.photoBefore;
   if (ui.haulEdit) { Object.assign(ui.haul.find(h => h.tmp === ui.haulEdit), f); toast('Item updated'); }
   else { ui.haul.push({tmp:uid('h'), ...f}); toast('Added to the list'); }
-  ui.haulForm = {}; ui.haulEdit = null; ui.haulErr = ''; ui.haulResults = null; ui.haulNone = false; render();
+  const snapped = ui.haulSnap;
+  ui.haulForm = {}; ui.haulEdit = null; ui.haulErr = ''; ui.haulResults = null; ui.haulNone = false; ui.haulSnap = null; render(); dropSnap(snapped);
   document.getElementById('hf-category')?.focus();
 };
 A['haul-edit'] = el => { const h = ui.haul.find(x => x.tmp === el.dataset.id); ui.haulForm = {...h}; ui.haulEdit = h.tmp; render(); document.getElementById('hf-category')?.focus(); };
-A['haul-cancel'] = () => { ui.haulForm = {}; ui.haulEdit = null; render(); };
+A['haul-cancel'] = () => { dropSnap(ui.haulSnap); ui.haulForm = {}; ui.haulEdit = null; ui.haulSnap = null; render(); };
 A['haul-del'] = el => { ui.haul = ui.haul.filter(x => x.tmp !== el.dataset.id); render(); toast('Removed from the list'); };
 A['haul-clear'] = async () => { if (await confirmBox({title:'Clear the list?', text:'Items you haven\u2019t saved will be removed.', ok:'Clear', danger:true})) { ui.haul = []; render(); } };
 A['haul-save'] = () => {
   const n = ui.haul.length;
   if (!isPremium() && activeItems(ME).length + n > FREE_LIMIT) { sheet({title:'Your closet is full', small:true, body:`<p>The free plan holds ${FREE_LIMIT} items, so ${plural(n, 'new find')} won\u2019t fit. Pro makes your closet unlimited.</p>`, foot:`<button class="btn" data-act="close">Not now</button><a class="btn dark" href="#premium" data-act="close-then">See Pro</a>`}); return; }
-  ui.haul.forEach(h => S.items.push(newItemFrom(h, h.productId)));
+  ui.haul.forEach(h => { const it = newItemFrom(h, h.productId); if (h.photoBefore) it.photoBefore = h.photoBefore; S.items.push(it); });
   ui.haul = []; ui.haulForm = {}; save(); ui.closetTab = 'items'; ui.csort = 'recent'; go('#closet');
   toast(`${plural(n, 'item')} added. Owned counts updated, wears start at zero.`);
 };

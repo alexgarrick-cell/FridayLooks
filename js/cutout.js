@@ -7,9 +7,15 @@
    and accessory pixels are kept, stray specks are dropped, and the piece is placed
    centered on a light tile with a soft shadow.
 
+   For a piece photographed on its own (laid flat, on a hanger), with no person in
+   the picture, it uses MediaPipe's interactive segmenter instead ("magic touch"),
+   which outlines whatever object a few marked points sit on. The points go in the
+   middle of the box the AI drew, and the box's surroundings are marked as background.
+
    Nothing is uploaded for this: the photo never leaves the device. The model
    (about 16 MB) and the runtime (about 14 MB) download once, on first use, and the
-   service worker keeps them for next time. If anything fails, callers fall back to
+   service worker keeps them for next time. The object model (about 30 MB) downloads
+   only the first time someone adds a piece that isn't being worn. If anything fails, callers fall back to
    a plain square crop. */
 (() => {
 'use strict';
@@ -17,6 +23,7 @@ const VER = '1.5.0';
 const LIB = new URL('js/vendor/mediapipe-tasks-vision-' + VER + '.mjs', document.baseURI).href;
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + VER + '/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
+const OBJ_MODEL = 'https://storage.googleapis.com/mediapipe-models/interactive_segmenter_v2/magic_touch/int8/1/interactive_segmentation.task';
 const OUT = 600, BG = '#EFEFEF';
 
 let segP = null;
@@ -30,6 +37,52 @@ function segmenter() {
     });
   })().catch(e => { segP = null; throw e; });
   return segP;
+}
+
+let objP = null;
+function objSegmenter() {
+  if (!objP) objP = (async () => {
+    const {FilesetResolver, InteractiveSegmenter} = await import(LIB);
+    const files = await FilesetResolver.forVisionTasks(WASM);
+    return InteractiveSegmenter.createFromOptions(files, {baseOptions: {modelAssetPath: OBJ_MODEL, delegate: 'CPU'}});
+  })().catch(e => { objP = null; throw e; });
+  return objP;
+}
+
+// The outline of the object inside the box, as a 0..1 mask the size of the photo.
+async function objectMask(blob, box) {
+  const bmp = await createImageBitmap(blob);
+  const w = bmp.width, h = bmp.height;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(bmp, 0, 0);
+  const seg = await objSegmenter();
+  seg.setImage(c);
+  const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, rx = (box.x1 - box.x0) * .12, ry = (box.y1 - box.y0) * .12;
+  const strokes = [
+    {brushMode: 1, isCompleted: true, point: [{x: cx - rx, y: cy}, {x: cx, y: cy}, {x: cx + rx, y: cy}]},
+    {brushMode: 1, isCompleted: true, point: [{x: cx, y: cy - ry}, {x: cx, y: cy}, {x: cx, y: cy + ry}]}
+  ];
+  // The photo's edge, where it's clear of the box, is background.
+  const m = .02, ring = [];
+  if (box.y0 > .06) ring.push({x: m, y: m}, {x: 1 - m, y: m});
+  if (box.x1 < .94) ring.push({x: 1 - m, y: m}, {x: 1 - m, y: 1 - m});
+  if (box.y1 < .94) ring.push({x: 1 - m, y: 1 - m}, {x: m, y: 1 - m});
+  if (box.x0 > .06) ring.push({x: m, y: 1 - m}, {x: m, y: m});
+  if (ring.length) strokes.push({brushMode: 2, isCompleted: true, point: ring});
+  const mask = seg.segment(strokes);
+  try {
+    const mw = mask.width, mh = mask.height, src = mask.getAsFloat32Array(), fg = new Float32Array(w * h);
+    // bilinear, so the edge comes out soft
+    for (let y = 0; y < h; y++) {
+      const fy = Math.min(mh - 1, Math.max(0, (y + .5) * mh / h - .5)), y0 = Math.floor(fy), y1 = Math.min(mh - 1, y0 + 1), ty = fy - y0;
+      for (let x = 0; x < w; x++) {
+        const fx = Math.min(mw - 1, Math.max(0, (x + .5) * mw / w - .5)), x0 = Math.floor(fx), x1 = Math.min(mw - 1, x0 + 1), tx = fx - x0;
+        const a = src[y0 * mw + x0] * (1 - tx) + src[y0 * mw + x1] * tx, b = src[y1 * mw + x0] * (1 - tx) + src[y1 * mw + x1] * tx;
+        fg[y * w + x] = a * (1 - ty) + b * ty;
+      }
+    }
+    return {w, h, fg, canvas: c};
+  } finally { mask.close?.(); }
 }
 
 // One segmentation per photo, shared by every piece cut from it.
@@ -140,9 +193,18 @@ function place({w, h, canvas}, fg, box, least, thr) {
 }
 const jpeg = c => c && new Promise(res => c.toBlob(res, 'image/jpeg', .9));
 
+// A piece photographed on its own. worn: true when someone is wearing it, so the
+// clothes model goes first; otherwise (or if that finds nothing) the object model.
+async function cutPiece(blob, box = {x0: 0, y0: 0, x1: 1, y1: 1}, category = '', worn = false) {
+  if (worn) { try { const c = await cut(blob, box, category); if (c) return c; } catch (e) { console.warn('Friday Looks cut-out', e); } }
+  const a = await objectMask(blob, box);
+  return place(a, a.fg, box, .03, .5);
+}
+
 window.FLCutout = {
   cut: async (blob, box, category) => jpeg(await cut(blob, box, category)),
+  piece: async (blob, box, category, worn) => jpeg(await cutPiece(blob, box, category, worn)),
   // Start downloading the model early, for example while the AI reads a photo.
-  warm: () => { segmenter().catch(() => {}); }
+  warm: (piece) => { (piece ? objSegmenter : segmenter)().catch(() => {}); }
 };
 })();
