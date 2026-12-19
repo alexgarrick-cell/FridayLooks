@@ -42,6 +42,15 @@ Optional secrets: `FREE_SCANS_PER_DAY` (default 3), `AI_PRO_DAILY_LIMIT` (fair-u
 
 **What happens when:** checkout writes the subscription as soon as the person lands back in the app, and the webhook keeps it in step after that (renewals, failed cards, cancellations). A failed renewal keeps Pro on while Stripe retries the card. Canceling in Manage billing (Stripe's customer portal) keeps Pro until the paid period ends. Deleting a Friday Looks account cancels its subscription first.
 
+## 4b. Background fit scans
+
+When someone posts a fit, the AI scan keeps going on the server even if they close the app, and the answer waits for them. Next time the app opens it picks the answer up without counting a second scan.
+
+1. **Database:** SQL Editor > New query: paste `supabase/migrations/20261223000000_fit_scans.sql` and press **Run**.
+2. **Functions:** redeploy `ai` with the new `supabase/functions/ai/index.ts` (Verify JWT stays off).
+
+Without these two steps the app still resumes an unfinished scan when it reopens, but that scan runs again and counts toward the free plan's 3 a day.
+
 ## 5. Things to know
 
 - **Email:** Supabase's built-in email sender is rate limited (a few emails an hour) and meant for testing. Before a real launch, add your own SMTP sender under **Authentication > Emails > SMTP Settings** (Resend, Postmark and others have free tiers).

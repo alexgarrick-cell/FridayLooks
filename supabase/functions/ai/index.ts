@@ -1,7 +1,9 @@
 // Friday Looks AI: runs on Supabase Edge Functions and calls Claude.
 //
 // POST /functions/v1/ai with the signed-in user's token and a JSON body:
-//   {action: "detect", image, width, height, closet}  finds clothing in a fit photo
+//   {action: "detect", image, width, height, closet, postId?}  finds clothing in a fit photo
+//        postId: the answer is saved for that fit (table fit_scans), so asking again later for the
+//        same fit, for example after the app was closed mid-scan, returns it without a new scan
 //   {action: "item", image, width, height, closet}    reads a photo of one piece, to add it to the closet
 //   {action: "outfits", closet, days, count, week?, avoid?}  builds outfits from the closet
 //        week: false skips the week plan (Today's fit); avoid: outfits (lists of item ids) not to repeat
@@ -461,6 +463,31 @@ async function take(db: any, supa: any, uid: string, scan: boolean, pro: boolean
   return { ok: data.ok, why: data.why, scansLeft: scanLimit === null ? null : Math.max(0, scanLimit - data.scans - (data.ok && scan ? 1 : 0)), scanLimit };
 }
 
+/* ---------- saved fit scans (table fit_scans, see 20261223000000_fit_scans.sql) ---------- */
+// Every step here is best effort: if the table isn't there yet, scans simply aren't saved.
+const scanId = (body: any) => (typeof body.postId === "string" && /^[\w-]{1,80}$/.test(body.postId) ? body.postId : null);
+async function savedScan(db: any, uid: string, postId: string) {
+  // A scan of this fit that is still running (the app asked again after being reopened) gets a short wait.
+  for (let i = 0; i < 40; i++) {
+    const { data, error } = await db.from("fit_scans").select("status,result,updated_at").eq("user_id", uid).eq("post_id", postId).maybeSingle();
+    if (error || !data) return null;
+    if (data.status === "done" && data.result) return data.result;
+    if (Date.now() - new Date(data.updated_at).getTime() > 120_000) return null; // stuck: scan again
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return null;
+}
+async function markScan(db: any, uid: string, postId: string, result: unknown) {
+  const row = { user_id: uid, post_id: postId, status: result ? "done" : "working", result: result ?? null, updated_at: new Date().toISOString() };
+  const { error } = await db.from("fit_scans").upsert(row);
+  if (error) console.warn("fit_scans", error.message);
+}
+async function dropScan(db: any, uid: string, postId: string) {
+  await db.from("fit_scans").delete().eq("user_id", uid).eq("post_id", postId).eq("status", "working");
+}
+// Keeps the work going after the app disconnects (Supabase Edge Runtime), so the answer still gets saved.
+const keepAlive = (p: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil?.(p.catch(() => {}));
+
 // Removes the person's photos, then the account. Every table row goes with it (on delete cascade).
 async function deleteAccount(id: string) {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -500,12 +527,27 @@ Deno.serve(async (req) => {
     const key = Deno.env.get("ANTHROPIC_API_KEY");
     if (!key) return reply({ error: "AI isn't set up yet: the ANTHROPIC_API_KEY secret is missing." }, 503);
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const sid = body.action === "detect" ? scanId(body) : null;
+    if (sid) {
+      const saved = await savedScan(db, user.id, sid).catch(() => null);
+      if (saved) return reply(saved);
+    }
     const pro = await planOf(db, user.id);
     if (!pro && PRO_ONLY(body)) return reply({ error: "This is part of Friday Looks Pro.", code: "pro" }, 402);
     const use = await take(db, supa, user.id, body.action === "detect", pro);
     if (!use.ok && use.why === "scans") return reply({ error: `You've used today's ${use.scanLimit} free fit scans. Pro has unlimited scans, or tag this fit by tapping the photo.`, code: "scans" }, 429);
     if (!use.ok) return reply({ error: "You've reached today's AI limit. It resets tomorrow.", code: "daily" }, 429);
     const client = new Anthropic({ apiKey: key, baseURL: Deno.env.get("ANTHROPIC_BASE_URL") || undefined });
+    if (sid) {
+      await markScan(db, user.id, sid, null).catch(() => {});
+      const job = run(client, body).then(async (out) => {
+        const res = { ...out, usage: { scansLeft: use.scansLeft } };
+        await markScan(db, user.id, sid, res).catch(() => {});
+        return res;
+      }, async (e) => { await dropScan(db, user.id, sid).catch(() => {}); throw e; });
+      keepAlive(job);
+      return reply(await job);
+    }
     const out = await run(client, body);
     return reply(body.action === "detect" ? { ...out, usage: { scansLeft: use.scansLeft } } : out);
   } catch (e) {

@@ -585,6 +585,56 @@ input[type=text],input[type=email],input[type=password],input[type=search],input
 :is(.post .photo,.tile,.ci .pic,.sp .th,.outfit .op,.storepic,.pickgrid .op) img:not(.ld){opacity:0}
 :is(.post .photo,.tile,.ci .pic,.sp .th,.outfit .op,.storepic,.pickgrid .op):has(img:not(.ld)){background-color:var(--fl-surface-2);background-image:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%);background-size:250% 100%;animation:fl-shim 1.4s linear infinite}
 @keyframes fl-shim{from{background-position:100% 0}to{background-position:0 0}}
+/* ---------- camera: one tap to post a fit ---------- */
+body.camon{overflow:hidden}
+.camspace{min-height:60vh}
+.cam{position:fixed;inset:0;z-index:50;background:#000;color:#fff;overflow:hidden;animation:fade .2s ease;touch-action:manipulation}
+.cam.out{animation:camout .26s ease forwards}
+@keyframes camout{to{opacity:0}}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.cam video.mir{transform:scaleX(-1)}
+.cam-off{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:0 40px;text-align:center;color:#B9B9B1}
+.cam-off svg{width:40px;height:40px;opacity:.6}
+.cam-off p{max-width:300px;font-size:15px;line-height:1.4}
+.cam-top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:calc(10px + env(safe-area-inset-top)) 14px 0;z-index:2}
+.cam-bot{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;align-items:center;padding:0 24px calc(26px + env(safe-area-inset-bottom));z-index:2;background:linear-gradient(transparent,rgba(0,0,0,.35))}
+.cam-ib{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.38);color:#fff;border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;padding:0}
+.cam-ib svg{width:22px;height:22px;stroke:currentColor}
+.shutter{width:80px;height:80px;border-radius:50%;border:5px solid #fff;background:transparent;padding:5px;cursor:pointer;display:grid}
+.shutter span{border-radius:50%;background:#fff;transition:transform .12s ease}
+.shutter:active span{transform:scale(.86)}
+.shutter:disabled{opacity:.5}
+.cam-aud{position:relative}
+.cam-chip{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:20px;background:rgba(0,0,0,.42);color:#fff;border:1px solid rgba(255,255,255,.2);font:600 13px/1 inherit;font-family:inherit;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer}
+.cam-chip svg{stroke:currentColor}
+.cam-menu{position:absolute;right:0;top:42px;width:220px;padding:6px;border-radius:16px;background:rgba(24,24,22,.94);border:1px solid rgba(255,255,255,.12);display:grid;gap:2px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:fade .15s ease}
+.cam-menu button{display:flex;align-items:center;gap:10px;padding:11px 10px;border-radius:10px;background:none;border:0;color:#fff;font:500 15px inherit;font-family:inherit;text-align:left;cursor:pointer}
+.cam-menu button span{flex:1}.cam-menu small{color:#A6A69E;font-weight:400;margin-left:4px}
+.cam-menu button[aria-checked=true]{background:rgba(255,255,255,.08)}
+.cam-menu svg{stroke:currentColor}
+.cam-menu-foot{font-size:12px;color:#A6A69E;padding:8px 10px 4px;border-top:1px solid rgba(255,255,255,.1);margin-top:2px}
+.cam-note{position:absolute;left:50%;translate:-50% 0;bottom:calc(128px + env(safe-area-inset-bottom));display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:13px;padding:7px 12px;border-radius:20px;background:rgba(0,0,0,.45);z-index:2;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis}
+.cam-note svg{stroke:currentColor;flex:none}
+.cam-freeze{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:#000}
+.cam-freeze img{width:100%;height:100%;object-fit:cover;transition:transform .42s cubic-bezier(.3,.7,.2,1),border-radius .42s;transform-origin:50% 42%}
+.cam-freeze.go img{transform:scale(.4);border-radius:40px}
+.cam-flash{position:absolute;inset:0;background:#fff;opacity:0;animation:flash .3s ease-out;pointer-events:none}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+/* posted */
+.posted{display:grid;grid-template-columns:132px minmax(0,1fr);gap:18px;align-items:center;padding-top:6px}
+.posted-pic{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:4/5;background:var(--soft)}
+.posted-pic img{width:100%;height:100%;object-fit:cover}
+.posted-pic.in{animation:postin .45s cubic-bezier(.3,.7,.2,1)}
+@keyframes postin{from{transform:scale(1.5);opacity:.4}}
+.posted-ok{position:absolute;right:8px;bottom:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#000}
+.posted-ok svg{stroke:currentColor}
+.audsel{display:inline-flex;align-items:center;gap:6px;justify-self:start;padding:0 4px 0 12px;height:34px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600}
+.audsel select{border:0;background:transparent;color:inherit;font:inherit;padding:0 6px 0 0;height:100%;cursor:pointer}
+.capin{width:100%;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;font:inherit;font-size:15px}
+.ainudge{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none;justify-self:start}
+.ainudge.bad{color:var(--bad)}
+.ainudge-dot{width:8px;height:8px;border-radius:50%;background:currentColor;animation:aipulse 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.cam,.cam.out,.posted-pic.in,.cam-flash,.ainudge-dot{animation:none}.cam-freeze img{transition:none}}
 </style>
 </body>
 </html>
