@@ -95,7 +95,7 @@ main{width:100%;margin:0;padding:18px 16px 120px;outline:none}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08),inset 0 0 0 1px var(--line)}
 label.f{display:grid;gap:6px;font-size:14px;font-weight:600}
 label.f small{font-weight:400;color:var(--mut)}
-input[type=text],input[type=search],input[type=number],input[type=date],input[type=time],select,textarea{width:100%;min-height:46px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:16px;font-weight:400}
+input[type=text],input[type=email],input[type=password],input[type=search],input[type=number],input[type=date],input[type=time],select,textarea{width:100%;min-height:46px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:16px;font-weight:400}
 textarea{min-height:84px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-offset:0;border-color:var(--ink)}
 .err{color:var(--bad);font-size:13px;font-weight:500}
@@ -282,7 +282,9 @@ details.more .stack{padding-bottom:14px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 /* Accounts and AI */
 body[data-auth=out] .rail,body[data-auth=out] .tabs,body[data-auth=out] .side,body[data-auth=out] .top .icons{display:none}
-.authbox{max-width:420px;margin:7vh auto 40px;padding:0 4px}
+body[data-auth=out] .app{grid-template-columns:minmax(0,1fr)!important}
+.authbox{width:100%;max-width:420px;margin:7vh auto 40px;padding:0 4px}
+.authbox input:not([type=checkbox]){width:100%}
 .authbox h1{font-size:34px}
 .authbox form{margin-top:8px}
 body.busy,body.busy *{cursor:progress}

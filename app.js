@@ -694,7 +694,7 @@ function sugPanel(p) {
   const sugs = S.suggestions.filter(s => s.postId === p.id);
   if (!sugs.length) return '';
   return `<div class="row between"><h2>${Vision.connected ? 'Found in your fit' : 'Suggested from your closet'}</h2><span class="pill">${ic('spark')}${Vision.connected ? 'AI' : 'Simulated'}</span></div>
-  <p class="small mut" style="margin-top:4px">${Vision.connected ? 'AI spotted these pieces. It can be wrong, so' : 'Demo suggestions for the sample photo.'} Nothing changes in your closet until you confirm.</p>
+  <p class="small mut" style="margin-top:4px">${Vision.connected ? 'AI spotted these pieces and can get things wrong.' : 'Demo suggestions for the sample photo.'} Nothing changes in your closet until you confirm.</p>
   <div style="margin-top:6px">${sugs.map(s => { const it = s.itemId && item(s.itemId); return `<div class="sug"><div class="th">${it ? itemPic(it) : thumb(s.photo, 'Possible new item')}</div><div class="stack" style="gap:8px">
     <div><b>${esc(s.text)}</b><div class="xs mut">${s.conf} · ${esc(it ? it.category : s.category)}${it ? ' · already in closet' : ' · not in your closet yet'}</div></div>
     <div class="row" style="gap:6px">${it ? `<button class="btn sm dark" data-act="sug-ok" data-id="${s.id}">${ic('check', 'sm')}Confirm</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">Choose different item</button>` : `<button class="btn sm dark" data-act="sug-new" data-id="${s.id}">Add new item</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">It\u2019s one I own</button>`}<button class="btn sm ghost" data-act="sug-no" data-id="${s.id}">Dismiss</button></div>

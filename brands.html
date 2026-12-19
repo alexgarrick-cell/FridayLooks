@@ -234,6 +234,7 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObse
   addEventListener('scroll', () => requestAnimationFrame(() => post.style.setProperty('--py', (-scrollY * 0.12).toFixed(1) + 'px')), {passive: true});
 }
 </script>
+<script src="js/config.js" defer></script>
 <script src="js/waitlist.js" defer></script>
 </body>
 </html>

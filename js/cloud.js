@@ -9,7 +9,8 @@
 (() => {
 'use strict';
 const cfg = window.FL_CONFIG || {};
-if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase) { window.FLCloud = null; return; }
+// app.html?demo opens the sample-data demo even when a backend is configured.
+if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase || /[?&]demo\b/.test(location.search)) { window.FLCloud = null; return; }
 
 const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
   auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce'}
