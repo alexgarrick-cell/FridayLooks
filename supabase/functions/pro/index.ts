@@ -70,18 +70,28 @@ async function stripe(method: "GET" | "POST" | "DELETE", path: string, params: R
   return j;
 }
 
+// Stripe product tax code: Software as a service, personal use. Override with the STRIPE_TAX_CODE secret.
+const TAX_CODE = Deno.env.get("STRIPE_TAX_CODE") || "txcd_10103000";
+
 // The two Pro prices, found by lookup key, or made on first use.
 let priceCache: Record<string, string> | null = null;
 async function prices() {
   if (priceCache) return priceCache;
   const find = async () => {
-    const j = await stripe("GET", "prices", { lookup_keys: [PRICES.month.key, PRICES.year.key], active: true, limit: 10 });
+    const j = await stripe("GET", "prices", { lookup_keys: [PRICES.month.key, PRICES.year.key], active: true, limit: 10, expand: ["data.product"] });
+    // Stripe's Managed Payments (on by default for new accounts) refuses products without a tax code.
+    for (const p of j.data || []) {
+      if (p.product?.id && !p.product.tax_code) {
+        await stripe("POST", `products/${p.product.id}`, { tax_code: TAX_CODE }).catch((e) => console.warn("tax code", e));
+        p.product.tax_code = TAX_CODE;
+      }
+    }
     return Object.fromEntries((j.data || []).map((p: any) => [p.lookup_key, p.id])) as Record<string, string>;
   };
   let found = await find();
   if (!found[PRICES.month.key] || !found[PRICES.year.key]) {
     const product = (await stripe("GET", "products/search", { query: "metadata['app']:'fridaylooks-pro'" })).data?.[0]
-      || await stripe("POST", "products", { name: "Friday Looks Pro", metadata: { app: "fridaylooks-pro" } });
+      || await stripe("POST", "products", { name: "Friday Looks Pro", tax_code: TAX_CODE, metadata: { app: "fridaylooks-pro" } });
     for (const p of Object.values(PRICES)) {
       if (found[p.key]) continue;
       try {
