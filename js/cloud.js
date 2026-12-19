@@ -38,7 +38,7 @@ const C = {
   suggestions:   {table: 'suggestions',   ins: () => true, upd: () => true, del: () => true}
 };
 const ORDER = ['users', 'friendships', 'items', 'posts', 'tags', 'reactions', 'comments', 'notifications', 'suggestions'];
-const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit'];
+const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit', 'planner', 'trips', 'styleDna'];
 const keyOf = (c, r) => (C[c].key ? C[c].key(r) : r.id);
 const privOf = S => JSON.stringify(Object.fromEntries(PRIV.map(k => [k, S[k] ?? null])));
 
@@ -88,7 +88,7 @@ async function load() {
     users.push(mine);
   }
   S.users = users;
-  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null, todayFit: null}, priv[0]?.data || {});
+  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null, todayFit: null, planner: null, trips: [], styleDna: null}, priv[0]?.data || {});
   return S; // call adopt(S) once this copy becomes the app's state
 }
 async function handleTaken(h) {
@@ -193,25 +193,38 @@ async function searchPeople(q) {
   return rows.map(r => r.data);
 }
 
-/* ---------- AI ---------- */
-async function ai(action, body) {
-  const {data, error} = await sb.functions.invoke('ai', {body: {action, ...body}});
+/* ---------- AI and Pro (Edge Functions `ai` and `pro`) ---------- */
+// Errors carry the server's message, plus code ('pro', 'scans', 'daily'...) and HTTP status.
+async function invoke(fn, action, body) {
+  const {data, error} = await sb.functions.invoke(fn, {body: {action, ...body}});
   if (error) {
-    let msg = 'The AI couldn\u2019t be reached. Try again in a minute.';
-    try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch (e) { /* not JSON */ }
-    throw new Error(msg);
+    let msg = fn === 'ai' ? 'The AI couldn\u2019t be reached. Try again in a minute.' : 'Friday Looks couldn\u2019t be reached. Try again in a minute.', code = '', status = error.context?.status || 0;
+    try { const j = await error.context.json(); if (j?.error) msg = j.error; code = j?.code || ''; } catch (e) { /* not JSON */ }
+    throw Object.assign(new Error(msg), {code, status});
   }
   return data;
 }
+const ai = (action, body) => invoke('ai', action, body);
+const pro = (action, body = {}) => invoke('pro', action, body);
 
 /* ---------- weather (Open-Meteo, free, no key) ---------- */
 const SKY = c => c === 0 ? 'Sunny' : c <= 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 57 ? 'Drizzle' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Storms';
-async function forecast(lat, lon) {
-  const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto&forecast_days=7`;
+// Seven days from today, or the days from start to end (each YYYY-MM-DD, at most 16 days ahead).
+async function forecast(lat, lon, start, end) {
+  const span = start && end ? `&start_date=${start}&end_date=${end}` : '&forecast_days=7';
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto${span}`;
   const r = await fetch(u);
   if (!r.ok) throw new Error('Weather is unavailable right now.');
   const j = await r.json(), d = j.daily;
-  return d.time.map((date, i) => ({date, hi: Math.round(d.temperature_2m_max[i]), lo: Math.round(d.temperature_2m_min[i]), sky: SKY(d.weather_code[i])}));
+  return d.time.map((date, i) => ({date, hi: Math.round(d.temperature_2m_max[i]), lo: Math.round(d.temperature_2m_min[i]), sky: SKY(d.weather_code[i])}))
+    .filter(x => Number.isFinite(x.hi));
+}
+// Place search for trips (Open-Meteo geocoding, free, no key).
+async function places(q) {
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim().slice(0, 80))}&count=6&language=en&format=json`);
+  if (!r.ok) throw new Error('Place search is unavailable right now.');
+  const j = await r.json();
+  return (j.results || []).map(p => ({name: p.name, area: [p.admin1, p.country].filter(Boolean).join(', '), lat: +p.latitude.toFixed(2), lon: +p.longitude.toFixed(2)}));
 }
 
 /* ---------- auth ---------- */
@@ -230,7 +243,7 @@ function setUser(u) { user = u; me = u?.id || null; snap = new Map(); privSnap =
 window.FLCloud = {
   auth, setUser, get me() { return me; }, get email() { return user?.email || ''; },
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
-  upload, sign, remove, searchPeople, ai, forecast,
+  upload, sign, remove, searchPeople, ai, pro, forecast, places,
   deleteAccount: () => ai('delete_account', {}),
   onError: fn => { onError = fn; }
 };

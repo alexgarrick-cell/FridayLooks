@@ -4,10 +4,19 @@
 //   {action: "detect", image, width, height, closet}  finds clothing in a fit photo
 //   {action: "outfits", closet, days, count, week?, avoid?}  builds outfits from the closet
 //        week: false skips the week plan (Today's fit); avoid: outfits (lists of item ids) not to repeat
-//   {action: "delete_account"}                        deletes the caller's account, data and photos
+//   {action: "plan", closet, days, keep?}              Pro: the weekly planner, one outfit per day (weather and plans)
+//   {action: "pack", closet, place, start, end, days, notes}  Pro: outfits and a packing list for a trip
+//   {action: "style", closet}                         Pro: Style DNA, a read of the person's style and gaps
+//   {action: "pairs", closet, item_id, day?}           Pro: outfits built around one piece ("what goes with this")
+//   {action: "delete_account"}                        deletes the caller's account, data and photos (and cancels Pro)
+//
+// Plans: fit scans (detect) are limited to FREE_SCANS_PER_DAY (default 3) on the free plan and
+// unlimited on Pro. One outfit a day (Today's fit: count 1, week false) is free; other outfit
+// features are Pro. Until STRIPE_SECRET_KEY is set, everyone has Pro (early access).
 //
 // Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY.
-// Optional: AI_DAILY_LIMIT (calls per person per day, default 40).
+// Optional: AI_DAILY_LIMIT (all AI calls per person per day on the free plan, default 40),
+// AI_PRO_DAILY_LIMIT (fair-use cap on Pro, default 150), FREE_SCANS_PER_DAY (default 3).
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
@@ -193,9 +202,206 @@ ${avoid.length ? `The person already saw these outfits today, so make yours clea
   };
 }
 
+/* ---------- Pro: weekly planner, packing lists, Style DNA, what goes with this ---------- */
+const STYLIST = `You are a friendly stylist inside a closet app. You build outfits only from the clothes the person already owns.
+
+Rules:
+- Use only item ids from the closet list. Never invent items.
+- An outfit is 2 to 5 pieces that make sense together: usually a top (or a dress), a bottom, shoes, and an optional layer or accessory. Never two pairs of shoes or two bottoms.
+- Dress for the weather: layers or a jacket under about 55°F, no shorts under about 60°F, lighter pieces above about 75°F, and think about rain.
+- "why" is one short, warm sentence (under 20 words) in plain words, like a friend would say it.`;
+
+const DAY_LIST = {
+  type: "array",
+  items: {
+    type: "object", additionalProperties: false, required: ["date", "item_ids", "why"],
+    properties: { date: { type: "string" }, item_ids: { type: "array", items: { type: "string" } }, why: { type: "string" } },
+  },
+};
+const PLAN_SCHEMA = { type: "object", additionalProperties: false, required: ["week"], properties: { week: DAY_LIST } };
+const PACK_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["weather_note", "days", "pack", "extras", "tip"],
+  properties: {
+    weather_note: { type: "string", description: "One sentence on the weather to pack for." },
+    days: DAY_LIST,
+    pack: { type: "array", items: { type: "string" }, description: "Every closet item id to pack, once each." },
+    extras: { type: "array", items: { type: "string" }, description: "Non-clothing essentials worth remembering for this trip, short names." },
+    tip: { type: "string", description: "One short packing tip for this trip." },
+  },
+};
+const STYLE_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["headline", "summary", "words", "signature_ids", "palette", "gaps", "tips"],
+  properties: {
+    headline: { type: "string", description: "Their style in 3 to 7 words." },
+    summary: { type: "string", description: "Two or three warm sentences about how they dress, based on what they own and wear." },
+    words: { type: "array", items: { type: "string" }, description: "Three single words for their style." },
+    signature_ids: { type: "array", items: { type: "string" }, description: "Up to 4 closet item ids that define their look." },
+    palette: { type: "string", description: "One sentence on the colors they reach for." },
+    gaps: {
+      type: "array",
+      items: { type: "object", additionalProperties: false, required: ["piece", "why"], properties: { piece: { type: "string" }, why: { type: "string" } } },
+      description: "Up to 4 kinds of pieces that would unlock more outfits from what they own. Generic, no brands or stores.",
+    },
+    tips: { type: "array", items: { type: "string" }, description: "Up to 3 short ideas to try with clothes they already own." },
+  },
+};
+const IDEAS_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["ideas"],
+  properties: {
+    ideas: {
+      type: "array",
+      items: { type: "object", additionalProperties: false, required: ["item_ids", "why"], properties: { item_ids: { type: "array", items: { type: "string" } }, why: { type: "string" } } },
+    },
+  },
+};
+
+const dayFrom = (d: any) => ({
+  date: clean(d?.date, 10), label: clean(d?.label, 12), event: clean(d?.event, 80),
+  hi: Number.isFinite(Number(d?.hi)) && d?.hi !== null && d?.hi !== "" ? Math.round(Number(d.hi)) : null,
+  lo: Number.isFinite(Number(d?.lo)) && d?.lo !== null && d?.lo !== "" ? Math.round(Number(d.lo)) : null,
+  sky: clean(d?.sky, 30),
+});
+const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+const wxText = (d: ReturnType<typeof dayFrom>) => d.hi !== null ? `high ${d.hi}°F, low ${d.lo ?? d.hi - 10}°F, ${d.sky || "no sky info"}` : "no forecast";
+function keeper(closet: ClosetItem[]) {
+  const ids = new Set(closet.map((c) => c.id));
+  return (o: any) => ({ itemIds: [...new Set(((o?.item_ids || []) as string[]).filter((i) => ids.has(i)))].slice(0, 5), why: clean(o?.why, 160) });
+}
+
+async function plan(client: Anthropic, body: any) {
+  const closet = closetFrom(body.closet);
+  if (closet.length < 3) throw Object.assign(new Error("Add a few more items to your closet first."), { status: 400 });
+  const days = (Array.isArray(body.days) ? body.days : []).slice(0, 7).map(dayFrom).filter((d: any) => isDate(d.date));
+  if (!days.length) throw Object.assign(new Error("Pick at least one day to plan."), { status: 400 });
+  const ids = new Set(closet.map((c) => c.id));
+  const keep = (Array.isArray(body.keep) ? body.keep : []).slice(0, 7)
+    .map((k: any) => ({ date: clean(k?.date, 10), ids: (Array.isArray(k?.itemIds) ? k.itemIds : []).map((i: unknown) => clean(i, 40)).filter((i: string) => ids.has(i)) }))
+    .filter((k: any) => k.ids.length >= 2);
+  const system = `${STYLIST}
+- Plan one outfit for each day you're asked about. Fit each outfit to that day's plans when given (work, a dinner, the gym, a date, travel).
+- Don't repeat the same outfit in one week, and spread out standout pieces. A favorite pair of jeans or shoes can come back on another day.
+- Favor pieces worn less in the last 30 days, so forgotten clothes get worn, but keep outfits wearable.
+
+The closet:
+${closetText(closet)}`;
+  const text = `Plan an outfit for each of these days in "week", using each date exactly as written:
+${days.map((d: any) => `- ${d.date} (${d.label || "day"}): ${wxText(d)}. Plans: ${d.event || "nothing special"}`).join("\n")}
+${keep.length ? `These days are already decided, so don't reuse these outfits:\n${keep.map((k: any) => `- ${k.date}: ${k.ids.join(", ")}`).join("\n")}` : ""}`;
+  const out = await ask(client, system, [{ type: "text", text }], PLAN_SCHEMA);
+  const k = keeper(closet), dates = new Set(days.map((d: any) => d.date)), seen = new Set<string>();
+  return {
+    week: (out.week || []).filter((o: any) => dates.has(o.date) && !seen.has(o.date) && seen.add(o.date))
+      .map((o: any) => ({ date: o.date, ...k(o) })).filter((o: any) => o.itemIds.length >= 2)
+      .sort((a: any, b: any) => a.date.localeCompare(b.date)),
+  };
+}
+
+async function pack(client: Anthropic, body: any) {
+  const closet = closetFrom(body.closet);
+  if (closet.length < 3) throw Object.assign(new Error("Add a few more items to your closet first."), { status: 400 });
+  const start = clean(body.start, 10), end = clean(body.end, 10);
+  if (!isDate(start) || !isDate(end) || end < start) throw Object.assign(new Error("Pick the trip dates."), { status: 400 });
+  const n = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
+  if (n > 14) throw Object.assign(new Error("Trips can be up to 14 days."), { status: 400 });
+  const dates = [...Array(n)].map((_, i) => new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10));
+  const wx = new Map((Array.isArray(body.days) ? body.days : []).map(dayFrom).filter((d: any) => isDate(d.date)).map((d: any) => [d.date, d]));
+  const place = clean(body.place, 100) || "somewhere", notes = clean(body.notes, 300);
+  const month = new Date(Date.parse(start)).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  const system = `${STYLIST}
+- You are packing for a trip. Plan one outfit per day, then list every closet item to pack.
+- Pack light: re-wear bottoms, shoes and layers across days, and aim for a carry-on when the trip allows. Two or three pairs of shoes at most.
+- Fit the outfits to the trip's plans when given (a wedding, hiking, meetings, the beach).
+- Days without a forecast: use the usual weather for ${place} in ${month}, and say so in weather_note.
+- extras: up to 10 non-clothing things people often forget for this kind of trip (like a charger, sunscreen, an umbrella). Short names, no brands.
+
+The closet:
+${closetText(closet)}`;
+  const text = `Trip to ${place}, ${start} to ${end} (${n} ${n === 1 ? "day" : "days"}).${notes ? ` About the trip: ${notes}` : ""}
+Days, using each date exactly as written in "days":
+${dates.map((d) => `- ${d}: ${wx.has(d) ? wxText(wx.get(d) as any) : "no forecast yet"}`).join("\n")}`;
+  const out = await ask(client, system, [{ type: "text", text }], PACK_SCHEMA);
+  const k = keeper(closet), ds = new Set(dates), seen = new Set<string>();
+  const days = (out.days || []).filter((o: any) => ds.has(o.date) && !seen.has(o.date) && seen.add(o.date)).map((o: any) => ({ date: o.date, ...k(o) })).filter((o: any) => o.itemIds.length >= 2)
+    .sort((a: any, b: any) => a.date.localeCompare(b.date));
+  const ids = new Set(closet.map((c) => c.id));
+  const packed = [...new Set([...days.flatMap((d: any) => d.itemIds), ...((out.pack || []) as string[]).filter((i) => ids.has(i))])];
+  return {
+    weatherNote: clean(out.weather_note, 200), tip: clean(out.tip, 200), days, pack: packed,
+    extras: [...new Set(((out.extras || []) as string[]).map((x) => clean(x, 40)).filter(Boolean))].slice(0, 10),
+  };
+}
+
+async function style(client: Anthropic, body: any) {
+  const closet = closetFrom(body.closet);
+  if (closet.length < 5) throw Object.assign(new Error("Style DNA needs at least 5 items in your closet."), { status: 400 });
+  const system = `You are a warm, perceptive stylist inside a closet app. You read someone's closet and wear history and describe their personal style, like a friend with a good eye. Be specific to what they own. Never comment on bodies, size, age or gender. Gaps are kinds of pieces (like "a light layer" or "loafers"), never brands or stores, and only when they would clearly unlock more outfits from what the person already has.
+
+The closet, with how often each piece was worn in the last 30 days:
+${closetText(closet)}`;
+  const out = await ask(client, system, [{ type: "text", text: "Write this month's Style DNA." }], STYLE_SCHEMA);
+  const ids = new Set(closet.map((c) => c.id));
+  return {
+    headline: clean(out.headline, 70), summary: clean(out.summary, 500), palette: clean(out.palette, 200),
+    words: (out.words || []).map((w: string) => clean(w, 20)).filter(Boolean).slice(0, 3),
+    signature: [...new Set(((out.signature_ids || []) as string[]).filter((i) => ids.has(i)))].slice(0, 4),
+    gaps: (out.gaps || []).map((g: any) => ({ piece: clean(g?.piece, 50), why: clean(g?.why, 160) })).filter((g: any) => g.piece).slice(0, 4),
+    tips: (out.tips || []).map((t: string) => clean(t, 160)).filter(Boolean).slice(0, 3),
+  };
+}
+
+async function pairs(client: Anthropic, body: any) {
+  const closet = closetFrom(body.closet), id = clean(body.item_id, 40);
+  const base = closet.find((c) => c.id === id);
+  if (!base) throw Object.assign(new Error("That piece isn't in your closet."), { status: 400 });
+  if (closet.length < 3) throw Object.assign(new Error("Add a few more items to your closet first."), { status: 400 });
+  const day = body.day ? dayFrom(body.day) : null;
+  const system = `${STYLIST}
+- Every outfit must include the piece with id=${id}. Build three clearly different outfits around it: for example one casual, one dressier, one for a cooler day.
+
+The closet:
+${closetText(closet)}`;
+  const text = `Give 3 outfits in "ideas" built around id=${id} (${[base.color, base.brand, base.name || base.category].filter(Boolean).join(" ")}).${day && day.hi !== null ? ` Today is ${wxText(day)}.` : ""}`;
+  const out = await ask(client, system, [{ type: "text", text }], IDEAS_SCHEMA);
+  const k = keeper(closet);
+  return {
+    ideas: (out.ideas || []).map(k).map((o: any) => ({ ...o, itemIds: o.itemIds.includes(id) ? o.itemIds : [id, ...o.itemIds].slice(0, 5) }))
+      .filter((o: any) => o.itemIds.length >= 2).slice(0, 3),
+  };
+}
+
+/* ---------- plans ---------- */
+const LIVE = ["active", "trialing", "past_due"];
+async function planOf(db: any, uid: string) {
+  if (!Deno.env.get("STRIPE_SECRET_KEY")) return true; // payments off: early access, everyone has Pro
+  const { data } = await db.from("subscriptions").select("status,comped").eq("user_id", uid).maybeSingle();
+  return !!data && (!!data.comped || LIVE.includes(data.status));
+}
+const PRO_ONLY = (body: any) => ["plan", "pack", "style", "pairs"].includes(body.action) || (body.action === "outfits" && !(Number(body.count) === 1 && body.week === false));
+// Counts the call. Falls back to the first version's counter if the Pro database update isn't in yet.
+async function take(db: any, supa: any, uid: string, scan: boolean, pro: boolean) {
+  const daily = pro ? Number(Deno.env.get("AI_PRO_DAILY_LIMIT")) || 150 : Number(Deno.env.get("AI_DAILY_LIMIT")) || 40;
+  const scanLimit = pro ? null : Number(Deno.env.get("FREE_SCANS_PER_DAY")) || 3;
+  const { data, error } = await db.rpc("fl_ai_use", { uid, is_scan: scan, daily_limit: daily, scan_limit: scanLimit });
+  if (error) {
+    console.warn("fl_ai_use", error.message);
+    const { data: ok, error: e2 } = await supa.rpc("fl_ai_take", { daily_limit: daily });
+    if (e2) throw e2;
+    return { ok: !!ok, why: ok ? null : "daily", scansLeft: null };
+  }
+  return { ok: data.ok, why: data.why, scansLeft: scanLimit === null ? null : Math.max(0, scanLimit - data.scans - (data.ok && scan ? 1 : 0)), scanLimit };
+}
+
 // Removes the person's photos, then the account. Every table row goes with it (on delete cascade).
 async function deleteAccount(id: string) {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  // Stop any Pro subscription first, so nobody is charged for an account that's gone.
+  const key = Deno.env.get("STRIPE_SECRET_KEY");
+  const { data: sub } = await admin.from("subscriptions").select("subscription_id,status").eq("user_id", id).maybeSingle();
+  if (key && sub?.subscription_id && !["canceled", "incomplete_expired"].includes(sub.status)) {
+    const res = await fetch(`${Deno.env.get("STRIPE_API_BASE") || "https://api.stripe.com"}/v1/subscriptions/${sub.subscription_id}`, { method: "DELETE", headers: { Authorization: `Bearer ${key}` } });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok && j?.error?.code !== "resource_missing") throw Object.assign(new Error("Your Pro subscription couldn't be canceled, so the account wasn't deleted. Try again, or cancel it in Manage billing first."), { status: 502 });
+  }
   for (;;) {
     const { data, error } = await admin.storage.from("photos").list(id, { limit: 1000 });
     if (error) throw error;
@@ -219,14 +425,19 @@ Deno.serve(async (req) => {
     if (!user) return reply({ error: "Sign in to use AI features." }, 401);
     const body = await req.json().catch(() => ({}));
     if (body.action === "delete_account") return reply(await deleteAccount(user.id));
-    if (!["detect", "outfits"].includes(body.action)) return reply({ error: "Unknown action." }, 400);
+    const run = ({ detect, outfits, plan, pack, style, pairs } as Record<string, (c: Anthropic, b: any) => Promise<any>>)[body.action];
+    if (!run) return reply({ error: "Unknown action." }, 400);
     const key = Deno.env.get("ANTHROPIC_API_KEY");
     if (!key) return reply({ error: "AI isn't set up yet: the ANTHROPIC_API_KEY secret is missing." }, 503);
-    const { data: ok, error } = await supa.rpc("fl_ai_take", { daily_limit: Number(Deno.env.get("AI_DAILY_LIMIT")) || 40 });
-    if (error) throw error;
-    if (!ok) return reply({ error: "You've reached today's AI limit. It resets tomorrow." }, 429);
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const pro = await planOf(db, user.id);
+    if (!pro && PRO_ONLY(body)) return reply({ error: "This is part of Friday Looks Pro.", code: "pro" }, 402);
+    const use = await take(db, supa, user.id, body.action === "detect", pro);
+    if (!use.ok && use.why === "scans") return reply({ error: `You've used today's ${use.scanLimit} free fit scans. Pro has unlimited scans, or tag this fit by tapping the photo.`, code: "scans" }, 429);
+    if (!use.ok) return reply({ error: "You've reached today's AI limit. It resets tomorrow.", code: "daily" }, 429);
     const client = new Anthropic({ apiKey: key, baseURL: Deno.env.get("ANTHROPIC_BASE_URL") || undefined });
-    return reply(body.action === "detect" ? await detect(client, body) : await outfits(client, body));
+    const out = await run(client, body);
+    return reply(body.action === "detect" ? { ...out, usage: { scansLeft: use.scansLeft } } : out);
   } catch (e) {
     const err = e as { status?: number; message?: string };
     console.error(e);

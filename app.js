@@ -9,6 +9,7 @@
 const CLOUD = window.FLCloud || null;
 const LS = 'fitcheck.v1', ANON = 'anon', FRIEND_PREVIEW = CLOUD ? '__friend_preview' : 'u2';
 let ME = CLOUD ? null : 'u1';
+let PRO = null; // the live app's plan, from the server (see loadPro)
 const SHOP_DEMO = !CLOUD; // sponsored fits and shop links use fictional brands, so they only appear in the demo
 const CATS = ['Tops','T-shirts','Shirts','Hoodies','Sweaters','Jackets','Pants','Jeans','Shorts','Skirts','Dresses','Shoes','Hats','Bags','Accessories','Other'];
 const GROUP = {Tops:'Tops','T-shirts':'Tops',Shirts:'Tops',Hoodies:'Tops',Sweaters:'Tops',Jackets:'Outerwear',Pants:'Bottoms',Jeans:'Bottoms',Shorts:'Bottoms',Skirts:'Bottoms',Dresses:'Dresses',Shoes:'Shoes',Hats:'Accessories',Bags:'Accessories',Accessories:'Accessories',Other:'Other'};
@@ -335,7 +336,7 @@ const CATALOG = [
   ['pr16','Aritzia','Aritzia Effortless Pant','Pants','Stone',null],
   ['pr17','Uniqlo','Uniqlo Wide Pleated Trousers','Pants','Beige','c-trousers'],
   ['pr18','Carhartt','Carhartt Detroit Jacket','Jackets','Green',null],
-  ['pr19','Uniqlo','Uniqlo Premium Linen Shirt','Shirts','Light blue',null],
+  ['pr19','Uniqlo','Uniqlo Pro Linen Shirt','Shirts','Light blue',null],
   ['pr20',"Levi's","Levi's Trucker Jacket",'Jackets','Mid blue',null]
 ].map(([id, brand, name, category, color, photo]) => ({id, brand, name, category, color, photo, retailer:'Demo catalog', status:'demo'}));
 const product = id => CATALOG.find(p => p.id === id);
@@ -403,9 +404,12 @@ async function findClothes(p) {
     if (r.alt && (!cur.alt || cur.alt === 'Your outfit photo')) cur.alt = r.alt;
     if (!cur.styles.length && r.styles?.length) cur.styles = r.styles;
     aiState.delete(p.id); save(); rerender();
-    toast(out.length ? `AI found ${plural(out.length, 'piece')} to review` : 'AI didn\u2019t spot anything new. Tag pieces by tapping the photo.');
+    const left = r.usage?.scansLeft;
+    if (PRO && left != null && PRO.scanLimit) PRO.scansToday = PRO.scanLimit - left;
+    const note = left == null ? '' : left === 0 ? ' That was your last free scan today.' : ` ${plural(left, 'free scan')} left today.`;
+    toast((out.length ? `AI found ${plural(out.length, 'piece')} to review.` : 'AI didn\u2019t spot anything new. Tag pieces by tapping the photo.') + note);
   } catch (e) {
-    aiState.set(p.id, {error:e.message || 'The AI couldn\u2019t check this photo.'}); rerender();
+    aiState.set(p.id, {error:e.message || 'The AI couldn\u2019t check this photo.', pro:e.code === 'scans'}); rerender();
   }
 }
 const blobB64 = blob => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1]); f.onerror = rej; f.readAsDataURL(blob); });
@@ -477,7 +481,7 @@ setInterval(() => document.querySelectorAll('.aiload').forEach(el => {
 function aiStatus(p, cls = '') {
   const st = aiState.get(p.id);
   if (st === 'working') return aiLoader('fit' + p.id, 'AI is finding the clothes in this fit', postImg(p), cls);
-  if (st?.error) return `<div class="note ${cls}" role="alert">${ic('info', 'sm')}<span style="flex:1">${esc(st.error)}</span><button class="btn sm" data-act="ai-retry" data-id="${p.id}">Try again</button></div>`;
+  if (st?.error) return `<div class="note ${cls}" role="alert">${ic('info', 'sm')}<span style="flex:1">${esc(st.error)}</span>${st.pro ? `<a class="btn sm lime" href="#premium">${ic('spark', 'sm')}See Pro</a>` : `<button class="btn sm" data-act="ai-retry" data-id="${p.id}">Try again</button>`}</div>`;
   return '';
 }
 
@@ -604,10 +608,10 @@ function busy(on) { busyN = Math.max(0, busyN + (on ? 1 : -1)); document.body.cl
 const NAV = [['today','Feed','home'],['people','Friends','users'],['post','Fit check','plus'],['closet','Closet','hanger'],['profile','Profile','user']];
 function route() {
   const h = (location.hash || '#today').slice(1);
-  const m = h.match(/^(fit|tag|item|user|shop)-(.+)$/);
+  const m = h.match(/^(fit|tag|item|user|shop|trip)-(.+)$/);
   return m ? {v:m[1], id:m[2]} : {v:h || 'today'};
 }
-const tabFor = v => ({fit:'', tag:'post', item:'closet', haul:'closet', insights:'closet', user:'people', discover:'', activity:'', settings:'profile', premium:'profile', shop:''}[v] ?? v);
+const tabFor = v => ({fit:'', tag:'post', item:'closet', haul:'closet', insights:'closet', user:'people', discover:'', activity:'', settings:'profile', premium:'premium', shop:'', trip:'trips'}[v] ?? v);
 let lastHash = null;
 function render() {
   if (CLOUD && !ME) return renderAuth();
@@ -619,9 +623,9 @@ function render() {
   $('#main').innerHTML = view(r);
   const tab = tabFor(r.v), n = unread();
   $('#tabs').innerHTML = NAV.map(([k, l, i]) => `<a href="#${k}" class="${k === 'post' ? 'pp' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${k === 'post' ? `<span class="c">${ic(i)}</span><span>${l}</span>` : ic(i) + `<span>${l}</span>`}</a>`).join('');
-  $('#railLinks').innerHTML = [...NAV.filter(x => x[0] !== 'post'), null, ['people','People','users'], ['activity','Activity','bell'], ['settings','Settings','gear'], ['premium','Premium','spark']].map(x => !x ? '<hr>' :
+  $('#railLinks').innerHTML = [...NAV.filter(x => x[0] !== 'post'), null, ['people','People','users'], ['activity','Activity','bell'], ['settings','Settings','gear'], ['premium','Pro','spark'], ...(CLOUD ? PRO_TOOLS.map(([k, l, i]) => [k, l === 'Weekly planner' ? 'Planner' : l, i]) : [])].map(x => !x ? '<hr>' :
     `<a class="l" href="#${x[0]}" ${tab === x[0] ? 'aria-current="page"' : ''}>${ic(x[2])}${x[1]}${x[0] === 'activity' && n ? `<span class="badge">${n}</span>` : ''}${x[0] === 'people' && pendingIn().length ? `<span class="badge">${pendingIn().length}</span>` : ''}</a>`).join('');
-  $('#topIcons').innerHTML = `${isPremium() ? '' : `<a class="ib" href="#premium" aria-label="Premium">${ic('spark')}</a>`}<a class="ib" href="#discover" aria-label="Discover public fits">${ic('compass')}</a><a class="ib" href="#activity" aria-label="Activity${n ? `, ${n} unread` : ''}">${ic('bell')}${n ? '<span class="dot"></span>' : ''}</a>`;
+  $('#topIcons').innerHTML = `${isPremium() ? '' : `<a class="ib" href="#premium" aria-label="Pro">${ic('spark')}</a>`}<a class="ib" href="#discover" aria-label="Discover public fits">${ic('compass')}</a><a class="ib" href="#activity" aria-label="Activity${n ? `, ${n} unread` : ''}">${ic('bell')}${n ? '<span class="dot"></span>' : ''}</a>`;
   $('#side').innerHTML = sideHtml();
   if (changed) { window.scrollTo(0, 0); $('#main').focus({preventScroll:true}); } else window.scrollTo(0, y);
 }
@@ -638,7 +642,7 @@ function sideHtml() {
   <div class="card"><p class="small mut">Days logged</p><p style="font-size:34px;font-weight:750;letter-spacing:-.03em">${days}<span class="mut" style="font-size:18px"> / 7</span></p>
   ${top ? `<p class="small" style="margin-top:6px">Most worn this month: <b>${esc(itemTitle(item(top[0])))}</b></p>` : ''}</div>
   ${req.length ? `<h3>Friend requests</h3>${req.map(f => { const u = user(f.a); return `<div class="card row">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div class="xs mut">@${esc(u.handle)}</div></div><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}` : ''}
-  ${isPremium() ? '' : `<h3>Premium</h3><a class="card prem-side" href="#premium">${ic('spark')}<span><b>Outfit ideas and no ads</b><small class="mut">Try Premium free for 7 days</small></span></a>`}
+  ${isPremium() ? '' : `<h3>Pro</h3><a class="card prem-side" href="#premium">${ic('spark')}<span><b>${CLOUD ? 'Planner, packing lists, Style DNA' : 'Outfit ideas and no ads'}</b><small class="mut">${CLOUD && PRO?.trialUsed ? 'See what Pro adds' : 'Try Pro free for 7 days'}</small></span></a>`}
   ${CLOUD ? '' : '<p class="demo"><b>DEMO</b> Fictional people and brands. Sample photos from Pexels.</p>'}`;
 }
 
@@ -668,6 +672,7 @@ V.today = () => {
   return `<section class="hello"><p class="mut">${new Date().toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'})}</p><h1>${greeting()}, ${esc(u.name)}</h1></section>
   ${installHint()}
   ${main ? '' : todayFitHtml()}
+  ${CLOUD && isPremium() ? proToolsRow() : ''}
   <section class="card todaycard" aria-label="Today\u2019s fit check">${status}
     ${!main && remShow ? `<div class="rem">${ic('sun', 'sm')}<span>Morning reminder is set for ${fmtTime(u.reminderTime)}. Post whenever suits you.</span><button class="ib" data-act="dismiss-rem" aria-label="Dismiss reminder">${ic('x', 'sm')}</button></div>` : ''}
   </section>
@@ -909,7 +914,7 @@ function openTagView(t, viewer) {
 V.insights = () => { ui.closetTab = 'insights'; return V.closet(); };
 V.closet = () => {
   const all = S.items.filter(i => i.ownerId === ME), act = all.filter(i => !i.archivedAt), W = wearIndex();
-  const head = `<div class="row between" style="align-items:flex-end"><div><h1>Closet</h1><p class="mut">${plural(act.length, 'item')} in your current wardrobe${isPremium() ? ' · Premium, unlimited' : ` · <a href="#premium">${act.length} of ${FREE_LIMIT} on the free plan</a>`}</p></div>
+  const head = `<div class="row between" style="align-items:flex-end"><div><h1>Closet</h1><p class="mut">${plural(act.length, 'item')} in your current wardrobe${isPremium() ? ' · Pro, unlimited' : ` · <a href="#premium">${act.length} of ${FREE_LIMIT} on the free plan</a>`}</p></div>
     <div class="row"><a class="btn sm" href="#haul">${ic('bag', 'sm')}Add new finds</a><button class="btn sm dark" data-act="add-item">${ic('plus', 'sm')}Add item</button></div></div>
     <div class="seg" role="group" aria-label="Closet view" style="margin-top:16px"><button data-act="ctab" data-v="items" aria-pressed="${ui.closetTab === 'items'}">All items</button><button data-act="ctab" data-v="insights" aria-pressed="${ui.closetTab === 'insights'}">Insights</button></div>`;
   if (ui.closetTab === 'insights') return head + insightsHtml();
@@ -957,6 +962,10 @@ function insightsHtml() {
   const lead = heat[0], pad0 = (parseYmd(lead).getDay() + 6) % 7;
   const priced = act.filter(i => i.price > 0), cpw = priced.filter(i => allW.count.get(i.id)).map(i => ({i, n:allW.count.get(i.id), c:i.price / allW.count.get(i.id)})).sort((a, b) => a.c - b.c);
   const u = me(), perLbl = {all:'all time', '30':'the last 30 days', '7':'the last 7 days'}[per];
+  const cols = colorRows(act), colTotal = cols.reduce((n, c) => n + c.n, 0);
+  const least = act.map(i => ({i, n:allW.count.get(i.id) || 0})).filter(x => x.n).sort((a, b) => a.n - b.n || (allW.last.get(a.i.id) || '').localeCompare(allW.last.get(b.i.id) || '')).slice(0, 5);
+  const cut = ymd(ago(60));
+  const stale = act.filter(i => (allW.last.get(i.id) || i.createdAt.slice(0, 10)) < cut).sort((a, b) => (allW.last.get(a.id) || a.createdAt).localeCompare(allW.last.get(b.id) || b.createdAt));
   const fav = worn[0];
   return `<div class="stack" style="margin-top:16px;gap:18px">
   <div class="seg" role="group" aria-label="Time period for wear stats"><button data-act="period" data-v="all" aria-pressed="${per === 'all'}">All time</button><button data-act="period" data-v="30" aria-pressed="${per === '30'}">30 days</button><button data-act="period" data-v="7" aria-pressed="${per === '7'}">7 days</button></div>
@@ -974,6 +983,15 @@ function insightsHtml() {
     <section class="card pad"><h3>Not worn ${per === 'all' ? 'yet' : 'in ' + per + ' days'} (${zero.length})</h3><div class="list" style="margin-top:6px">${zero.slice(0, 5).map(i => `<a class="li" href="#item-${i.id}" style="text-decoration:none"><span class="th">${itemPic(i)}</span><span class="tx"><b>${esc(itemTitle(i))}</b><small>${esc(i.category)}</small></span></a>`).join('') || '<p class="small mut">Everything got worn.</p>'}</div></section>
   </div>
   <section class="card pad"><div class="row between"><h2>By category</h2><span class="xs mut">Current inventory</span></div><div class="bars" style="margin-top:12px">${groups.map(([g, n]) => `<div class="bar" style="grid-template-columns:minmax(0,1fr) auto"><div class="t"><span>${g}</span><div class="tr"><i style="width:${n / gmax * 100}%"></i></div></div><span class="n">${n}</span></div>`).join('')}</div></section>
+  <section class="card pad stack"><div class="row between"><h2>Colors</h2><span class="xs mut">Current inventory</span></div>
+    ${cols.length ? `<div class="palette" aria-hidden="true">${cols.slice(0, 10).map(c => `<i style="flex:${c.n};background:${cssColor(c.c)}" title="${esc(c.c)}"></i>`).join('')}</div>
+    <div class="bars">${cols.slice(0, 6).map(c => `<div class="bar" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="sw8" style="background:${cssColor(c.c)}"></span><div class="t"><span>${esc(c.c)}</span><div class="tr"><i style="width:${c.n / cols[0].n * 100}%"></i></div></div><span class="n">${Math.round(c.n / colTotal * 100)}%</span></div>`).join('')}</div>
+    ${act.length - colTotal ? `<p class="xs mut">${plural(act.length - colTotal, 'item')} with no color left out.</p>` : ''}` : '<p class="small mut">Add colors to your items to see this.</p>'}</section>
+  <div class="two" style="align-items:start">
+    <section class="card pad"><h3>Least worn</h3><p class="xs mut" style="margin:2px 0 6px">Worn at least once, all time.</p><div class="list">${least.map(x => `<a class="li" href="#item-${x.i.id}" style="text-decoration:none"><span class="th">${itemPic(x.i)}</span><span class="tx"><b>${esc(itemTitle(x.i))}</b><small>${plural(x.n, 'wear')} · ${wornText(allW.last.get(x.i.id))}</small></span></a>`).join('') || '<p class="small mut">Nothing worn yet.</p>'}</div></section>
+    <section class="card pad"><h3>Not worn in 60 days (${stale.length})</h3><p class="xs mut" style="margin:2px 0 6px">${stale.length ? 'Give one a turn this week, or archive what you\u2019re done with.' : 'Everything has had a turn lately.'}</p><div class="list">${stale.slice(0, 5).map(i => `<a class="li" href="#item-${i.id}" style="text-decoration:none"><span class="th">${itemPic(i)}</span><span class="tx"><b>${esc(itemTitle(i))}</b><small>${allW.last.get(i.id) ? wornText(allW.last.get(i.id)) : 'Never worn since you added it'}</small></span></a>`).join('')}</div>
+      ${stale.length ? `<button class="btn sm" data-act="wear-stale" data-id="${stale[0].id}" style="margin-top:8px">${ic('camera', 'sm')}Wear the ${esc(itemTitle(stale[0]))} today</button>` : ''}</section>
+  </div>
   <section class="card pad"><div class="row between"><h2>Cost per wear</h2><span class="pill">${ic('lock')}Private</span></div>
     <p class="xs mut" style="margin:4px 0 10px">Only items with a price you entered and at least one wear. ${act.length - priced.length} items have no price and are left out.</p>
     ${cpw.length ? `<div class="list">${cpw.map(x => `<div class="li" style="cursor:default"><span class="th">${itemPic(x.i)}</span><span class="tx"><b>${esc(itemTitle(x.i))}</b><small>${money(x.i.price)} · ${plural(x.n, 'wear')}</small></span><b>${money(x.c)}</b></div>`).join('')}</div>` : '<p class="small mut">Add prices to items to see this.</p>'}</section>
@@ -1007,6 +1025,7 @@ V.item = ({id}) => {
         <label class="opt"><input type="radio" name="ish" value="audience" data-on="item-share" data-id="${it.id}" ${it.share === 'audience' ? 'checked' : ''}><span><b>${ic('eye', 'sm')}Follow each fit\u2019s audience</b><span class="small mut">People who can see a fit can see this item\u2019s tag.</span></span></label>
         <label class="opt"><input type="radio" name="ish" value="private" data-on="item-share" data-id="${it.id}" ${it.share === 'private' ? 'checked' : ''}><span><b>${ic('lock', 'sm')}Private to me</b><span class="small mut">Hidden on every fit, and left out of profile brand stats.</span></span></label>
       </fieldset>
+      ${it.archivedAt || !CLOUD ? '' : `<button class="btn" data-act="pairs" data-id="${it.id}" style="justify-self:start">${ic('spark', 'sm')}What goes with this${isPremium() ? '' : ' <span class="pill" style="margin-left:4px">Pro</span>'}</button>`}
       ${it.archivedAt ? '' : completeLookHtml(it, 'Pieces that pair with this one')}
       <div class="row"><button class="btn sm" data-act="edit-item" data-id="${it.id}">${ic('edit', 'sm')}Edit</button><button class="btn sm" data-act="merge-item" data-id="${it.id}">${ic('merge', 'sm')}Merge duplicate</button><button class="btn sm" data-act="archive-item" data-id="${it.id}">${ic('archive', 'sm')}${it.archivedAt ? 'Unarchive' : 'Archive'}</button><button class="btn sm bad" data-act="del-item" data-id="${it.id}">${ic('trash', 'sm')}Delete</button></div>
     </div></div>`;
@@ -1161,10 +1180,7 @@ V.settings = () => {
   return `<h1>Settings</h1>
   <section class="sec card pad stack"><h2>Default audience</h2><p class="small mut">Applies to new fits only. Fits you already posted keep their audience.</p>
     ${Object.entries(AUD).map(([k, a]) => `<label class="opt"><input type="radio" name="defaud" value="${k}" data-on="def-aud" ${u.defaultAudience === k ? 'checked' : ''}><span><b>${ic(a.icon, 'sm')}${a.label}</b><span class="small mut">${a.desc}</span></span></label>`).join('')}</section>
-  <section class="sec card pad stack"><h2>Morning reminder</h2>
-    ${sw('reminderOn', 'Remind me to take a fit check')}
-    <label class="f">Reminder time<input id="remtime" type="time" data-on="rem-time" value="${esc(u.reminderTime)}" ${u.reminderOn ? '' : 'disabled'}></label>
-    <div class="note">${ic('info', 'sm')}<span>This web prototype can\u2019t send reliable background notifications, so the reminder only shows on the Today screen. The mobile app would use opt-in push.</span></div></section>
+  <section class="sec">${reminderCard()}</section>
   <section class="sec card pad stack"><h2>Profile and sharing</h2>
     ${sw('shareWear', 'Show top brands by wears', 'Off by default')}${sw('shareOwned', 'Show top brands by items owned', 'Off by default')}
     ${sw('showFriends', 'Show my friend count on my profile')}${sw('allowRequests', 'Allow friend requests')}
@@ -1174,10 +1190,10 @@ V.settings = () => {
       : `${sw('aiSuggest', 'Closet match suggestions', 'Simulated for the demo photo only. Nothing is sent anywhere.')}
     ${sw('productLookup', 'Product lookup', 'Searches a built-in demo catalog. No live store search.')}
     ${sw('imageConsent', 'Allow future image processing', 'Off. No image service is connected in this prototype.')}`}
-    ${CLOUD ? '<p class="small mut">Premium outfit ideas send your closet list (not photos) and, if you share it, your rough location\u2019s forecast.</p>' : ''}</section>
+    ${CLOUD ? `<p class="small mut">Outfit ideas, the planner, packing lists and Style DNA send your closet list (not photos), plus your rough location\u2019s forecast if you share it, trip details you type, and event titles you add to the planner.</p>${PRO?.scanLimit ? `<p class="small mut">Free plan: ${PRO.scanLimit} AI fit scans a day (${Math.min(PRO.scansToday || 0, PRO.scanLimit)} used today). Pro has unlimited scans.</p>` : ''}` : ''}</section>
   <section class="sec card pad stack"><h2>Plan</h2>
-    <p class="small">${isPremium() ? `Premium${CLOUD ? ' (free during early access)' : ' (demo)'}. Unlimited closet, outfit ideas, planner and no ads.` : `Free plan. ${activeItems(ME).length} of ${FREE_LIMIT} closet items used.${SHOP_DEMO ? " Sponsored fits show in your feed." : ""}`}</p>
-    <a class="btn sm" href="#premium" style="justify-self:start">${ic('spark', 'sm')}${isPremium() ? 'Manage Premium' : 'See Premium'}</a></section>
+    <p class="small">${isPremium() ? `Pro${CLOUD ? (PRO?.early ? ' (free during early access)' : PRO?.comped ? ' (on the house)' : PRO?.status === 'trialing' ? ` (free trial until ${longDay(PRO.trialEnd || PRO.periodEnd)})` : PRO?.cancelAtPeriodEnd ? ` (ends ${longDay(PRO.periodEnd)})` : '') : ' (demo)'}. Planner, packing lists, Style DNA, unlimited scans and an unlimited closet.` : `Free plan. ${activeItems(ME).length} of ${FREE_LIMIT} closet items used.${SHOP_DEMO ? " Sponsored fits show in your feed." : ""}`}</p>
+    <a class="btn sm" href="#premium" style="justify-self:start">${ic('spark', 'sm')}${isPremium() ? (CLOUD && PRO?.hasBilling ? 'Plan and billing' : 'See Pro') : 'See Pro'}</a></section>
   ${CLOUD ? `<section class="sec card pad stack"><h2>Account</h2>
     <p class="small">Signed in as <b>${esc(CLOUD.email)}</b></p>
     <div class="row"><button class="btn sm" data-act="sign-out">${ic('out', 'sm')}Sign out</button><button class="btn sm" data-act="change-pw">Change password</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy my data</button></div>
@@ -1186,13 +1202,13 @@ V.settings = () => {
   <section class="sec stack small mut"><h2 style="color:var(--ink)">About</h2>
     <a class="btn sm" href="index.html" style="justify-self:start;color:var(--ink)">${ic('back', 'sm')}Friday Looks homepage</a>
     <p>Your fits, closet and friends are stored in your account. Privacy rules on the server decide who sees what, so a fit set to Just me is never sent to anyone else.</p>
-    <p>Not here yet: push notifications, blocking and reporting, payments.</p></section>` : `<section class="sec card pad stack"><h2>Demo data</h2>
+    <p>Not here yet: blocking and reporting.</p></section>` : `<section class="sec card pad stack"><h2>Demo data</h2>
     <p class="small mut">Everything is saved in this browser only. There\u2019s no account, sign-in, payment or upload.</p>
     <div class="row"><button class="btn sm" data-act="onboarding">${ic('spark', 'sm')}Preview onboarding</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy data as JSON</button><button class="btn sm bad" data-act="reset">${ic('trash', 'sm')}Reset demo</button></div>
   </section>
   <section class="sec stack small mut"><h2 style="color:var(--ink)">About this prototype</h2>
     <a class="btn sm" href="index.html" style="justify-self:start;color:var(--ink)">${ic('back', 'sm')}Friday Looks homepage</a>
-    <p><b>Simulated:</b> closet match suggestions, product lookup (demo catalog), notifications and reminders, all other people and their activity, sponsored fits and brand stores (fictional brands), affiliate shop links, Premium and its outfit ideas.</p>
+    <p><b>Simulated:</b> closet match suggestions, product lookup (demo catalog), notifications and reminders, all other people and their activity, sponsored fits and brand stores (fictional brands), affiliate shop links, Pro and its outfit ideas.</p>
     <p><b>Would need a real backend:</b> accounts and sign-in, server-side privacy enforcement, secure image storage, real friend graph, moderation and reporting, blocking, push notifications, licensed product search.</p>
     <p><b>Photos:</b> sample outfit and clothing photos from Pexels (free license). People shown are not the fictional users.</p></section>`}`;
 };
@@ -1208,7 +1224,7 @@ function drawOb() {
   let body = steps;
   if (d.step === 1) body += `<p class="mut">Step 1 of 3 · ${CLOUD ? 'This is how friends find you.' : 'This is a demo account. Nothing is collected.'}</p><label class="f">Display name<input id="ob-name" type="text" data-on="ob" data-k="name" value="${esc(d.name)}" maxlength="30"></label><label class="f">Username<input id="ob-handle" type="text" data-on="ob" data-k="handle" value="${esc(d.handle)}" maxlength="20"></label>`;
   if (d.step === 2) body += `<p class="mut">Step 2 of 3 · Who should see new fits by default? You can change it on every post.</p>${Object.entries(AUD).map(([k, a]) => `<label class="opt"><input type="radio" name="obaud" value="${k}" data-on="ob" data-k="aud" ${d.aud === k ? 'checked' : ''}><span><b>${ic(a.icon, 'sm')}${a.label}${k === 'private' ? ' <span class="xs mut">(recommended)</span>' : ''}</b><span class="small mut">${a.desc}</span></span></label>`).join('')}`;
-  if (d.step === 3) body += `<p class="mut">Step 3 of 3 · A gentle morning nudge. Optional.</p><label class="sw"><input type="checkbox" data-on="ob" data-k="remOn" ${d.remOn ? 'checked' : ''}>Morning reminder</label><label class="f">Time<input id="ob-time" type="time" data-on="ob" data-k="time" value="${esc(d.time)}"></label><p class="xs mut">Simulated in the website. Your browser won\u2019t ask for notification permission.</p>`;
+  if (d.step === 3) body += `<p class="mut">Step 3 of 3 · A gentle morning nudge. Optional.</p><label class="sw"><input type="checkbox" data-on="ob" data-k="remOn" ${d.remOn ? 'checked' : ''}>Morning reminder</label><label class="f">Time<input id="ob-time" type="time" data-on="ob" data-k="time" value="${esc(d.time)}"></label><p class="xs mut">${CLOUD ? 'You can turn on notifications for it later in Settings.' : 'Simulated in the website. Your browser won\u2019t ask for notification permission.'}</p>`;
   if (d.err) body += `<p class="err" role="alert">${esc(d.err)}</p>`;
   setSheet(body, `${d.step > 1 ? '<button class="btn" data-act="ob-back">Back</button>' : '<button class="btn ghost" data-act="close">Skip</button>'}<button class="btn ${d.step === 3 ? 'lime' : 'dark'}" data-act="ob-next">${d.step === 3 ? 'Get started' : 'Continue'}</button>`);
 }
@@ -1451,7 +1467,7 @@ A['haul-del'] = el => { ui.haul = ui.haul.filter(x => x.tmp !== el.dataset.id); 
 A['haul-clear'] = async () => { if (await confirmBox({title:'Clear the list?', text:'Items you haven\u2019t saved will be removed.', ok:'Clear', danger:true})) { ui.haul = []; render(); } };
 A['haul-save'] = () => {
   const n = ui.haul.length;
-  if (!isPremium() && activeItems(ME).length + n > FREE_LIMIT) { sheet({title:'Your closet is full', small:true, body:`<p>The free plan holds ${FREE_LIMIT} items, so ${plural(n, 'new find')} won\u2019t fit. Premium makes your closet unlimited.</p>`, foot:`<button class="btn" data-act="close">Not now</button><a class="btn dark" href="#premium" data-act="close-then">See Premium</a>`}); return; }
+  if (!isPremium() && activeItems(ME).length + n > FREE_LIMIT) { sheet({title:'Your closet is full', small:true, body:`<p>The free plan holds ${FREE_LIMIT} items, so ${plural(n, 'new find')} won\u2019t fit. Pro makes your closet unlimited.</p>`, foot:`<button class="btn" data-act="close">Not now</button><a class="btn dark" href="#premium" data-act="close-then">See Pro</a>`}); return; }
   ui.haul.forEach(h => S.items.push(newItemFrom(h, h.productId)));
   ui.haul = []; ui.haulForm = {}; save(); ui.closetTab = 'items'; ui.csort = 'recent'; go('#closet');
   toast(`${plural(n, 'item')} added. Owned counts updated, wears start at zero.`);
@@ -1558,7 +1574,7 @@ H['def-aud'] = el => { me().defaultAudience = el.value; save(); render(); toast(
 H['rem-time'] = el => { if (el.value) { me().reminderTime = el.value; save(); } };
 H.ob = el => { OB[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; };
 
-/* ---------- shopping, sponsored fits and Premium (demo data, fictional brands and store) ---------- */
+/* ---------- shopping, sponsored fits and Pro (demo data, fictional brands and store) ---------- */
 // Prices for the demo catalog, used for affiliate "Shop" links on tagged items.
 const PRICE = {pr1:100, pr2:90, pr3:79.5, pr4:69.5, pr5:115, pr6:125, pr7:55, pr8:85, pr9:110, pr10:14.9, pr11:39.9, pr12:28, pr13:30, pr14:68, pr15:100, pr16:98, pr17:49.9, pr18:165, pr19:39.9, pr20:89.5};
 const STORE = 'Rackhouse'; // fictional multi-brand store that affiliate links point to in this demo
@@ -1595,7 +1611,7 @@ const shopLabel = s => s.kind === 'sponsored' ? 'Sponsored' : 'Affiliate link';
 const shopPic = s => s.photo ? thumb(s.photo, s.name) : `<div class="ph">${catIcon(s.category)}</div>`;
 const shopCard = s => `<a class="sp" href="#shop-${s.id}"><span class="th">${shopPic(s)}</span><span class="xs mut">${esc(s.brand)}</span><b>${esc(s.name)}</b><small>${money(s.price)} · ${shopLabel(s)}</small></a>`;
 const tagShop = t => { const inf = tagInfo(t); return inf?.productId ? shopItem(inf.productId) : null; };
-const isPremium = () => !!S.premium;
+const isPremium = () => CLOUD ? !!PRO?.pro : !!S.premium;
 const feedAds = () => !SHOP_DEMO || isPremium() ? [] : ADS.filter(a => !S.hiddenAds.includes(a.id));
 const brandAv = b => `<span class="av brandav" style="background:${esc(b.color)}" aria-hidden="true">${esc(b.name[0])}</span>`;
 
@@ -1655,18 +1671,19 @@ function outfitFor(k, seed, temp = 60) {
 const outfitHtml = o => `<div class="outfit">${o.items.map(i => `<a class="op" href="#item-${i.id}" title="${esc(itemTitle(i))}">${itemPic(i)}</a>`).join('')}</div>`;
 
 V.premium = () => {
+  if (CLOUD) return premiumCloud();
   const on = isPremium(), n = activeItems(ME).length, plan = ui.plan || 'year', seed = ui.seed || 0;
   const perks = [['hanger','Unlimited closet',`Free plan holds ${FREE_LIMIT} items. You have ${n}.`],['spark','AI outfit ideas','Daily outfits built from your own closet.'],['cal','Outfit planner','Plan the week around the forecast.'],['eye','No ads','No sponsored fits or sponsored picks.']];
-  const lock = html => on ? html : `<div class="locked"><div aria-hidden="true" inert>${html}</div><button class="btn lime" data-act="premium-on">${ic('lock', 'sm')}Unlock with Premium</button></div>`;
+  const lock = html => on ? html : `<div class="locked"><div aria-hidden="true" inert>${html}</div><button class="btn lime" data-act="premium-on">${ic('lock', 'sm')}Unlock with Pro</button></div>`;
   const head = `<a class="btn sm ghost" href="#profile" style="margin-left:-10px">${ic('back', 'sm')}Profile</a>
   <section class="prem card">
-    <span class="pill">${ic('spark')}Premium${on ? ' · active' : ''}</span>
-    <h1>${on ? 'You\u2019re on Premium' : 'Get more from your closet'}</h1>
-    <p class="mut">${on ? (CLOUD ? 'Thanks for trying Premium.' : `Thanks for trying Premium. ${S.premium.plan === 'month' ? '$3.99 a month' : '$29.99 a year'} after the 7-day trial.`) : 'Unlimited closet, outfit ideas from what you already own, a weekly planner and no ads.'}</p>
-    ${on ? `<div class="row"><button class="btn" data-act="premium-off">${CLOUD ? 'Turn off Premium' : 'Cancel Premium'}</button></div>` : `
+    <span class="pill">${ic('spark')}Pro${on ? ' · active' : ''}</span>
+    <h1>${on ? 'You\u2019re on Pro' : 'Get more from your closet'}</h1>
+    <p class="mut">${on ? (CLOUD ? 'Thanks for trying Pro.' : `Thanks for trying Pro. ${S.premium.plan === 'month' ? '$3.99 a month' : '$29.99 a year'} after the 7-day trial.`) : 'Unlimited closet, outfit ideas from what you already own, a weekly planner and no ads.'}</p>
+    ${on ? `<div class="row"><button class="btn" data-act="premium-off">${CLOUD ? 'Turn off Pro' : 'Cancel Pro'}</button></div>` : `
     <div class="seg" role="group" aria-label="Billing" style="max-width:420px"><button data-act="plan" data-v="month" aria-pressed="${plan === 'month'}">$3.99 / month</button><button data-act="plan" data-v="year" aria-pressed="${plan === 'year'}">$29.99 / year <span class="xs">save 37%</span></button></div>
-    <div class="row"><button class="btn lime" data-act="premium-on">${ic('spark', 'sm')}${CLOUD ? 'Try Premium free' : 'Start 7-day free trial'}</button></div>`}
-    <p class="demo">${CLOUD ? '<b>EARLY ACCESS</b> Payments aren\u2019t switched on yet, so Premium is free for now.' : '<b>DEMO</b> No payment is taken. This only switches the prototype to Premium.'}</p>
+    <div class="row"><button class="btn lime" data-act="premium-on">${ic('spark', 'sm')}${CLOUD ? 'Try Pro free' : 'Start 7-day free trial'}</button></div>`}
+    <p class="demo">${CLOUD ? '<b>EARLY ACCESS</b> Payments aren\u2019t switched on yet, so Pro is free for now.' : '<b>DEMO</b> No payment is taken. This only switches the prototype to Pro.'}</p>
   </section>
   <div class="perks sec">${perks.map(([i, t, d]) => `<div class="card pad">${ic(i)}<b>${t}</b><small class="mut">${d}</small></div>`).join('')}</div>`;
   if (CLOUD && on) return head + aiIdeasHtml();
@@ -1674,10 +1691,10 @@ V.premium = () => {
   return head + `
   <section class="sec stack"><div class="row between"><h2>Outfit ideas for today</h2>${on ? `<button class="btn sm" data-act="shuffle">${ic('spark', 'sm')}New ideas</button>` : ''}</div>
     ${lock(`<div class="ideas">${ideas.map(o => `<div class="card pad stack" style="gap:8px">${outfitHtml(o)}<p class="small">${esc(o.why)}</p></div>`).join('')}</div>`)}
-    <p class="xs mut">${CLOUD ? 'With Premium, AI builds these from your own closet and the weather where you are.' : 'Simulated: picked by simple rules from your closet. A real version would use an AI model.'}</p></section>
+    <p class="xs mut">${CLOUD ? 'With Pro, AI builds these from your own closet and the weather where you are.' : 'Simulated: picked by simple rules from your closet. A real version would use an AI model.'}</p></section>
   <section class="sec stack"><h2>Plan your week</h2>
     ${lock(`<div class="plan">${FORECAST.map(([t, sky], k) => { const d = ago(-k); return `<div class="card pad stack" style="gap:8px"><div class="row between"><b>${k ? d.toLocaleDateString('en-US', {weekday:'short'}) : 'Today'}</b><span class="xs mut">${t}\u00b0 · ${sky}</span></div>${outfitHtml(outfitFor(k + 3, seed, t))}</div>`; }).join('')}</div>`)}
-    <p class="xs mut">${CLOUD ? 'Example week. Premium uses your real local forecast.' : 'Sample forecast. Jackets are added on days under 55\u00b0.'}</p></section>`;
+    <p class="xs mut">${CLOUD ? 'Example week. Pro uses your real local forecast.' : 'Sample forecast. Jackets are added on days under 55\u00b0.'}</p></section>`;
 };
 
 // Real outfit ideas: Claude picks from your closet, using your local forecast when you share a location.
@@ -1698,9 +1715,7 @@ function aiIdeasHtml() {
     ${ui.ideasErr ? `<div class="note" role="alert">${ic('info', 'sm')}<span style="flex:1">${esc(ui.ideasErr)}</span><button class="btn sm" data-act="ai-ideas">Try again</button></div>` : ''}
     ${A0?.ideas?.length ? `<div class="ideas">${A0.ideas.map(pieces).filter(o => o.items.length >= 2).map(o => `<div class="card pad stack" style="gap:8px">${outfitHtml(o)}<p class="small">${esc(o.why)}</p></div>`).join('')}</div>` : ''}
     ${A0 ? `<p class="xs mut">Made by AI from your closet${A0.weather ? ' and the forecast' : ''}, ${rel(A0.at)}. It only uses clothes you own.</p>` : ''}</section>
-  <section class="sec stack"><h2>Plan your week</h2>
-    ${A0?.week?.length ? `<div class="plan">${A0.week.map(o => { const d = days.get(o.date), pc = pieces(o); return pc.items.length < 2 ? '' : `<div class="card pad stack" style="gap:8px"><div class="row between"><b>${o.date === today() ? 'Today' : parseYmd(o.date).toLocaleDateString('en-US', {weekday:'short'})}</b>${d ? `<span class="xs mut">${d.hi}\u00b0 · ${esc(d.sky)}</span>` : ''}</div>${outfitHtml(pc)}<p class="xs mut">${esc(o.why)}</p></div>`; }).join('')}</div>`
-      : `<p class="small mut">${S.weatherLoc ? (ui.ideasBusy ? 'Planning\u2026' : 'Press New ideas to plan the week around the forecast.') : 'Share your location above and AI will plan the next five days around the forecast.'}</p>`}</section>`;
+  <section class="sec stack"><h2>Plan your week</h2><a class="card pad row" href="#planner" style="text-decoration:none">${ic('cal')}<span style="flex:1"><b>Weekly planner</b><br><small class="mut">Outfits for the next seven days, around the forecast and your plans.</small></span>${ic('next', 'sm')}</a></section>`;
 }
 async function loadForecast() {
   if (!CLOUD || !S.weatherLoc || ui.fcBusy) return;
@@ -1722,6 +1737,11 @@ function todayPick() {
   if (!CLOUD) {
     const seed = dayDiff(t, '2026-01-01') + (ui.tseed || 0), [hi, sky] = FORECAST[0], o = outfitFor(seed % 7, seed, hi);
     return {items:o.items, why:o.why, wx:{hi, lo:hi - 11, sky}, sample:true};
+  }
+  const pd = S.planner?.days?.[t];
+  if (isPremium() && pd?.itemIds?.length >= 2) {
+    const items = pd.itemIds.map(item).filter(i => i && !i.archivedAt);
+    if (items.length >= 2) return {items, why:pd.why, wx:pd.wx, planned:true};
   }
   const F = S.todayFit;
   if (!F || F.date !== t) return null;
@@ -1745,8 +1765,8 @@ function todayFitHtml() {
   if (ui.todayBusy || (CLOUD && !o && !ui.todayErr)) body = aiLoader('today', 'Picking today\u2019s fit from your closet');
   else if (ui.todayErr && !o) body = `<div class="note" role="alert">${ic('info', 'sm')}<span style="flex:1">${esc(ui.todayErr)}</span><button class="btn sm" data-act="today-again">Try again</button></div>`;
   else body = `${outfitHtml(o)}<p class="small">${esc(o.why)}${o.sample ? ' <span class="xs mut">(Demo: sample weather, picked by simple rules.)</span>' : ''}</p>
-    <div class="row"><button class="btn sm lime" data-act="wear-today">${ic('camera', 'sm')}Wear this</button><button class="btn sm" data-act="today-again">${ic('spark', 'sm')}Another idea</button></div>`;
-  return `<section class="card tfit" aria-label="Today\u2019s fit"><div class="tfit-head"><div><p class="eyebrow">Today\u2019s fit</p><h2>${o ? 'Picked from your closet' : 'Putting today\u2019s fit together'}</h2></div>${wxHtml}</div>
+    <div class="row"><button class="btn sm lime" data-act="wear-today">${ic('camera', 'sm')}Wear this</button>${o.planned ? `<a class="btn sm" href="#planner">${ic('cal', 'sm')}Open planner</a>` : `<button class="btn sm" data-act="today-again">${ic('spark', 'sm')}Another idea</button>`}</div>`;
+  return `<section class="card tfit" aria-label="Today\u2019s fit"><div class="tfit-head"><div><p class="eyebrow">Today\u2019s fit</p><h2>${o?.planned ? 'From your weekly planner' : o ? 'Picked from your closet' : 'Putting today\u2019s fit together'}</h2></div>${wxHtml}</div>
     ${body}
     ${ui.todayErr && o ? `<p class="xs" role="alert" style="color:var(--bad)">${esc(ui.todayErr)}</p>` : ''}</section>`;
 }
@@ -1766,6 +1786,7 @@ async function fetchToday() {
   ui.todayBusy = false; rerender();
 }
 A['today-again'] = () => { ui.todayErr = ''; if (CLOUD) fetchToday(); else { ui.tseed = (ui.tseed || 0) + 1; render(); } };
+A['wear-stale'] = el => { ui.planned = [el.dataset.id]; go('#post'); };
 A['wear-today'] = () => { const o = todayPick(); ui.planned = o ? o.items.map(i => i.id) : null; go('#post'); };
 
 async function fetchIdeas() {
@@ -1774,10 +1795,10 @@ async function fetchIdeas() {
   try {
     const closet = aiCloset();
     const days = (ui.fc || []).slice(0, 5).map((d, k) => ({...d, label:k ? parseYmd(d.date).toLocaleDateString('en-US', {weekday:'long'}) : 'Today'}));
-    const r = await CLOUD.ai('outfits', {closet, days, count:3});
+    const r = await CLOUD.ai('outfits', {closet, days:days.slice(0, 1), count:3, week:false});
     S.aiIdeas = {date:today(), at:new Date().toISOString(), ideas:r.ideas || [], week:r.week || [], weather:days.length > 0};
     save();
-  } catch (e) { ui.ideasErr = e.message || 'AI couldn\u2019t build outfits right now.'; }
+  } catch (e) { if (!onProError(e)) ui.ideasErr = e.message || 'AI couldn\u2019t build outfits right now.'; }
   ui.ideasBusy = false; rerender();
 }
 A['ai-ideas'] = () => { ui.ideasErr = ''; fetchIdeas(); };
@@ -1825,16 +1846,16 @@ A['shop-back'] = () => { if (history.length > 1) history.back(); else go('#today
 A['shop-buy'] = () => toast('Demo store. In the live app this is the brand\u2019s own checkout.');
 A.size = el => { el.parentElement.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === el)); };
 A.plan = el => { ui.plan = el.dataset.v; render(); };
-A['premium-on'] = () => { S.premium = {since:new Date().toISOString(), plan:ui.plan || 'year'}; save(); closeSheet(true); go('#premium'); render(); toast('Premium is on. Ads are gone.'); };
+A['premium-on'] = () => { S.premium = {since:new Date().toISOString(), plan:ui.plan || 'year'}; save(); closeSheet(true); go('#premium'); render(); toast('Pro is on. Ads are gone.'); };
 A['premium-off'] = async () => {
-  if (!await confirmBox({title:'Cancel Premium?', text:'You\u2019ll go back to the free plan with sponsored fits in your feed. Your closet and fits stay as they are.', ok:'Cancel Premium', danger:true})) return;
+  if (!await confirmBox({title:'Cancel Pro?', text:'You\u2019ll go back to the free plan with sponsored fits in your feed. Your closet and fits stay as they are.', ok:'Cancel Pro', danger:true})) return;
   S.premium = false; save(); render(); toast('Back on the free plan');
 };
 A.shuffle = () => { ui.seed = (ui.seed || 0) + 1; render(); };
 function closetFull() {
   if (isPremium() || activeItems(ME).length < FREE_LIMIT) return false;
-  sheet({title:'Your closet is full', small:true, body:`<p>The free plan holds ${FREE_LIMIT} items. Premium makes your closet unlimited, adds outfit ideas and removes ads.</p>`,
-    foot:`<button class="btn" data-act="close">Not now</button><a class="btn dark" href="#premium" data-act="close-then">See Premium</a>`});
+  sheet({title:'Your closet is full', small:true, body:`<p>The free plan holds ${FREE_LIMIT} items. Pro makes your closet unlimited, adds outfit ideas and removes ads.</p>`,
+    foot:`<button class="btn" data-act="close">Not now</button><a class="btn dark" href="#premium" data-act="close-then">See Pro</a>`});
   return true;
 }
 
@@ -1942,15 +1963,16 @@ async function enter(u) {
     ME = null; return;
   }
   ui = freshUi(); lastHash = null;
-  await hydrateCloud().catch(() => {});
+  await Promise.all([hydrateCloud().catch(() => {}), loadPro()]);
   render();
   if (!me().onboarded) { me().onboarded = true; save(); openOnboarding(); }
+  if (checkoutSession) { const sid = checkoutSession; checkoutSession = null; afterCheckout(sid); }
   clearInterval(pollT); pollT = setInterval(refresh, 30000);
 }
 A.reload = () => location.reload();
 function signedOut() {
   clearInterval(pollT); while (stack.length) closeSheet(true);
-  ME = null; S = null; CLOUD.setUser(null); imgCache.clear(); blobs.clear(); aiState.clear(); ui = freshUi();
+  ME = null; S = null; PRO = null; CLOUD.setUser(null); imgCache.clear(); blobs.clear(); aiState.clear(); ui = freshUi();
   AU = {mode:'in', email:'', err:'', msg:'', busy:false}; renderAuth();
 }
 // Pulls in friends' new fits, likes and comments. Skips while you're in the middle of something.
@@ -1988,7 +2010,13 @@ A['delete-account'] = async () => {
 window.addEventListener('beforeunload', e => { if (CLOUD && ME && CLOUD.pending()) { CLOUD.flush(S); e.preventDefault(); } });
 
 /* ---------- boot ---------- */
+let checkoutSession = null; // back from Stripe Checkout (?checkout=done&session_id=...)
 async function startCloud() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('checkout') === 'done') {
+    checkoutSession = qs.get('session_id') || '';
+    history.replaceState(null, '', location.pathname + (location.hash || '#premium'));
+  }
   $('#brandlist').innerHTML = BRANDS.map(b => `<option value="${esc(b)}">`).join('');
   let warned = false;
   CLOUD.onError(e => { console.warn(e); if (!warned) { warned = true; toast('Some changes haven\u2019t saved yet. Retrying\u2026', true); setTimeout(() => { warned = false; }, 20000); } });
@@ -2071,6 +2099,479 @@ document.addEventListener('keydown', e => {
   } else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); brandPick(inp, opts[cur].dataset.v); }
   else if (e.key === 'Escape') { e.stopPropagation(); brandList(inp, false); }
 }, true);
+
+/* ---------- Friday Looks Pro (live app): plan, checkout, planner, trips, Style DNA ----------
+   The server decides who has Pro (see supabase/functions/pro). PRO holds its answer:
+   {configured, pro, early, status, plan, periodEnd, trialEnd, cancelAtPeriodEnd, trialUsed, comped,
+    hasBilling, scansToday, scanLimit, vapidKey, prices, trialDays}. Until payments are set up
+   (or if the pro function can't be reached) everyone has Pro, as early access. */
+async function loadPro(sessionId) {
+  if (!CLOUD) return;
+  try {
+    PRO = await Promise.race([CLOUD.pro('status', sessionId ? {session_id:sessionId} : {}), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 9000))]);
+  } catch (e) {
+    console.warn('Friday Looks plan', e);
+    if (!PRO) PRO = {configured:false, pro:true, early:true, offline:true, scanLimit:null};
+  }
+}
+const longDay = iso => iso ? new Date(iso).toLocaleDateString('en-US', {month:'long', day:'numeric'}) : '';
+const PRO_TOOLS = [['planner','Weekly planner','cal','Plan the week around the forecast and your calendar, with a morning reminder.'],
+  ['trips','Packing lists','bag','Outfits and a checklist for any trip, all from your closet.'],
+  ['style','Style DNA','spark','A monthly read of your style, the gaps worth filling, and what goes with any piece.']];
+function proPitch(title, text) {
+  return `<section class="card pad stack prolock">${ic('lock')}<h2>${esc(title)}</h2><p class="mut">${esc(text)}</p>
+    <div class="row"><a class="btn lime" href="#premium">${ic('spark', 'sm')}See Pro</a></div></section>`;
+}
+function proSheet(text) {
+  sheet({title:'Part of Friday Looks Pro', small:true, body:`<p>${esc(text)}</p>`,
+    foot:`<button class="btn" data-act="close">Not now</button><a class="btn dark" href="#premium" data-act="close-then">See Pro</a>`});
+}
+// An AI call came back "Pro only": the plan may have changed since the app opened.
+function onProError(e) { if (e?.code !== 'pro') return false; loadPro().then(rerender); proSheet('This is part of Pro. Your plan may have just changed.'); return true; }
+const proBack = () => `<a class="btn sm ghost" href="#premium" style="margin-left:-10px">${ic('back', 'sm')}Pro</a>`;
+const proToolsRow = () => `<nav class="protools" aria-label="Pro tools">${PRO_TOOLS.map(([k, l, i]) => `<a class="chip" href="#${k}">${ic(i, 'sm')}${l}</a>`).join('')}</nav>`;
+
+function premiumCloud() {
+  const P = PRO || {}, on = isPremium(), plan = ui.plan || 'year', n = activeItems(ME).length;
+  const pr = P.prices || {month:3.99, year:29.99}, days = P.trialDays || 7;
+  const per = P.plan === 'year' ? 'year' : 'month', amt = money(pr[per]);
+  let line;
+  if (P.early) line = 'Payments aren\u2019t switched on yet, so every Pro feature is free during early access.';
+  else if (P.comped) line = 'Pro is on the house for your account. Enjoy.';
+  else if (on && P.status === 'past_due') line = 'Your last payment didn\u2019t go through. Update your card in Manage billing to keep Pro.';
+  else if (on && P.cancelAtPeriodEnd) line = `Pro is canceled and ends ${longDay(P.periodEnd)}. You won\u2019t be charged again.`;
+  else if (on && P.status === 'trialing') line = `Your free trial runs until ${longDay(P.trialEnd || P.periodEnd)}. Then it\u2019s ${amt} a ${per}, unless you cancel.`;
+  else if (on) line = `Renews ${longDay(P.periodEnd)} at ${amt} a ${per}.`;
+  else line = 'A weekly planner, packing lists, Style DNA, unlimited fit scans and an unlimited closet.';
+  const trial = !P.trialUsed;
+  const buy = P.configured && !on ? `
+    <div class="seg" role="group" aria-label="Billing" style="max-width:420px"><button data-act="plan" data-v="month" aria-pressed="${plan === 'month'}">${money(pr.month)} / month</button><button data-act="plan" data-v="year" aria-pressed="${plan === 'year'}">${money(pr.year)} / year <span class="xs">save ${Math.round((1 - pr.year / (pr.month * 12)) * 100)}%</span></button></div>
+    <div class="row"><button class="btn lime" data-act="pro-checkout" ${ui.payBusy ? 'disabled' : ''}>${ic('spark', 'sm')}${ui.payBusy ? 'Opening checkout\u2026' : trial ? `Start ${days}-day free trial` : 'Get Pro'}</button></div>
+    <p class="xs mut">${trial ? `Free for ${days} days, then ` : ''}${money(pr[plan])} a ${plan}. Cancel anytime in Manage billing.${trial ? ' You won\u2019t be charged if you cancel during the trial.' : ''} Payments are handled by Stripe.</p>` : '';
+  const manage = P.configured && P.hasBilling && !P.comped ? `<div class="row"><button class="btn" data-act="pro-portal" ${ui.payBusy ? 'disabled' : ''}>${ic('gear', 'sm')}${on ? 'Manage billing' : 'Billing history'}</button></div>
+    ${on ? '<p class="xs mut">Change your card, switch between monthly and yearly, see receipts or cancel. Opens Stripe.</p>' : ''}` : '';
+  const scans = P.scanLimit ? `Free plan: ${P.scanLimit} a day. You\u2019ve used ${Math.min(P.scansToday || 0, P.scanLimit)} today.` : 'Find the clothes in every fit with AI, as often as you like.';
+  const perks = [...PRO_TOOLS.map(([k, l, i, d]) => [i, l, d, '#' + k]), ['camera', 'Unlimited fit scans', scans, ''], ['hanger', 'Unlimited closet', `Free plan holds ${FREE_LIMIT} items. You have ${n}.`, '#closet']];
+  return `<a class="btn sm ghost" href="#profile" style="margin-left:-10px">${ic('back', 'sm')}Profile</a>
+  <section class="prem card">
+    <span class="pill">${ic('spark')}Pro${on ? (P.early ? ' · early access' : P.status === 'trialing' ? ' · trial' : ' · active') : ''}</span>
+    <h1>${on ? 'You\u2019re on Pro' : 'Get more from your closet'}</h1>
+    <p class="mut">${line}</p>
+    ${buy}${manage}
+    ${P.offline ? '<p class="xs mut">Couldn\u2019t check your plan just now, so everything is open. <button class="linkbtn" data-act="pro-refresh">Check again</button></p>' : ''}
+  </section>
+  <div class="perks sec">${perks.map(([i, t, d, h]) => h ? `<a class="card pad" href="${h}">${ic(i)}<b>${t}</b><small class="mut">${d}</small></a>` : `<div class="card pad">${ic(i)}<b>${t}</b><small class="mut">${d}</small></div>`).join('')}</div>
+  ${on ? aiIdeasHtml() : ''}`;
+}
+A['pro-checkout'] = async () => {
+  if (ui.payBusy) return;
+  ui.payBusy = true; render();
+  try {
+    const r = await CLOUD.pro('checkout', {plan:ui.plan || 'year', return_url:location.origin + location.pathname});
+    await CLOUD.flush(S);
+    location.href = r.url; return;
+  } catch (e) {
+    toast(e.message || 'Checkout couldn\u2019t open. Try again.', true);
+    if (e.code === 'has_pro') await loadPro();
+  }
+  ui.payBusy = false; render();
+};
+A['pro-portal'] = async () => {
+  if (ui.payBusy) return;
+  ui.payBusy = true; render();
+  try { const r = await CLOUD.pro('portal', {return_url:location.origin + location.pathname}); await CLOUD.flush(S); location.href = r.url; return; }
+  catch (e) { toast(e.message || 'Billing couldn\u2019t open. Try again.', true); }
+  ui.payBusy = false; render();
+};
+A['pro-refresh'] = async () => { PRO = null; await loadPro(); render(); };
+// Back from Stripe Checkout: confirm the subscription right away instead of waiting for the webhook.
+async function afterCheckout(sessionId) {
+  await loadPro(sessionId);
+  for (let i = 0; i < 4 && !isPremium(); i++) { await new Promise(r => setTimeout(r, 2500)); await loadPro(sessionId); }
+  render();
+  toast(isPremium() ? (PRO.status === 'trialing' ? 'Welcome to Pro. Your free trial has started.' : 'Welcome to Pro') : 'Payment is still processing. Pro turns on in a minute.', !isPremium());
+}
+
+/* --- Weekly planner (Pro) --- */
+const planDays = () => [...Array(7)].map((_, i) => ymd(ago(-i)));
+function plannerData() {
+  if (!S.planner || typeof S.planner !== 'object' || !S.planner.days) S.planner = {days:{}};
+  const keep = ymd(ago(1));
+  for (const d of Object.keys(S.planner.days)) if (d < keep) delete S.planner.days[d];
+  return S.planner;
+}
+const weekday = d => d === today() ? 'Today' : dayDiff(d, today()) === 1 ? 'Tomorrow' : parseYmd(d).toLocaleDateString('en-US', {weekday:'long'});
+V.planner = () => {
+  const head = `${proBack()}<h1 style="margin-top:6px">Weekly planner</h1><p class="mut">Plan a week of fits around the forecast and what\u2019s on, all from your own closet.</p>`;
+  if (!CLOUD) return head + `<div class="empty" style="margin-top:16px"><h3>Part of the live app</h3><p>The planner uses AI, so it works when you\u2019re signed in to Friday Looks.</p></div>`;
+  if (!isPremium()) return head + `<div style="margin-top:16px">${proPitch('Plan your week with Pro', 'Pick outfits for the next seven days around the weather and your plans, then get this morning\u2019s fit as a reminder.')}</div>`;
+  if (activeItems(ME).length < 3) return head + `<div class="empty" style="margin-top:16px"><h3>Add a few more pieces</h3><p>The planner needs at least 3 items in your closet.</p><a class="btn" href="#closet">Go to closet</a></div>`;
+  if (S.weatherLoc && !ui.fc && !ui.fcBusy && !ui.fcErr) setTimeout(loadForecast);
+  const P = plannerData(), fc = new Map((ui.fc || []).map(d => [d.date, d])), busySet = ui.planBusy || new Set();
+  const planned = planDays().filter(d => P.days[d]?.itemIds?.length).length;
+  const cards = planDays().map(d => {
+    const day = P.days[d] || {}, w = fc.get(d) || day.wx, items = (day.itemIds || []).map(item).filter(i => i && !i.archivedAt);
+    const body = busySet.has(d) ? `<p class="small mut">${ic('spark', 'sm')} Planning\u2026</p>`
+      : items.length >= 2 ? `${outfitHtml({items})}<p class="xs mut">${esc(day.why || '')}</p>` : '<p class="small mut">Not planned yet.</p>';
+    return `<div class="card pad stack pday ${d === today() ? 'is-today' : ''}" style="gap:8px">
+      <div class="row between"><b>${weekday(d)}${day.locked ? ` <span class="xs mut">${ic('lock', 'sm')}</span>` : ''}</b><span class="xs mut">${w ? `${w.hi}\u00b0 · ${esc(w.sky)}` : fmtDay(d)}</span></div>
+      <label><span class="sr">Plans for ${weekday(d)}</span><input class="pin" type="text" data-on="plan-event" data-d="${d}" value="${esc(day.event || '')}" maxlength="60" placeholder="What\u2019s on? Work, dinner, gym\u2026"></label>
+      ${body}
+      <div class="row" style="gap:4px">${items.length >= 2 ? `<button class="btn sm" data-act="plan-swap" data-d="${d}" ${ui.planBusy ? 'disabled' : ''}>${ic('spark', 'sm')}Swap</button><button class="btn sm ghost" data-act="plan-lock" data-d="${d}" aria-pressed="${!!day.locked}">${day.locked ? 'Unlock' : 'Keep'}</button>${d === today() ? `<button class="btn sm lime" data-act="plan-wear">${ic('camera', 'sm')}Wear this</button>` : ''}`
+        : `<button class="btn sm" data-act="plan-swap" data-d="${d}" ${ui.planBusy ? 'disabled' : ''}>${ic('spark', 'sm')}Plan this day</button>`}</div>
+    </div>`;
+  }).join('');
+  const where = `<div class="note">${ic('sun', 'sm')}<span style="flex:1">${S.weatherLoc ? (ui.fcErr ? esc(ui.fcErr) : ui.fc ? 'Using your local 7-day forecast.' : 'Checking the forecast\u2026') : 'Share your location once so the planner dresses you for the real weather.'}</span>${S.weatherLoc ? '' : '<button class="btn sm" data-act="use-location">Use my location</button>'}</div>`;
+  return head + `<div class="row" style="margin-top:14px">
+      <button class="btn lime" data-act="plan-week" ${ui.planBusy ? 'disabled' : ''}>${ic('spark', 'sm')}${planned ? 'Re-plan the week' : 'Plan my week'}</button>
+      <button class="btn" data-act="plan-ics">${ic('cal', 'sm')}Add plans from a calendar file</button></div>
+    <p class="xs mut" style="margin-top:6px">Type what\u2019s on each day, or add a calendar file (.ics) from Google Calendar, Apple Calendar or Outlook. Only event titles for the next 7 days are used, and the file stays on your device. Days you mark Keep stay as they are when you re-plan.</p>
+    <div style="margin-top:12px">${where}</div>
+    ${ui.planBusy ? `<div style="margin-top:12px">${aiLoader('plan', 'AI is planning your week from your closet')}</div>` : ''}
+    ${ui.planErr ? `<div class="note" role="alert" style="margin-top:12px">${ic('info', 'sm')}<span style="flex:1">${esc(ui.planErr)}</span><button class="btn sm" data-act="plan-week">Try again</button></div>` : ''}
+    <div class="plan" style="margin-top:12px">${cards}</div>
+    <section class="sec">${reminderCard()}</section>`;
+};
+async function planWeek(dates, swap) {
+  if (!CLOUD || ui.planBusy || !dates.length) return;
+  const P = plannerData();
+  ui.planBusy = new Set(dates); ui.planErr = ''; aiStart.set('plan', Date.now()); rerender();
+  try {
+    const fc = new Map((ui.fc || []).map(d => [d.date, d]));
+    const days = dates.map(d => ({...(fc.get(d) || {}), date:d, label:weekday(d), event:P.days[d]?.event || ''}));
+    // Outfits already decided: the rest of the week, and when swapping, the one being replaced.
+    const keep = planDays().filter(d => (swap || !dates.includes(d)) && P.days[d]?.itemIds?.length >= 2).map(d => ({date:d, itemIds:P.days[d].itemIds}));
+    const r = await CLOUD.ai('plan', {closet:aiCloset(), days, keep});
+    if (!r.week?.length) throw new Error('AI couldn\u2019t plan those days this time. Try again.');
+    for (const o of r.week) {
+      const w = fc.get(o.date);
+      P.days[o.date] = {...(P.days[o.date] || {}), itemIds:o.itemIds, why:o.why, wx:w ? {hi:w.hi, lo:w.lo, sky:w.sky} : null, at:new Date().toISOString()};
+    }
+    save();
+  } catch (e) { if (!onProError(e)) ui.planErr = e.message || 'AI couldn\u2019t plan your week right now.'; }
+  ui.planBusy = null; rerender();
+}
+A['plan-week'] = () => { const P = plannerData(); planWeek(planDays().filter(d => !P.days[d]?.locked)); };
+A['plan-swap'] = el => planWeek([el.dataset.d], true);
+A['plan-lock'] = el => { const P = plannerData(), d = el.dataset.d; P.days[d] = {...(P.days[d] || {}), locked:!P.days[d]?.locked}; save(); render(); };
+A['plan-wear'] = () => { const d = plannerData().days[today()]; ui.planned = d?.itemIds || null; go('#post'); };
+H['plan-event'] = el => { const P = plannerData(), d = el.dataset.d; P.days[d] = {...(P.days[d] || {}), event:el.value.slice(0, 60)}; save(); };
+A['plan-ics'] = () => {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.ics,text/calendar';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (f.size > 8e6) { toast('That calendar file is too big. Export a single calendar instead.', true); return; }
+    const evs = icsEvents(await f.text(), planDays());
+    const P = plannerData(); let n = 0;
+    for (const d of planDays()) {
+      const t = evs.get(d); if (!t?.length) continue;
+      P.days[d] = {...(P.days[d] || {}), event:t.slice(0, 3).join(', ').slice(0, 60)}; n++;
+    }
+    save(); render();
+    toast(n ? `Added plans for ${plural(n, 'day')} from your calendar` : 'No events in the next 7 days in that file.', !n);
+  };
+  inp.click();
+};
+/* Reads an iCalendar (.ics) file: event titles per day for the given dates.
+   Handles all-day and timed events, multi-day events and simple repeats (daily, weekly, monthly, yearly). */
+function icsEvents(text, dates) {
+  const want = new Set(dates), first = dates[0], last = dates[dates.length - 1], out = new Map();
+  const add = (d, t) => { if (!want.has(d)) return; const a = out.get(d) || []; if (!a.includes(t)) a.push(t); out.set(d, a); };
+  const lines = text.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+  const dateOf = (v, params) => {
+    const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/); if (!m) return null;
+    if (m[7]) return ymd(new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]))); // UTC time: the day where you are
+    return `${m[1]}-${m[2]}-${m[3]}`;
+  };
+  let ev = null;
+  for (const raw of lines) {
+    if (raw === 'BEGIN:VEVENT') { ev = {}; continue; }
+    if (raw === 'END:VEVENT') {
+      if (ev?.start && ev.title && ev.status !== 'CANCELLED') {
+        let len = 1;
+        if (ev.end) { len = Math.max(1, dayDiff(ev.end, ev.start) + (ev.allDay ? 0 : 1)); if (ev.allDay && len < 1) len = 1; }
+        len = Math.min(len, 31);
+        const span = s => { for (let i = 0; i < len; i++) add(ymd(new Date(parseYmd(s).getTime() + i * 864e5 + 3600e3)), ev.title); };
+        if (!ev.rrule) span(ev.start);
+        else {
+          const r = Object.fromEntries(ev.rrule.split(';').map(p => p.split('=')));
+          const every = Math.max(1, +r.INTERVAL || 1), until = r.UNTIL ? dateOf(r.UNTIL) : null, count = +r.COUNT || 0;
+          const days = r.BYDAY ? r.BYDAY.split(',').map(x => ['SU','MO','TU','WE','TH','FR','SA'].indexOf(x.slice(-2))) : null;
+          const s0 = parseYmd(ev.start); let n = 0;
+          for (let d = new Date(s0); ymd(d) <= last && n < 3000; d.setDate(d.getDate() + 1)) {
+            const k = ymd(d); if (until && k > until) break;
+            const diff = dayDiff(k, ev.start);
+            let hit = false;
+            if (r.FREQ === 'DAILY') hit = diff % every === 0;
+            else if (r.FREQ === 'WEEKLY') hit = Math.floor(((s0.getDay() + 6) % 7 + diff) / 7) % every === 0 && (days ? days.includes(d.getDay()) : d.getDay() === s0.getDay());
+            else if (r.FREQ === 'MONTHLY') hit = d.getDate() === s0.getDate() && ((d.getFullYear() - s0.getFullYear()) * 12 + d.getMonth() - s0.getMonth()) % every === 0;
+            else if (r.FREQ === 'YEARLY') hit = d.getDate() === s0.getDate() && d.getMonth() === s0.getMonth();
+            if (!hit) continue;
+            n++; if (count && n > count) break;
+            if (!(ev.ex || []).includes(k) && k >= first) span(k);
+          }
+        }
+      }
+      ev = null; continue;
+    }
+    if (!ev) continue;
+    const i = raw.indexOf(':'); if (i < 0) continue;
+    const [name, ...params] = raw.slice(0, i).split(';'), val = raw.slice(i + 1);
+    if (name === 'SUMMARY') ev.title = val.replace(/\\([,;\\])/g, '$1').replace(/\\n/gi, ' ').trim().slice(0, 40);
+    else if (name === 'DTSTART') { ev.start = dateOf(val, params); ev.allDay = params.includes('VALUE=DATE') || /^\d{8}$/.test(val); }
+    else if (name === 'DTEND') ev.end = dateOf(val, params);
+    else if (name === 'RRULE') ev.rrule = val;
+    else if (name === 'EXDATE') (ev.ex ||= []).push(...val.split(',').map(v => dateOf(v)).filter(Boolean));
+    else if (name === 'STATUS') ev.status = val;
+  }
+  return out;
+}
+
+/* --- Morning reminder (Web Push) --- */
+const pushable = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function checkPush() {
+  if (!pushable()) { ui.pushState = 'unsupported'; return; }
+  if (Notification.permission === 'denied') { ui.pushState = 'denied'; return; }
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    ui.pushState = reg && await reg.pushManager.getSubscription() ? 'on' : 'off';
+  } catch (e) { ui.pushState = 'off'; }
+}
+function reminderCard() {
+  const u = me();
+  if (CLOUD && ui.pushState === undefined) { ui.pushState = 'checking'; checkPush().then(rerender); }
+  const st = ui.pushState, pro = isPremium();
+  const what = pro ? 'Each morning you get the outfit from your planner (or a nudge to take your fit check if nothing is planned).' : 'A gentle nudge each morning to take your fit check. With Pro, it\u2019s the outfit from your weekly planner.';
+  let push = '';
+  if (!CLOUD) push = '<div class="note">' + ic('info', 'sm') + '<span>The demo can\u2019t send notifications, so the reminder only shows on the Today screen.</span></div>';
+  else if (st === 'unsupported') push = `<div class="note">${ic('info', 'sm')}<span>${isIOS() && !isStandalone() ? 'On iPhone, add Friday Looks to your home screen first (Share, then Add to Home Screen), open it from there, and turn on notifications here.' : 'This browser can\u2019t show notifications, so the reminder shows on the Today screen instead.'}</span></div>`;
+  else if (st === 'denied') push = `<div class="note">${ic('info', 'sm')}<span>Notifications are blocked for Friday Looks in this browser. Allow them in the site settings, then come back here.</span></div>`;
+  else if (st === 'on') push = `<div class="row"><span class="small" style="flex:1">${ic('check', 'sm')} Notifications are on for this device.</span><button class="btn sm" data-act="push-test" ${ui.pushBusy ? 'disabled' : ''}>Send a test</button><button class="btn sm ghost" data-act="push-off" ${ui.pushBusy ? 'disabled' : ''}>Turn off</button></div>`;
+  else if (st === 'off') push = `<div class="row"><button class="btn sm lime" data-act="push-on" ${ui.pushBusy ? 'disabled' : ''}>${ic('bell', 'sm')}Turn on notifications</button><span class="xs mut" style="flex:1 1 200px">Your browser will ask first. Only this device gets them.</span></div>`;
+  return `<div class="card pad stack" id="reminder"><h2>Morning reminder</h2><p class="small mut">${what}</p>
+    <label class="sw"><input type="checkbox" data-on="set" data-k="reminderOn" ${u.reminderOn ? 'checked' : ''}><span>Remind me every morning</span></label>
+    <label class="f">Reminder time<input id="remtime" type="time" data-on="rem-time" value="${esc(u.reminderTime)}" ${u.reminderOn ? '' : 'disabled'}></label>
+    ${push}</div>`;
+}
+const b64u = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+A['push-on'] = async () => {
+  ui.pushBusy = true; rerender();
+  try {
+    if (await Notification.requestPermission() !== 'granted') { ui.pushState = Notification.permission === 'denied' ? 'denied' : 'off'; throw new Error('Notifications weren\u2019t allowed.'); }
+    if (!PRO?.vapidKey) await loadPro();
+    if (!PRO?.vapidKey) throw new Error('Reminders aren\u2019t set up on the server yet.');
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64u(PRO.vapidKey)});
+    await CLOUD.pro('push_on', {sub:sub.toJSON(), tz:Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'});
+    if (!me().reminderOn) { me().reminderOn = true; save(); }
+    ui.pushState = 'on'; toast(`You\u2019ll get a reminder at ${fmtTime(me().reminderTime)}`);
+  } catch (e) { toast(e.message || 'Notifications couldn\u2019t be turned on.', true); }
+  ui.pushBusy = false; rerender();
+};
+A['push-off'] = async () => {
+  ui.pushBusy = true; rerender();
+  try {
+    const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+    if (sub) { await CLOUD.pro('push_off', {endpoint:sub.endpoint}).catch(() => {}); await sub.unsubscribe(); }
+    ui.pushState = 'off'; toast('Notifications are off for this device');
+  } catch (e) { toast('Couldn\u2019t turn notifications off. Try again.', true); }
+  ui.pushBusy = false; rerender();
+};
+A['push-test'] = async () => {
+  ui.pushBusy = true; rerender();
+  try { await CLOUD.flush(S); await CLOUD.pro('push_test'); toast('Test sent. It should pop up in a few seconds.'); }
+  catch (e) { toast(e.message || 'The test couldn\u2019t be sent.', true); }
+  ui.pushBusy = false; rerender();
+};
+
+/* --- Packing lists (Pro) --- */
+const trip = id => (S.trips || []).find(t => t.id === id);
+const tripDates = t => `${fmtDay(t.start)}${t.end !== t.start ? ` \u2013 ${fmtDay(t.end)}` : ''} · ${plural(dayDiff(t.end, t.start) + 1, 'day')}`;
+const packKeys = t => t.plan ? [...t.plan.pack.map(i => 'i:' + i).filter(k => item(k.slice(2))), ...t.plan.extras.map(x => 'x:' + x)] : [];
+V.trips = () => {
+  const head = `${proBack()}<div class="row between" style="align-items:flex-end;margin-top:6px"><div><h1>Packing lists</h1><p class="mut">Tell us where and when. Get outfits for each day and a checklist, all from your closet.</p></div>
+    ${CLOUD && isPremium() ? `<button class="btn lime" data-act="trip-new">${ic('plus', 'sm')}New trip</button>` : ''}</div>`;
+  if (!CLOUD) return head + `<div class="empty" style="margin-top:16px"><h3>Part of the live app</h3><p>Packing lists use AI, so they work when you\u2019re signed in to Friday Looks.</p></div>`;
+  if (!isPremium()) return head + `<div style="margin-top:16px">${proPitch('Pack smarter with Pro', 'Outfits for every day of a trip, fitted to the forecast and your plans, plus a checklist so nothing gets left behind.')}</div>`;
+  const list = [...(S.trips || [])].sort((a, b) => (a.end < today()) - (b.end < today()) || a.start.localeCompare(b.start));
+  if (!list.length) return head + `<div class="empty" style="margin-top:16px"><h3>No trips yet</h3><p>Going somewhere? Add the place and dates and AI packs from your own closet.</p><button class="btn lime" data-act="trip-new">${ic('plus', 'sm')}New trip</button></div>`;
+  return head + `<div class="list" style="margin-top:16px">${list.map(t => { const k = packKeys(t), done = k.filter(x => (t.checked || []).includes(x)).length;
+    return `<a class="li card" href="#trip-${t.id}" style="text-decoration:none"><span class="th"><div class="ph">${ic('bag')}</div></span><span class="tx"><b>${esc(t.place.name)}</b><small>${tripDates(t)}${t.end < today() ? ' · past' : ''}</small></span><span class="small mut">${t.plan ? `${done} of ${k.length} packed` : ui.tripBusy === t.id ? 'Packing\u2026' : 'Not packed yet'}</span></a>`; }).join('')}</div>`;
+};
+V.trip = ({id}) => {
+  const t = trip(id);
+  if (!t) return notFound('That trip isn\u2019t here anymore.');
+  if (!isPremium()) return V.trips();
+  const back = `<a class="btn sm ghost" href="#trips" style="margin-left:-10px">${ic('back', 'sm')}Packing lists</a>`;
+  const head = `${back}<h1 style="margin-top:6px">${esc(t.place.name)}</h1><p class="mut">${esc(t.place.area)}${t.place.area ? ' · ' : ''}${tripDates(t)}</p>${t.notes ? `<p class="small" style="margin-top:6px">${esc(t.notes)}</p>` : ''}`;
+  const actions = `<div class="row" style="margin-top:12px"><button class="btn sm" data-act="trip-make" data-id="${t.id}" ${ui.tripBusy ? 'disabled' : ''}>${ic('spark', 'sm')}${t.plan ? 'Pack again' : 'Pack for this trip'}</button><button class="btn sm" data-act="trip-edit" data-id="${t.id}">${ic('edit', 'sm')}Edit trip</button><button class="btn sm bad" data-act="trip-del" data-id="${t.id}">${ic('trash', 'sm')}Delete</button></div>`;
+  if (ui.tripBusy === t.id) return head + actions + `<div style="margin-top:14px">${aiLoader('trip' + t.id, `AI is packing for ${t.place.name} from your closet`)}</div>`;
+  const err = ui.tripErr && ui.tripErrId === t.id ? `<div class="note" role="alert" style="margin-top:12px">${ic('info', 'sm')}<span style="flex:1">${esc(ui.tripErr)}</span><button class="btn sm" data-act="trip-make" data-id="${t.id}">Try again</button></div>` : '';
+  if (!t.plan) return head + actions + err;
+  const P = t.plan, ch = new Set(t.checked || []), keys = packKeys(t), done = keys.filter(k => ch.has(k)).length;
+  const row = (k, pic, label, sub) => `<label class="li packrow ${ch.has(k) ? 'done' : ''}"><input type="checkbox" data-on="trip-check" data-id="${t.id}" data-k="${esc(k)}" ${ch.has(k) ? 'checked' : ''}>${pic}<span class="tx"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+  const clothes = P.pack.map(item).filter(Boolean);
+  return head + actions + err + `
+  ${P.weatherNote ? `<div class="note" style="margin-top:14px">${ic('sun', 'sm')}<span>${esc(P.weatherNote)}</span></div>` : ''}
+  <section class="sec card pad stack"><div class="row between"><h2>Packing list</h2><span class="small mut">${done} of ${keys.length} packed</span></div>
+    <div class="tr" style="height:6px;border-radius:9px;background:var(--soft);overflow:hidden"><i style="display:block;height:100%;width:${keys.length ? done / keys.length * 100 : 0}%;background:#fff"></i></div>
+    <h3>Clothes (${clothes.length})</h3><div class="list">${clothes.map(i => row('i:' + i.id, `<span class="th">${itemPic(i)}</span>`, esc(itemTitle(i)), esc(i.category))).join('')}</div>
+    ${P.extras.length ? `<h3>Don\u2019t forget</h3><div class="list">${P.extras.map(x => row('x:' + x, '', esc(x), '')).join('')}</div>` : ''}
+    ${P.tip ? `<p class="small mut">${ic('spark', 'sm')} ${esc(P.tip)}</p>` : ''}</section>
+  <section class="sec stack"><h2>Outfits, day by day</h2><div class="plan">${P.days.map(o => { const items = o.itemIds.map(item).filter(Boolean); return items.length < 2 ? '' : `<div class="card pad stack" style="gap:8px"><div class="row between"><b>${parseYmd(o.date).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'})}</b>${o.wx ? `<span class="xs mut">${o.wx.hi}\u00b0 · ${esc(o.wx.sky)}</span>` : ''}</div>${outfitHtml({items})}<p class="xs mut">${esc(o.why)}</p></div>`; }).join('')}</div>
+    <p class="xs mut">Made by AI from your closet${P.days.some(o => o.wx) ? ' and the forecast' : ''}, ${rel(P.at)}. Days too far ahead for a forecast use the usual weather there.</p></section>`;
+};
+let TR = null; // trip draft
+function openTripSheet(t) {
+  TR = t ? {id:t.id, q:t.place.name, results:null, place:t.place, start:t.start, end:t.end, notes:t.notes || '', err:''} : {id:null, q:'', results:null, place:null, start:ymd(ago(-7)), end:ymd(ago(-10)), notes:'', err:''};
+  sheet({title:t ? 'Edit trip' : 'New trip'});
+  drawTripSheet();
+}
+function drawTripSheet() {
+  const d = TR;
+  setSheet(`<div class="stack">
+    <label class="f">Where to?<span class="row" style="gap:6px;flex-wrap:nowrap"><input id="tr-q" type="search" data-on="tr" data-k="q" value="${esc(d.q)}" placeholder="City or place" autocomplete="off" style="flex:1"><button class="btn sm" data-act="tr-search">${ic('search', 'sm')}Find</button></span></label>
+    ${d.place ? `<div class="note">${ic('check', 'sm')}<span style="flex:1"><b>${esc(d.place.name)}</b> <span class="mut">${esc(d.place.area)}</span></span></div>` : ''}
+    ${d.results ? (d.results.length ? `<div class="list">${d.results.map((p, i) => `<button class="li" data-act="tr-pick" data-i="${i}" style="text-align:left"><span class="tx"><b>${esc(p.name)}</b><small>${esc(p.area)}</small></span></button>`).join('')}</div>` : '<p class="small mut">No places found. Try another spelling.</p>') : ''}
+    <div class="two"><label class="f">First day<input id="tr-start" type="date" data-on="tr" data-k="start" value="${esc(d.start)}" min="${today()}"></label>
+    <label class="f">Last day<input id="tr-end" type="date" data-on="tr" data-k="end" value="${esc(d.end)}" min="${today()}"></label></div>
+    <label class="f">What\u2019s the trip? <small>Optional</small><textarea id="tr-notes" data-on="tr" data-k="notes" maxlength="300" placeholder="A wedding on Saturday, lots of walking, carry-on only\u2026">${esc(d.notes)}</textarea></label>
+    <p class="xs mut">The place, dates and these notes go to Claude (by Anthropic) with your closet list to plan outfits. Trips are up to 14 days.</p>
+    ${d.err ? `<p class="small" role="alert" style="color:var(--bad)">${esc(d.err)}</p>` : ''}</div>`,
+    `<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="tr-save">${d.id ? 'Save and pack again' : 'Pack for this trip'}</button>`);
+}
+H.tr = el => { TR[el.dataset.k] = el.value; if (el.dataset.k === 'q') TR.place = null; };
+A['tr-search'] = async () => {
+  const q = TR.q.trim(); if (q.length < 2) { TR.err = 'Type a place to search for.'; drawTripSheet(); return; }
+  TR.err = '';
+  try { TR.results = await CLOUD.places(q); } catch (e) { TR.err = e.message; TR.results = null; }
+  drawTripSheet();
+};
+A['tr-pick'] = el => { TR.place = TR.results[+el.dataset.i]; TR.q = TR.place.name; TR.results = null; drawTripSheet(); };
+A['tr-save'] = () => {
+  const d = TR;
+  if (!d.place) { d.err = 'Search for the place and pick it from the list.'; drawTripSheet(); return; }
+  if (!d.start || !d.end || d.end < d.start) { d.err = 'Pick a first and last day, with the last day on or after the first.'; drawTripSheet(); return; }
+  if (dayDiff(d.end, d.start) > 13) { d.err = 'Trips can be up to 14 days.'; drawTripSheet(); return; }
+  if (d.end < today()) { d.err = 'That trip is already over. Pick upcoming dates.'; drawTripSheet(); return; }
+  S.trips ||= [];
+  let t = d.id && trip(d.id);
+  if (t) Object.assign(t, {place:d.place, start:d.start, end:d.end, notes:d.notes.trim()});
+  else { t = {id:uid('t'), place:d.place, start:d.start, end:d.end, notes:d.notes.trim(), plan:null, checked:[], at:new Date().toISOString()}; S.trips.push(t); }
+  S.trips = S.trips.slice(-30);
+  save(); closeSheet(true); go('#trip-' + t.id); makeTrip(t);
+};
+async function makeTrip(t) {
+  if (!CLOUD || ui.tripBusy) return;
+  ui.tripBusy = t.id; ui.tripErr = ''; aiStart.set('trip' + t.id, Date.now()); rerender();
+  try {
+    let days = [];
+    const max = ymd(ago(-15)); // the forecast reaches about 16 days out
+    if (t.start <= max) days = await CLOUD.forecast(t.place.lat, t.place.lon, t.start < today() ? today() : t.start, t.end < max ? t.end : max).catch(() => []);
+    const r = await CLOUD.ai('pack', {closet:aiCloset(), place:[t.place.name, t.place.area].filter(Boolean).join(', '), start:t.start, end:t.end, days, notes:t.notes});
+    const wx = new Map(days.map(d => [d.date, {hi:d.hi, lo:d.lo, sky:d.sky}]));
+    const cur = trip(t.id);
+    if (cur) { cur.plan = {at:new Date().toISOString(), weatherNote:r.weatherNote, tip:r.tip, days:(r.days || []).map(o => ({...o, wx:wx.get(o.date) || null})), pack:r.pack || [], extras:r.extras || []}; cur.checked = []; save(); }
+  } catch (e) { if (!onProError(e)) { ui.tripErr = e.message || 'AI couldn\u2019t pack for this trip right now.'; ui.tripErrId = t.id; } }
+  ui.tripBusy = null; rerender();
+}
+A['trip-new'] = () => openTripSheet(null);
+A['trip-edit'] = el => openTripSheet(trip(el.dataset.id));
+A['trip-make'] = el => { const t = trip(el.dataset.id); if (t) makeTrip(t); };
+A['trip-del'] = async el => {
+  const t = trip(el.dataset.id); if (!t) return;
+  if (!await confirmBox({title:'Delete this trip?', text:`Your packing list for ${t.place.name} will be removed. Your closet stays as it is.`, ok:'Delete', danger:true})) return;
+  S.trips = S.trips.filter(x => x !== t); save(); go('#trips'); toast('Trip deleted');
+};
+H['trip-check'] = el => {
+  const t = trip(el.dataset.id); if (!t) return;
+  const k = el.dataset.k, s = new Set(t.checked || []);
+  el.checked ? s.add(k) : s.delete(k); t.checked = [...s]; save(); render();
+};
+
+/* --- Style DNA and "what goes with this" (Pro) --- */
+const COLOR_MAP = {navy:'#1f2a44', cream:'#f1e9d2', offwhite:'#f4f1e8', ivory:'#f6f1e1', beige:'#d9c4a3', tan:'#c8a27a', camel:'#c19a6b', khaki:'#c3b091', olive:'#6b6b2a', charcoal:'#36454f', burgundy:'#6d1a2a', maroon:'#6d1a2a', denim:'#3d5a80', lightblue:'#a9c6e8', heathergray:'#9a9a9a', heathergrey:'#9a9a9a', multi:'linear-gradient(135deg,#e66,#fc6,#6c9,#69f)', multicolor:'linear-gradient(135deg,#e66,#fc6,#6c9,#69f)', pattern:'repeating-linear-gradient(45deg,#777 0 4px,#bbb 4px 8px)'};
+function cssColor(name) {
+  const k = (name || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (!k) return '#555';
+  if (COLOR_MAP[k]) return COLOR_MAP[k];
+  if (window.CSS?.supports?.('color', k)) return k;
+  const last = (name || '').toLowerCase().split(/[\s/-]+/).filter(Boolean).pop() || '';
+  return COLOR_MAP[last] || (window.CSS?.supports?.('color', last) ? last : '#555');
+}
+function colorRows(items) {
+  const m = new Map();
+  for (const i of items) { const c = (i.color || '').trim(); if (!c) continue; const k = c.toLowerCase(); const e = m.get(k) || {c, n:0}; e.n++; m.set(k, e); }
+  return [...m.values()].sort((a, b) => b.n - a.n);
+}
+V.style = () => {
+  const head = `${proBack()}<h1 style="margin-top:6px">Style DNA</h1><p class="mut">A monthly read of how you dress, from what you own and actually wear.</p>`;
+  if (!CLOUD) return head + `<div class="empty" style="margin-top:16px"><h3>Part of the live app</h3><p>Style DNA uses AI, so it works when you\u2019re signed in to Friday Looks.</p></div>`;
+  if (!isPremium()) return head + `<div style="margin-top:16px">${proPitch('Meet your Style DNA with Pro', 'Each month, AI reads your closet and wear history: your signature pieces, the colors you reach for, the gaps worth filling, and what goes with any piece you own.')}</div>`;
+  const act = activeItems(ME);
+  if (act.length < 5) return head + `<div class="empty" style="margin-top:16px"><h3>Add a few more pieces</h3><p>Style DNA needs at least 5 items in your closet. You have ${act.length}.</p><a class="btn" href="#closet">Go to closet</a></div>`;
+  const D = S.styleDna, month = today().slice(0, 7);
+  if ((!D || D.month !== month) && !ui.styleBusy && !ui.styleErr) setTimeout(fetchStyle);
+  const cols = colorRows(act), total = cols.reduce((s, c) => s + c.n, 0) || 1;
+  const palette = cols.length ? `<div class="palette" aria-hidden="true">${cols.slice(0, 8).map(c => `<i style="flex:${c.n};background:${cssColor(c.c)}" title="${esc(c.c)}"></i>`).join('')}</div>
+    <p class="xs mut">${cols.slice(0, 5).map(c => `${esc(c.c)} ${Math.round(c.n / total * 100)}%`).join(' · ')}</p>` : '';
+  let body;
+  if (ui.styleBusy || (!D && !ui.styleErr)) body = aiLoader('style', 'AI is reading your closet');
+  else if (ui.styleErr && !D) body = `<div class="note" role="alert">${ic('info', 'sm')}<span style="flex:1">${esc(ui.styleErr)}</span><button class="btn sm" data-act="style-again">Try again</button></div>`;
+  else {
+    const sig = (D.signature || []).map(item).filter(i => i && !i.archivedAt);
+    body = `<section class="card pad stack dna"><p class="eyebrow">${new Date(D.at).toLocaleDateString('en-US', {month:'long', year:'numeric'})}</p><h2 style="font-size:26px">${esc(D.headline)}</h2>
+      ${D.words?.length ? `<div class="chips">${D.words.map(w => `<span class="chip">${esc(w)}</span>`).join('')}</div>` : ''}
+      <p>${esc(D.summary)}</p></section>
+    ${sig.length ? `<section class="card pad stack"><h2>Signature pieces</h2>${outfitHtml({items:sig})}<p class="xs mut">The pieces that define your look right now.</p></section>` : ''}
+    <section class="card pad stack"><h2>Your colors</h2>${palette}${D.palette ? `<p class="small">${esc(D.palette)}</p>` : ''}</section>
+    ${D.gaps?.length ? `<section class="card pad stack"><h2>Gaps worth filling</h2><div class="list">${D.gaps.map(g => `<div class="li" style="cursor:default"><span class="th"><div class="ph">${ic('plus')}</div></span><span class="tx"><b>${esc(g.piece)}</b><small>${esc(g.why)}</small></span></div>`).join('')}</div><p class="xs mut">Ideas, not ads. Nobody pays to be suggested here.</p></section>` : ''}
+    ${D.tips?.length ? `<section class="card pad stack"><h2>Try this month</h2><ul class="tips">${D.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
+    <p class="xs mut">Made by AI from your closet and what you wore in the last 30 days, ${rel(D.at)}. It refreshes each month. <button class="linkbtn" data-act="style-again" ${ui.styleBusy ? 'disabled' : ''}>Refresh now</button></p>
+    ${ui.styleErr ? `<p class="xs" role="alert" style="color:var(--bad)">${esc(ui.styleErr)}</p>` : ''}`;
+  }
+  const pick = [...act].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 24);
+  return head + `<div class="stack" style="margin-top:16px;gap:14px">${body}
+    <section class="card pad stack"><h2>What goes with this?</h2><p class="small mut">Pick any piece and AI builds three outfits around it from your closet.</p>
+      <div class="pickgrid">${pick.map(i => `<button class="op" data-act="pairs" data-id="${i.id}" title="${esc(itemTitle(i))}" aria-label="What goes with ${esc(itemTitle(i))}">${itemPic(i)}</button>`).join('')}</div>
+      ${act.length > pick.length ? '<p class="xs mut">Showing your newest pieces. Every item page in your closet has a What goes with this button too.</p>' : ''}</section></div>`;
+};
+async function fetchStyle() {
+  if (!CLOUD || ui.styleBusy) return;
+  ui.styleBusy = true; ui.styleErr = ''; aiStart.set('style', Date.now()); rerender();
+  try {
+    const r = await CLOUD.ai('style', {closet:aiCloset()});
+    S.styleDna = {...r, month:today().slice(0, 7), at:new Date().toISOString()}; save();
+  } catch (e) { if (!onProError(e)) ui.styleErr = e.message || 'AI couldn\u2019t read your style right now.'; }
+  ui.styleBusy = false; rerender();
+}
+A['style-again'] = () => { ui.styleErr = ''; fetchStyle(); };
+async function openPairs(id, again) {
+  const it = item(id); if (!it) return;
+  if (!CLOUD || !isPremium()) { proSheet('See three outfits built around any piece you own, from the rest of your closet. It\u2019s part of Pro.'); return; }
+  ui.pairs ||= {};
+  const draw = () => {
+    const P = ui.pairs[id];
+    const body = !P || P.busy ? aiLoader('pairs' + id, `Finding what goes with your ${itemTitle(it)}`, itemPic(it))
+      : P.err ? `<div class="note" role="alert">${ic('info', 'sm')}<span>${esc(P.err)}</span></div>`
+      : `<div class="stack">${P.ideas.map(o => ({items:o.itemIds.map(item).filter(Boolean), why:o.why})).filter(o => o.items.length >= 2).map(o => `<div class="card pad stack" style="gap:8px">${outfitHtml(o)}<p class="small">${esc(o.why)}</p></div>`).join('') || '<p class="small mut">No outfits this time. Try again.</p>'}</div>`;
+    setSheet(body, `<button class="btn" data-act="close">Done</button><button class="btn dark" data-act="pairs-again" data-id="${id}" ${!P || P.busy ? 'disabled' : ''}>${ic('spark', 'sm')}More ideas</button>`);
+  };
+  if (!again || !stack.length) sheet({title:'What goes with this', body:''});
+  if (ui.pairs[id] && !again && !ui.pairs[id].err) { draw(); return; }
+  aiStart.set('pairs' + id, Date.now());
+  ui.pairs[id] = {busy:true}; draw();
+  try {
+    const wx = ui.fc?.[0];
+    const r = await CLOUD.ai('pairs', {closet:aiCloset(), item_id:id, day:wx ? {...wx, label:'Today'} : null});
+    ui.pairs[id] = {ideas:r.ideas || []};
+  } catch (e) { if (e.code === 'pro') { closeSheet(true); onProError(e); return; } ui.pairs[id] = {err:e.message || 'AI couldn\u2019t build outfits right now.'}; }
+  if (stack.length) draw();
+}
+A.pairs = el => openPairs(el.dataset.id);
+A['pairs-again'] = el => openPairs(el.dataset.id, true);
 
 /* ---------- home screen app (manifest.webmanifest + sw.js) ---------- */
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
