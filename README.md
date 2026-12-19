@@ -9,6 +9,8 @@ This is a static mock. There is no backend; all data in the app is demo data kep
 | Path | What it is |
 | --- | --- |
 | `index.html` | Marketing homepage that explains the app, with screenshots |
+| `brands.html` | "For brands" page pitching sponsored fits and affiliate partnerships, with a partner inquiry form |
+| `js/waitlist.js` | Handles the waitlist and brand inquiry forms (Formspree) |
 | `app.html` + `app.js` | Clickable web app prototype (feed, fit check posting, tagging, closet, insights, plus the money-making mockups below) |
 | `img/` | Sample outfit photos and closet item crops used by the prototype |
 | `shots/` | App screenshots shown on the homepage |
@@ -26,6 +28,9 @@ Then open http://localhost:8000 for the homepage, or http://localhost:8000/app.h
 
 Fonts load from Google Fonts (Geist), so an internet connection is needed for the intended typography.
 
+## Waitlist and brand inquiry forms
+
+The waitlist (top and bottom of the homepage) and the brand inquiry form on `brands.html` send to [Formspree](https://formspree.io). To start collecting signups, create a free Formspree form and paste its id (the part after `/f/` in its endpoint) into `FORMSPREE_ID` at the top of `js/waitlist.js`. Until then, submissions are only saved in the visitor's own browser (localStorage) and nothing is sent.
 ## Ways Friday Looks makes money (mocked in the app)
 
 All brands and stores here are made up, and no money changes hands.
