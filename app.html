@@ -280,6 +280,15 @@ details.more summary::after{content:"+";margin-left:auto;font-size:20px;color:va
 details.more[open] summary::after{content:"–"}
 details.more .stack{padding-bottom:14px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+/* Accounts and AI */
+body[data-auth=out] .rail,body[data-auth=out] .tabs,body[data-auth=out] .side,body[data-auth=out] .top .icons{display:none}
+.authbox{max-width:420px;margin:7vh auto 40px;padding:0 4px}
+.authbox h1{font-size:34px}
+.authbox form{margin-top:8px}
+body.busy,body.busy *{cursor:progress}
+.ai-working svg{animation:aipulse 1.2s ease-in-out infinite}
+@keyframes aipulse{50%{opacity:.25;transform:scale(.85)}}
+@media (prefers-reduced-motion:reduce){.ai-working svg{animation:none}}
 </style>
 
 <div class="app">
@@ -287,7 +296,7 @@ details.more .stack{padding-bottom:14px}
   <a class="wm" href="#today" aria-label="Friday Looks home"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
   <a class="btn lime postbtn" href="#post"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Post a fit</a>
   <div id="railLinks"></div>
-  <p class="foot"><a href="index.html" style="font-weight:600">← About Friday Looks</a><br>Demo prototype. Your data stays in this browser.</p>
+  <p class="foot"><a href="index.html" style="font-weight:600">← About Friday Looks</a><br><span id="modeNote">Demo prototype. Your data stays in this browser.</span></p>
  </nav>
  <div>
   <header class="top">
@@ -304,6 +313,10 @@ details.more .stack{padding-bottom:14px}
 <input type="file" id="fileUp" accept="image/*" hidden>
 <input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
 <datalist id="brandlist"></datalist>
+<script src="js/config.js"></script>
+<script src="js/vendor/supabase-2.120.1.js"></script>
+<script src="js/cloud.js"></script>
+<script>if (window.FLCloud) document.getElementById('modeNote').textContent = 'Early access.';</script>
 <script src="app.js"></script>
 <style>
 /* Monochrome theme */
