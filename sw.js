@@ -7,7 +7,7 @@
      on first use and served from the device after that.
    - Everything else, including Supabase (accounts, data, photos) and the weather, goes
      straight to the network and is never stored here. */
-const VERSION = 'fl-2026-12-19';
+const VERSION = 'fl-2026-12-20';
 const SHELL = 'fl-shell-' + VERSION, ASSETS = 'fl-assets-v1';
 const PRECACHE = ['app.html', 'app.js', 'js/config.js', 'js/cloud.js', 'js/cutout.js', 'js/vendor/supabase-2.120.1.js',
   'manifest.webmanifest', 'favicon.svg', 'favicon-32.png', 'icon-192.png', 'apple-touch-icon-180.png'];
@@ -50,3 +50,22 @@ async function networkFirst(req) {
     throw err;
   }
 }
+
+/* Morning reminder (Web Push from the `pro` Edge Function): {title, body, url, tag} */
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (err) { m = {body: e.data && e.data.text()}; }
+  e.waitUntil(self.registration.showNotification(m.title || 'Friday Looks', {
+    body: m.body || 'Time for today\u2019s fit check.', tag: m.tag || 'fl-morning', renotify: true,
+    icon: 'icon-192.png', badge: 'favicon-32.png', data: {url: m.url || 'app.html'}
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || 'app.html', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open) { open.navigate(url).catch(() => {}); return open.focus(); }
+    return self.clients.openWindow(url);
+  }));
+});
