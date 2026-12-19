@@ -729,12 +729,10 @@ V.today = () => {
   const req = pendingIn();
   const feed = S.posts.filter(p => p.authorId !== ME && areFriends(ME, p.authorId) && canViewOutfit(ME, p)).sort((a, b) => b.at.localeCompare(a.at));
   const status = main ? `
-    <div class="done">${postImg(main)}<div class="stack" style="gap:8px">
+    <div class="done"><a href="#fit-${main.id}" aria-label="Open today\u2019s fit">${postImg(main)}</a><div class="stack" style="gap:8px">
       <h2>Today\u2019s fit is logged</h2>
       <div class="row">${audPill(main.audience)}<span class="xs mut">${new Date(main.at).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'})}</span></div>
       ${mine.map(aiNudge).join('')}
-      <div class="row"><a class="btn sm dark" href="#fit-${main.id}">View fit</a><a class="btn sm" href="#tag-${main.id}">${ic('tag', 'sm')}Tag clothing</a></div>
-      <a class="btn sm ghost" href="#post" style="justify-self:start">${ic('plus', 'sm')}Add another fit today</a>
       ${mine.length > 1 ? `<p class="xs mut">${mine.length} fits today. The first one is your daily fit for history.</p>` : ''}
     </div></div>` : `
     <div class="hero">
@@ -808,16 +806,17 @@ V.post = () => {
     </div></div>
     ${aiStatus(p, 'sec') || (sugs.length ? `<section class="sec card pad">${sugPanel(p)}</section>` : !Vision.connected && isUpload(p.img) ? `<div class="note sec">${ic('info', 'sm')}<span>AI matching is not connected in this demo, so your own photo gets no automatic suggestions. Tag pieces by tapping them on the photo.</span></div>` : '')}
     ${st === 'working' ? `<p class="xs mut sec" style="text-align:center">You don\u2019t have to wait. Leave any time and the pieces will be ready to confirm on your Feed.</p>` : ''}
-    <div class="row sec" style="justify-content:center"><button class="btn dark" data-act="post-done">Done</button><a class="btn" href="#tag-${p.id}">${ic('tag', 'sm')}Tag by hand</a><button class="btn ghost" data-act="post-again">${ic('camera', 'sm')}Another</button></div>`;
+    <div class="row sec" style="justify-content:center"><button class="btn dark" data-act="post-done" style="min-width:160px">Done</button></div>`;
 };
 function sugPanel(p) {
   const sugs = S.suggestions.filter(s => s.postId === p.id);
   if (!sugs.length) return '';
-  return `<div class="row between"><h2>${Vision.connected ? 'Found in your fit' : 'Suggested from your closet'}</h2><span class="pill">${ic('spark')}${Vision.connected ? 'AI' : 'Simulated'}</span></div>
-  <p class="small mut" style="margin-top:4px">${Vision.connected ? 'AI spotted these pieces and can get things wrong.' : 'Demo suggestions for the sample photo.'} Nothing changes in your closet until you confirm.</p>
+  const matches = sugs.filter(s => s.itemId && item(s.itemId)).length;
+  return `<div class="row between"><h2>${Vision.connected ? 'Found in your fit' : 'Suggested from your closet'}</h2>${matches > 1 ? `<button class="btn sm dark" data-act="sug-all" data-id="${p.id}">${ic('check', 'sm')}Confirm all ${matches}</button>` : `<span class="pill">${ic('spark')}${Vision.connected ? 'AI' : 'Simulated'}</span>`}</div>
+  <p class="small mut" style="margin-top:4px">${Vision.connected ? 'AI can get things wrong.' : 'Demo suggestions for the sample photo.'} Tap a name to change it. Nothing is added until you confirm.</p>
   <div style="margin-top:6px">${sugs.map(s => { const it = s.itemId && item(s.itemId); return `<div class="sug"><div class="th">${it ? itemPic(it) : thumb(s.photo, 'Possible new item')}</div><div class="stack" style="gap:8px">
-    <div><b>${esc(s.text)}</b><div class="xs mut">${s.conf} · ${esc(it ? it.category : s.category)}${it ? ' · already in closet' : ' · not in your closet yet'}${!it && !s.brand && s.brandGuess ? ` · might be ${esc(s.brandGuess)}` : ''}</div></div>
-    <div class="row" style="gap:6px">${it ? `<button class="btn sm dark" data-act="sug-ok" data-id="${s.id}">${ic('check', 'sm')}Confirm</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">Choose different item</button>` : `<button class="btn sm dark" data-act="sug-new" data-id="${s.id}">Add new item</button><button class="btn sm" data-act="sug-other" data-id="${s.id}">It\u2019s one I own</button>`}<button class="btn sm ghost" data-act="sug-no" data-id="${s.id}">Dismiss</button></div>
+    <div><button class="sugname" data-act="sug-other" data-id="${s.id}"><b>${esc(s.text)}</b></button><div class="xs mut">${s.conf} · ${esc(it ? it.category : s.category)}${it ? ' · already in closet' : ' · not in your closet yet'}${!it && !s.brand && s.brandGuess ? ` · might be ${esc(s.brandGuess)}` : ''}</div></div>
+    <div class="row" style="gap:6px">${it ? `<button class="btn sm dark" data-act="sug-ok" data-id="${s.id}">${ic('check', 'sm')}Confirm</button>` : `<button class="btn sm dark" data-act="sug-new" data-id="${s.id}">${ic('plus', 'sm')}Add to closet</button>`}<button class="ib" data-act="sug-no" data-id="${s.id}" aria-label="Not in this fit">${ic('x', 'sm')}</button></div>
   </div></div>`; }).join('')}</div>`;
 }
 
@@ -955,7 +954,6 @@ V.fit = ({id}) => {
       </section>
       ${mine && !preview ? `<section class="card pad stack">
         <label class="f">Audience<select id="fit-aud" data-on="fit-aud" data-id="${p.id}">${Object.entries(AUD).map(([k, v]) => `<option value="${k}" ${p.audience === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select><small>${AUD[p.audience].desc}</small></label>
-        <div><p class="small" style="font-weight:600;margin-bottom:6px">Preview this fit as</p><div class="seg" role="group" aria-label="Preview as">${[['me','Just me'],['friend','A friend'],['public','Public']].map(([k, l]) => `<button data-act="fit-as" data-v="${k}" aria-pressed="${ui.fitAs === k}">${l}</button>`).join('')}</div></div>
         <button class="btn bad" data-act="del-post" data-id="${p.id}" style="justify-self:start">${ic('trash', 'sm')}Delete fit</button>
       </section>` : ''}
       ${!preview && (p.audience !== 'private' || cms.length) ? `<section class="stack" style="gap:8px"><h2>Comments</h2>
@@ -1407,11 +1405,14 @@ A['cam-snap'] = async () => {
   const v = CAM.el?.querySelector('video');
   if (!CAM.stream || !v?.videoWidth) return camFile(true);
   CAM.busy = true;
-  const k = Math.min(1, 1200 / Math.max(v.videoWidth, v.videoHeight));
-  const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+  // Keep exactly what the screen showed: the photo fills the frame, edge to edge.
+  const vw = v.videoWidth, vh = v.videoHeight, ar = Math.max(.5, Math.min(1, v.clientWidth / v.clientHeight || 4 / 5));
+  const sw = Math.min(vw, vh * ar), sh = sw / ar, sx = (vw - sw) / 2, sy = (vh - sh) / 2;
+  const k = Math.min(1, 1200 / Math.max(sw, sh));
+  const c = document.createElement('canvas'); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
   const g = c.getContext('2d');
   if (CAM.facing === 'user') { g.translate(c.width, 0); g.scale(-1, 1); } // save it the way the preview showed it
-  g.drawImage(v, 0, 0, c.width, c.height);
+  g.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
   try { navigator.vibrate?.(10); } catch (e) {}
   const url = c.toDataURL('image/jpeg', .84);
   camFreeze(url);
@@ -1457,7 +1458,6 @@ function publishFit(img, demo) {
   toast(`Posted to ${AUD[p.audience].label}`);
   if (ai) findClothes(p);
 }
-A['post-again'] = () => { ui.draft = null; render(); };
 H['post-cap'] = el => { const p = post(el.dataset.id); if (!p) return; p.caption = el.value.trim().slice(0, 200); p.updatedAt = new Date().toISOString(); save(); };
 // Fit scans that didn't finish (the app was closed or lost its connection) run again when the app is back.
 // With the scan cache on the server, a scan that finished there comes back without counting again.
@@ -1482,6 +1482,12 @@ A['sug-ok'] = el => {
   S.tags.push({id:uid('t'), postId:s.postId, itemId:s.itemId, standalone:null, x:s.x, y:s.y, vis:'audience', createdAt:new Date().toISOString()});
   S.suggestions = S.suggestions.filter(x => x !== s); dropCrop(s); save(); render();
   toast(`Confirmed: ${itemTitle(item(s.itemId))} now has ${wearIndex().count.get(s.itemId)} wears`);
+};
+A['sug-all'] = el => {
+  const list = S.suggestions.filter(s => s.postId === el.dataset.id && s.itemId && item(s.itemId));
+  list.forEach(s => S.tags.push({id:uid('t'), postId:s.postId, itemId:s.itemId, standalone:null, x:s.x, y:s.y, vis:'audience', createdAt:new Date().toISOString()}));
+  S.suggestions = S.suggestions.filter(s => !list.includes(s)); list.forEach(dropCrop); save(); render();
+  toast(`Confirmed ${plural(list.length, 'piece')}`);
 };
 A['sug-no'] = el => { const s = sug(el.dataset.id); if (!s) return; S.suggestions = S.suggestions.filter(x => x !== s); dropCrop(s); save(); render(); toast('Suggestion dismissed'); };
 A['sug-other'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'existing', cat:s.itemId ? item(s.itemId).category : s.category}); };
