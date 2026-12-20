@@ -78,12 +78,6 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 .hero .lede{font-size:clamp(18px,2.2vw,21px);color:var(--mut);max-width:34ch;margin-top:22px}
 .ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
 .hero .fine{margin-top:18px;font-size:14px;color:var(--mut);display:flex;gap:18px;flex-wrap:wrap}
-.stagep{position:relative;display:flex;justify-content:center;min-height:540px}
-.stagep{--hp:0;--bx:48%}
-.stagep .phone.a{position:relative;z-index:2;transform:translateY(var(--py,0px)) rotate(calc(-3deg + var(--hp)*4deg)) scale(calc(1 - var(--hp)*.05))}
-.stagep .phone.b{position:absolute;z-index:1;transform:translate(calc(var(--bx) + var(--hp)*22%),calc(9% + var(--py,0px))) rotate(calc(6deg + var(--hp)*8deg)) scale(.86)}
-.stagep .blob{position:absolute;inset:8% 4% 2% 10%;transform:rotate(var(--rot,0deg));background:#F0B48E;border-radius:48% 52% 40% 60%/50% 40% 60% 50%;z-index:0;border:1.5px solid var(--dark)}
-@media(max-width:899px){.stagep{min-height:auto;padding-bottom:30px}.stagep{--bx:38%}}
 </style>
 <header class="nav">
  <div class="wrap">
@@ -96,24 +90,32 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 <main id="top">
 <section class="hero">
  <div class="wrap">
-  <div>
+  <div class="htxt">
    <p class="eyebrow">Every day is a fit check.</p>
    <h1><span>Post your fit.</span><span>Your closet <mark>builds itself.</mark></span></h1>
-   <p class="lede">No photographing your clothes one by one. Post the outfit pic you were going to take anyway, and Friday Looks finds each piece, adds it to your closet and counts the wear. You just tap to confirm.</p>
+   <p class="lede">Snap the outfit pic you were taking anyway. Friday Looks finds every piece and adds it to your closet.<span class="more"> No photographing clothes one by one, and every wear gets counted.</span></p>
    <div class="ctas">
-    <a class="btn lime" href="app.html#today"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Use Friday Looks on the web</a>
-    </div>
-   <form class="wl" data-form="waitlist" novalidate><input type="hidden" name="source" value="Homepage hero">
-    <label for="wl-top">iPhone and Android apps are coming. Get them first.</label>
-    <div class="wlrow"><input id="wl-top" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn dark" type="submit">Join the waitlist</button></div>
-    <p class="fstatus" role="status" aria-live="polite"></p>
-   </form>
-   <p class="fine"><span>✓ No item-by-item setup</span><span>✓ Private by default</span><span>✓ Free closet insights</span></p>
+    <a class="btn lime" href="app.html#today"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Post your first fit</a>
+    <a class="btn ghost" href="#how">See how it works</a>
+   </div>
+   <p class="fine"><span>Free</span><span>No setup</span><span>Private by default</span><span class="wb">Works in your browser</span></p>
+   <p class="appsoon"><a href="#waitlist">iPhone and Android apps are coming. Get them first →</a></p>
   </div>
-  <div class="stagep" aria-hidden="true">
-   <div class="blob"></div>
-   <div class="phone a"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/today.jpg" alt=""></div></div>
-   <div class="phone b" style="position:absolute"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/feed.jpg" alt=""><span class="ping" style="left:62%;top:37%"></span><span class="ping" style="left:57%;top:61%;--pd:.7s"></span></div></div>
+  <div class="demo" aria-label="Example: one outfit photo becomes three closet pieces" role="img">
+   <div class="shot">
+    <img src="img/hero-fit.jpg" alt="" width="411" height="548" fetchpriority="high">
+    <span class="tagp" style="--x:50%;--y:32%;--d:1.3s"></span>
+    <span class="tagp" style="--x:49%;--y:65%;--d:1.6s"></span>
+    <span class="tagp" style="--x:54%;--y:88%;--d:1.9s"></span>
+    <span class="scan"></span>
+    <span class="posted"><i></i>Fit posted · 8:42 AM</span>
+   </div>
+   <ul class="pieces">
+    <li style="--d:1.5s"><img src="img/c-ess-hoodie.jpg" alt=""><b>Gray hoodie</b><small>Added · worn 1×</small></li>
+    <li style="--d:1.8s"><img src="img/c-ess-pants.jpg" alt=""><b>Sweatpants</b><small>Added · worn 1×</small></li>
+    <li style="--d:2.1s"><img src="img/c-hightops.jpg" alt=""><b>High-tops</b><small>Worn 6× now</small></li>
+   </ul>
+   <div class="toast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>3 pieces added to your closet. Zero setup.</span></div>
   </div>
  </div>
 </section>
@@ -512,7 +514,7 @@ if (!reduce && 'IntersectionObserver' in window) {
   root.classList.add('js');
 
   // Fade, rise and unblur blocks as they enter, staggered among siblings
-  const sel = '.hero .eyebrow,.hero h1 span,.hero .lede,.prob .kick,.prob .sub,.pain,.cycle,.hero .ctas,.hero .fine,.strip .cap,.band h2,.band .sub,.step,.feat>div:not(.media),.priv .sub,.aud>div,.nevers p,.webcard,.hero .wl,.proof .kick,.proof h2,.proof .sub,.slot,.faq h2,.qs details,.join h2,.join .sub,.join .wl,.join .alt,.setup .kick,.vs article,.setup .note,.price .kick,.price h2,.price .sub,.plan,.price .soonline';
+  const sel = '.hero .eyebrow,.hero h1 span,.hero .lede,.hero .appsoon,.prob .kick,.prob .sub,.pain,.cycle,.hero .ctas,.hero .fine,.strip .cap,.band h2,.band .sub,.step,.feat>div:not(.media),.priv .sub,.aud>div,.nevers p,.webcard,.hero .wl,.proof .kick,.proof h2,.proof .sub,.slot,.faq h2,.qs details,.join h2,.join .sub,.join .wl,.join .alt,.setup .kick,.vs article,.setup .note,.price .kick,.price h2,.price .sub,.plan,.price .soonline';
   document.querySelectorAll(sel).forEach(el => {
     el.classList.add('rv');
     const sibs = [...el.parentElement.children].filter(c => c.matches(sel));
@@ -543,9 +545,7 @@ if (!reduce && 'IntersectionObserver' in window) {
     return {h, words: [...h.querySelectorAll('.w')]};
   });
 
-  const hero = document.querySelector('.hero'), stage = document.querySelector('.stagep'), heroText = hero.querySelector('.wrap > div:first-child');
-  document.querySelector('.phone.a').dataset.par = '0.05';
-  document.querySelector('.phone.b').dataset.par = '-0.14';
+  const hero = document.querySelector('.hero'), stage = document.querySelector('.demo'), heroText = hero.querySelector('.htxt');
   document.querySelectorAll('.media .phone').forEach((p, i) => { p.dataset.par = '0.16'; p.dataset.rt = i % 2 ? '-6' : '6'; });
   const par = [...document.querySelectorAll('[data-par]')];
   const rows = [...document.querySelectorAll('[data-drift]')], strip = document.querySelector('.strip');
@@ -562,7 +562,7 @@ if (!reduce && 'IntersectionObserver' in window) {
     nav.classList.toggle('sc', y > 8);
     bar.style.transform = `scaleX(${clamp(y / (document.documentElement.scrollHeight - vh)).toFixed(4)})`;
 
-    // Hero: text drifts up and fades, phones fan out
+    // Hero: text drifts up and fades, closet pieces spread out
     const hp = clamp(y / (vh * 0.9));
     stage.style.setProperty('--hp', hp.toFixed(3));
     heroText.style.transform = `translateY(${(-hp * 80).toFixed(1)}px)`;
@@ -635,7 +635,6 @@ mark,.hero h1 mark,.priv h2 mark{background:none!important;padding:0!important;c
 .btn.lime:hover,.btn.dark:hover{background:#E4E4E4}
 .soon,.webcard .soon{border-color:#333;color:#8E8E93}
 .nav{background:rgba(0,0,0,.72)}
-.stagep .blob{background:radial-gradient(closest-side,rgba(255,255,255,.13),rgba(255,255,255,0));border:0}
 .step .n{background:#fff;color:#000;border-color:#fff}
 .feat li::before{background:#fff;border:0;border-radius:50%;width:7px;height:7px;margin-top:10px}
 .media,.media.lime,.media.ink{background:#0E0E0E;border:1px solid #1E1E1E}
@@ -754,6 +753,64 @@ body{font-family:var(--fl-font)}
 .row.fits img{border-radius:var(--fl-r-lg)}.row.items img{border-radius:var(--fl-r-md)}
 .wlrow{background:var(--fl-surface);border-color:var(--fl-line)}
 .slot{border-color:var(--fl-line-strong)}
+</style>
+<style>
+/* Hero: one fit photo turning into closet pieces, shown on the first screen on phones too */
+.hero .wrap{gap:36px}
+.hero .lede{max-width:40ch}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--fl-line-strong)}
+.btn.ghost:hover{border-color:var(--ink)}
+.hero .fine{gap:6px 18px;margin-top:20px}
+.hero .fine span{display:inline-flex;align-items:center;gap:11px}
+.hero .fine span+span::before{content:"";width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.6}
+.hero .fine{gap:6px 11px}
+.hero h1 mark{white-space:nowrap}
+.appsoon{margin-top:22px;font-size:15px}
+.appsoon a{color:var(--mut);text-decoration:none;border-bottom:1px solid #333;padding-bottom:2px}
+.appsoon a:hover{color:var(--ink)}
+.demo{--hp:0;position:relative;width:min(100%,520px);margin:0 auto;padding:0 0 64px}
+.demo .shot{position:relative;width:64%;aspect-ratio:3/4;border-radius:28px;overflow:hidden;background:#111;box-shadow:0 0 0 1px #222,0 40px 80px -30px rgba(255,255,255,.12);transform:rotate(calc(-2deg + var(--hp)*2deg));animation:rise .9s cubic-bezier(.16,1,.3,1) both}
+.demo .shot img{width:100%;height:100%;object-fit:cover}
+.demo .scan{position:absolute;left:0;right:0;top:0;height:30%;background:linear-gradient(to bottom,transparent,rgba(255,255,255,.22) 85%,rgba(255,255,255,.7));mix-blend-mode:screen;opacity:0;animation:scan 1.3s cubic-bezier(.4,0,.2,1) .5s both}
+.demo .tagp{position:absolute;left:var(--x);top:var(--y);width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.35);translate:-50% -50%;animation:pop .45s cubic-bezier(.3,1.6,.5,1) var(--d) both}
+.demo .tagp::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:2px solid #fff;animation:ping 2.4s ease-out calc(var(--d) + .3s) infinite}
+.demo .posted{position:absolute;left:12px;top:12px;display:inline-flex;align-items:center;gap:7px;padding:7px 12px 7px 10px;border-radius:999px;background:rgba(0,0,0,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:12.5px;font-weight:600;color:#fff;animation:fade .5s ease .3s both}
+.demo .posted i{width:7px;height:7px;border-radius:50%;background:#4CD964}
+.demo .pieces{list-style:none;margin:0;padding:0;position:absolute;right:0;top:9%;width:50%;display:grid;gap:12px}
+.demo .pieces li{display:grid;grid-template-columns:52px 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;padding:9px 12px 9px 9px;border-radius:20px;background:rgba(22,22,22,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid #2A2A2A;box-shadow:0 20px 40px -18px rgba(0,0,0,.9);transform:translateX(calc(var(--hp)*28px));animation:slide .6s cubic-bezier(.16,1,.3,1) var(--d) both}
+.demo .pieces li:nth-child(2){margin-left:-14px}
+.demo .pieces li:nth-child(3){margin-left:6px}
+.demo .pieces img{grid-row:span 2;width:52px;height:52px;border-radius:14px;object-fit:cover;background:#fff}
+.demo .pieces b{font-size:15px;font-weight:650;letter-spacing:-.01em;line-height:1.2;align-self:end;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.demo .pieces small{font-size:12.5px;color:var(--mut);line-height:1.3;align-self:start}
+.demo .toast{position:absolute;left:8%;right:4%;bottom:0;display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:20px;background:#fff;color:#000;font-size:15px;font-weight:600;line-height:1.3;box-shadow:0 24px 50px -20px rgba(0,0,0,.9);animation:up .6s cubic-bezier(.16,1,.3,1) 2.5s both}
+.demo .toast svg{flex:none;width:26px;height:26px;padding:4px;border-radius:50%;background:#000;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+@keyframes rise{from{opacity:0;transform:translateY(24px) rotate(-2deg)}}
+@keyframes scan{0%{opacity:1;transform:translateY(-100%)}85%{opacity:1}100%{opacity:0;transform:translateY(340%)}}
+@keyframes pop{from{opacity:0;scale:0}}
+@keyframes slide{from{opacity:0;transform:translateX(-60px) scale(.9)}}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+@keyframes fade{from{opacity:0}}
+@media(max-width:899px){
+ .hero{padding:20px 0 24px}
+ .hero h1{font-size:clamp(38px,10.4vw,60px)}
+ .hero .eyebrow{display:none}
+ .hero .lede{font-size:17px;line-height:1.45;margin-top:14px}
+ .hero .lede .more{display:none}
+ .hero .ctas{margin-top:20px}
+ .hero .ctas .btn.lime{flex:1 1 100%}
+ .hero .ctas .btn.ghost,.hero .fine .wb{display:none}
+ .hero .fine{font-size:13px;margin-top:14px;justify-content:center}
+ .hero .wrap{gap:24px}
+ .demo .pieces{width:56%;gap:10px}
+ .demo .pieces li{grid-template-columns:44px 1fr;column-gap:10px;padding:8px 10px 8px 8px;border-radius:18px}
+ .demo .pieces img{width:44px;height:44px;border-radius:12px}
+ .demo .pieces b{font-size:14px}.demo .pieces small{font-size:12px}
+ .demo .toast{font-size:14px;padding:12px 14px}
+ .appsoon{display:none}
+}
+@media(min-width:900px){.demo{margin-right:0}.hero .wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+@media(max-width:380px){.demo .pieces b{font-size:13px}.demo .pieces small{font-size:11.5px}}
 </style>
 <script src="js/config.js" defer></script>
 <script src="js/waitlist.js" defer></script>
