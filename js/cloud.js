@@ -88,6 +88,14 @@ async function load() {
     users.push(mine);
   }
   S.users = users;
+  // Background checks and reports (20270102000000_moderation.sql). Read-only here: they never sync back.
+  // Before that migration runs, both are just empty.
+  const [mod, mine] = await Promise.all([
+    sb.from('moderation').select('post_id,status,reason').neq('status', 'ok').limit(2000).then(r => r.data || [], () => []),
+    sb.from('reports').select('post_id').limit(2000).then(r => r.data || [], () => [])
+  ]);
+  S.mod = Object.fromEntries(mod.map(m => [m.post_id, {status: m.status, reason: m.reason || ''}]));
+  S.reported = mine.map(r => r.post_id);
   Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null, todayFit: null, planner: null, trips: [], styleDna: null, gsHidden: false}, priv[0]?.data || {});
   return S; // call adopt(S) once this copy becomes the app's state
 }
@@ -339,6 +347,8 @@ window.FLCloud = {
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
   upload, sign, remove, searchPeople, suggestedPeople, invites, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),
+  report: (postId, reason, note) => rpc('fl_report', {pid: postId, why: reason, extra: note || null}),
+  askReview: postId => rpc('fl_ask_review', {pid: postId}),
   isAdmin: () => rpc('fl_is_admin').then(v => v === true, () => false), // shows the Back office link in Settings
   // {admin, mfa, aal}: is this person in admins, and is two-step sign-in on. null before the security migration.
   adminCheck: () => rpc('fl_admin_check').catch(() => null),

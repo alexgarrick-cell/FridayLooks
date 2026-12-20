@@ -768,6 +768,18 @@ body.camon{overflow:hidden}
 .psocial{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:14px}
 .psocial a{color:var(--fl-ink);font-weight:600;text-decoration:none}
 .atin{display:flex;align-items:center;gap:6px}.atin>span{color:var(--fl-mut);font-weight:600}.atin input{flex:1}
+/* Background checks and reports: a hidden fit is greyed out with a short reason */
+.modcov{position:relative;display:grid;place-items:center;width:100%;height:100%;aspect-ratio:4/5;overflow:hidden;background:#3a3a37;color:#ECECE6}
+.modcov>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(26px) grayscale(1) brightness(.6);transform:scale(1.2)}
+.modmsg{position:relative;display:grid;justify-items:center;gap:6px;max-width:82%;text-align:center;font-size:14px;line-height:1.3}
+.modmsg svg{width:26px;height:26px;opacity:.85}
+.modmsg small{font-size:12px;opacity:.8;font-weight:400}
+.tile .modmsg{font-size:11px;gap:3px}.tile .modmsg svg{width:18px;height:18px}.tile .modmsg small{display:none}
+.post>header .rep{width:36px;height:36px;margin-right:-8px;color:var(--mut)}
+.post>header .rep svg{width:16px;height:16px}
+.ib:disabled,.btn:disabled{opacity:.5;cursor:default}
+.note.bad{border:1px solid color-mix(in srgb,var(--bad) 40%,transparent)}
+.note.bad b{color:var(--bad)}
 </style>
 </body>
 </html>

@@ -85,6 +85,8 @@ const P = {
   trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   more:'M5 12h.01M12 12h.01M19 12h.01',
+  flag:'M5 21V4M5 4h12l-2.5 4L17 12H5',
+  hide:'M3 3l18 18M10.6 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.7 0 3.2-.4 4.5-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2',
   grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-2 1.2L14.8 21h-4l-.3-2.4a7 7 0 0 1-2-1.2l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-2.4L4.6 9.9l2-3.4 1.9.7a7 7 0 0 1 2-1.2L10.8 3h4l.3 2.4a7 7 0 0 1 2 1.2l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 2.4z',
   cal:'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
@@ -593,7 +595,22 @@ const itemTitle = it => it ? (it.name || [it.color, noBrand(it.brand) ? '' : it.
 const tagInfo = t => t.itemId ? item(t.itemId) : t.standalone;
 const thumb = (ref, alt = '') => ref ? `<img src="${esc(src(ref))}" alt="${esc(alt)}" loading="lazy">` : '';
 const itemPic = it => it && it.photo ? thumb(it.photo, itemTitle(it)) : `<div class="ph">${catIcon(it ? it.category : 'Other')}</div>`;
-const postImg = (p, cls = '') => `<img class="${cls}" src="${esc(src(p.img))}" alt="${esc(p.alt || 'Outfit photo by ' + user(p.authorId).name)}" loading="lazy">`;
+// Background checks (20270102000000_moderation.sql): a flagged or removed fit is greyed out with a short,
+// vague reason. Other people never get the photo (the server won't send it); the owner sees it blurred.
+// A fit you reported is covered for you straight away.
+const modOf = p => {
+  const m = S.mod?.[p.id];
+  if (m && (m.status === 'flagged' || m.status === 'removed')) return {status:m.status, why:m.status === 'removed' ? 'Removed for breaking the community rules' : m.reason || 'May break our community rules'};
+  if (!isMine(p) && S.reported?.includes(p.id)) return {status:'reported', why:'You reported this fit'};
+  return null;
+};
+const postImg = (p, cls = '') => {
+  const m = modOf(p);
+  if (!m) return `<img class="${cls}" src="${esc(src(p.img))}" alt="${esc(p.alt || 'Outfit photo by ' + user(p.authorId).name)}" loading="lazy">`;
+  const own = isMine(p);
+  return `<span class="modcov ${cls}" role="img" aria-label="${esc('Hidden: ' + m.why)}">${own ? `<img src="${esc(src(p.img))}" alt="" loading="lazy">` : ''}
+    <span class="modmsg">${ic('hide')}<b>${esc(m.why)}</b>${own ? `<small>${m.status === 'removed' ? 'Only you can see this fit.' : 'Hidden from others while it\u2019s reviewed.'}</small>` : ''}</span></span>`;
+};
 const isMine = p => p.authorId === ME;
 const lookupOn = () => !CLOUD && me().productLookup; // the product catalog is demo data, so lookups stay in the demo
 const unread = () => S.notifications.filter(n => !n.read).length;
@@ -859,7 +876,7 @@ function likeCounts() {
 function trending() {
   const n = likeCounts(), cut = Date.now() - TREND_DAYS * 864e5;
   const score = p => ((n.get(p.id) || 0) + 1) / Math.pow(Math.max(0, (Date.now() - Date.parse(p.at)) / 36e5) + 2, 1.3);
-  const list = S.posts.filter(p => p.audience === 'public' && canViewOutfit(ME, p) && Date.parse(p.at) >= cut)
+  const list = S.posts.filter(p => p.audience === 'public' && canViewOutfit(ME, p) && Date.parse(p.at) >= cut && !modOf(p))
     .map(p => ({p, likes: n.get(p.id) || 0, score: score(p)}))
     .sort((a, b) => b.score - a.score || b.p.at.localeCompare(a.p.at));
   const hot = new Set(list.filter(x => x.likes >= TREND_MIN).slice(0, TREND_TOP).map(x => x.p.id));
@@ -897,7 +914,7 @@ function postCard(p, tr = null) {
   const a = user(p.authorId), liked = S.reactions.some(r => r.postId === p.id && r.userId === ME), saved = S.saved.includes(p.id);
   const vt = visibleTags(ME, p), tg = vt.length, shopN = vt.filter(tagShop).length, cms = S.comments.filter(c => c.postId === p.id);
   return `<article class="card post" aria-label="${esc(a.name)}\u2019s fit">
-    <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a>${tr?.hot ? `<span class="trendb">${ic('flame', 'sm')}Trending</span>` : ''}<a class="btn sm seefit" href="#fit-${p.id}">See fit</a></header>
+    <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a>${tr?.hot ? `<span class="trendb">${ic('flame', 'sm')}Trending</span>` : ''}<a class="btn sm seefit" href="#fit-${p.id}">See fit</a>${isMine(p) ? '' : reportBtn(p)}</header>
     ${isMine(p) ? `<a class="photo" href="#fit-${p.id}">${postImg(p)}</a>` : `<div class="photo" data-like="${p.id}">${postImg(p)}</div>`}
     <div class="acts">
       <button class="ib heart" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'}">${ic('heart')}</button>${tr ? `<span class="likes">${tr.likes ? plural(tr.likes, 'like') : ''}</span>` : ''}
@@ -1064,13 +1081,14 @@ V.fit = ({id}) => {
   return `${preview ? previewBanner('fit') : ''}<a class="btn sm ghost" href="${mine ? '#profile' : '#today'}" style="margin-left:-10px">${ic('back', 'sm')}Back</a>
   <div class="fitlayout" style="margin-top:8px">
     <div class="stage ${ui.showTags ? '' : 'hidehs'}"${mine ? '' : ` data-like="${p.id}"`}>${postImg(p)}
-      ${tags.map(t => `<button class="hs ${t.vis === 'private' ? 'priv' : ''}" style="left:${t.x * 100}%;top:${t.y * 100}%" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}" aria-label="${esc(itemTitle(tagInfo(t)) || 'Tagged item')}"><span></span></button>`).join('')}
+      ${modOf(p) ? '' : tags.map(t => `<button class="hs ${t.vis === 'private' ? 'priv' : ''}" style="left:${t.x * 100}%;top:${t.y * 100}%" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}" aria-label="${esc(itemTitle(tagInfo(t)) || 'Tagged item')}"><span></span></button>`).join('')}
     </div>
     <div class="stack meta mag">
       <a class="who" href="${mine ? '#profile' : '#user-' + a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>@${esc(a.handle)} · ${fmtDay(p.date, {weekday:'long', month:'long', day:'numeric'})}</small></span></a>
       ${p.caption ? `<h1>${esc(p.caption)}</h1>` : ''}
       <div class="row">${mine && !preview ? audPill(p.audience) : ''}${p.styles.map(s => `<span class="pill">${esc(s)}</span>`).join('')}</div>
-      ${!mine ? `<div class="row"><button class="btn sm" data-act="like" data-id="${p.id}" aria-pressed="${liked}">${ic('heart', 'sm')}${liked ? 'Liked' : 'Like'}</button><button class="btn sm" data-act="save" data-id="${p.id}" aria-pressed="${saved}">${ic('save', 'sm')}${saved ? 'Saved' : 'Save'}</button></div>` : !preview ? `<p class="small mut">${likes.length ? `Liked by ${likes.map(r => esc(user(r.userId).name)).join(', ')}` : 'No likes yet'} · only you see this</p>` : ''}
+      ${mine && !preview ? modNote(p) : ''}
+      ${!mine ? `<div class="row"><button class="btn sm" data-act="like" data-id="${p.id}" aria-pressed="${liked}">${ic('heart', 'sm')}${liked ? 'Liked' : 'Like'}</button><button class="btn sm" data-act="save" data-id="${p.id}" aria-pressed="${saved}">${ic('save', 'sm')}${saved ? 'Saved' : 'Save'}</button>${preview ? '' : reportBtn(p, true)}</div>` : !preview ? `<p class="small mut">${likes.length ? `Liked by ${likes.map(r => esc(user(r.userId).name)).join(', ')}` : 'No likes yet'} · only you see this</p>` : ''}
       ${mine && !preview ? aiStatus(p) || (S.suggestions.some(s => s.postId === p.id) ? `<section class="card pad">${sugPanel(p)}</section>` : '') : ''}
       <section class="card pad stack" style="gap:6px">
         <div class="row between"><h2>Items in this fit</h2>${tags.length ? `<label class="sw small"><input type="checkbox" data-on="show-tags" ${ui.showTags ? 'checked' : ''}>Show on photo</label>` : ''}</div>
@@ -1431,7 +1449,7 @@ V.settings = () => {
   <section class="sec stack small mut"><h2 style="color:var(--ink)">About</h2>
     <a class="btn sm" href="index.html" style="justify-self:start;color:var(--ink)">${ic('back', 'sm')}Friday Looks homepage</a>
     <p>Your fits, closet and friends are stored in your account. Privacy rules on the server decide who sees what, so a fit set to Just me is never sent to anyone else.</p>
-    <p>Not here yet: blocking and reporting.</p>
+    <p>Every fit you share is checked automatically for nudity and harmful content. A fit that breaks the rules is greyed out for everyone. Report a fit with the flag on it.</p>
     <p><a href="privacy.html">Privacy policy</a> \u00b7 <a href="terms.html">Terms of service</a></p></section>` : `<section class="sec card pad stack"><h2>Demo data</h2>
     <p class="small mut">Everything is saved in this browser only. There\u2019s no account, sign-in, payment or upload.</p>
     <div class="row"><button class="btn sm" data-act="onboarding">${ic('spark', 'sm')}Preview onboarding</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy data as JSON</button><button class="btn sm bad" data-act="reset">${ic('trash', 'sm')}Reset demo</button></div>
@@ -1710,6 +1728,46 @@ A['td-save'] = () => {
 /* fit detail */
 A['open-tag'] = el => openTagView(S.tags.find(t => t.id === el.dataset.id), el.dataset.viewer || ME);
 A['fit-as'] = el => { ui.fitAs = el.dataset.v; render(); };
+/* --- reporting --- */
+const REPORT_WHY = [['nudity', 'Nudity or sexual content'], ['minor', 'Involves someone under 18'], ['harassment', 'Bullying or harassment'],
+  ['hate', 'Hate speech or symbols'], ['violence', 'Violence or threats'], ['self_harm', 'Self-harm or suicide'], ['spam', 'Spam or scam'],
+  ['ip', 'Uses my photo without asking'], ['other', 'Something else']];
+function reportBtn(p, big) {
+  const done = S.reported?.includes(p.id);
+  return big
+    ? `<button class="btn sm ghost" data-act="report" data-id="${p.id}" ${done ? 'disabled' : ''}>${ic('flag', 'sm')}${done ? 'Reported' : 'Report'}</button>`
+    : `<button class="ib sm rep" data-act="report" data-id="${p.id}" aria-label="${done ? 'You reported this fit' : 'Report this fit'}" ${done ? 'disabled' : ''}>${ic('flag', 'sm')}</button>`;
+}
+// The owner's view of their own flagged fit.
+function modNote(p) {
+  const m = modOf(p); if (!m) return '';
+  const asked = ui.reviewAsked?.has(p.id);
+  return `<div class="note bad" role="status">${ic('hide', 'sm')}<span style="flex:1"><b>${esc(m.why)}</b><br><span class="small">${m.status === 'removed' ? 'Only you can see this fit.' : 'Our automatic check or reports from other people hid this fit from everyone else. If it\u2019s a mistake, ask for a review and a person will look at it.'}</span></span>${m.status === 'flagged' && CLOUD ? `<button class="btn sm" data-act="mod-review" data-id="${p.id}" ${asked ? 'disabled' : ''}>${asked ? 'Review asked' : 'Ask for a review'}</button>` : ''}</div>`;
+}
+A['report'] = el => {
+  const p = post(el.dataset.id); if (!p || isMine(p)) return;
+  const a = user(p.authorId);
+  sheet({title:'Report this fit', small:true, body:`<p class="small mut">Why are you reporting @${esc(a.handle)}\u2019s fit? They won\u2019t know who reported it.</p>
+    <div class="stack" style="gap:8px;margin-top:10px">${REPORT_WHY.map(([k, l]) => `<label class="opt"><input type="radio" name="rwhy" value="${k}"><span><b>${esc(l)}</b></span></label>`).join('')}</div>
+    <label class="f" style="margin-top:10px">Anything else? <small>Optional</small><textarea id="rnote" maxlength="300"></textarea></label>
+    <p class="xs mut rerr" role="alert"></p>`,
+    foot:`<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="report-send" data-id="${p.id}">Send report</button>`});
+};
+A['report-send'] = async el => {
+  const box = el.closest('.sheet'), why = box.querySelector('input[name=rwhy]:checked')?.value, note = box.querySelector('#rnote').value.trim();
+  if (!why) { box.querySelector('.rerr').textContent = 'Pick a reason first.'; return; }
+  el.disabled = true;
+  try { if (CLOUD) await CLOUD.report(el.dataset.id, why, note); }
+  catch (e) { el.disabled = false; box.querySelector('.rerr').textContent = e?.code === 'PT429' ? 'That\u2019s a lot of reports for one day. Try again tomorrow.' : 'Your report didn\u2019t send. Check your connection and try again.'; return; }
+  S.reported = [...(S.reported || []), el.dataset.id];
+  closeSheet(true); render();
+  toast('Thanks. We\u2019ll take a look.');
+};
+A['mod-review'] = async el => {
+  el.disabled = true;
+  try { await CLOUD.askReview(el.dataset.id); (ui.reviewAsked ||= new Set()).add(el.dataset.id); render(); toast('Review asked. A person will look at it.'); }
+  catch { el.disabled = false; toast('That didn\u2019t go through. Try again.', true); }
+};
 A['del-post'] = async el => {
   const p = post(el.dataset.id);
   if (!await confirmBox({title:'Delete this fit?', text:'The photo, its tags, likes and comments will be deleted, and wear counts update. Closet items stay. This can\u2019t be undone.', ok:'Delete fit', danger:true})) return;
