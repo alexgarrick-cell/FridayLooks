@@ -9,8 +9,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="css/fl.css">
 <style>
-:root{color-scheme:dark;--bg:#000;--card:#0B0B0B;--ink:#F5F5F5;--mut:#8E8E93;--line:#1A1A1A}
+:root{color-scheme:dark;--bg:var(--fl-bg);--card:var(--fl-surface);--ink:var(--fl-ink);--mut:var(--fl-mut);--line:var(--fl-line)}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:80px;scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Geist,Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
@@ -109,6 +110,15 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
 .js .rv.in{opacity:1;transform:none;filter:none}
 .post{translate:0 var(--py,0px)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+/* Design system: shared tokens from css/fl.css */
+body{font-family:var(--fl-font)}
+:focus-visible{outline:2px solid var(--fl-accent);outline-offset:2px}
+.btn{min-height:var(--fl-h-lg);border-radius:var(--fl-r-pill);border-color:var(--fl-line-strong);transition:transform var(--fl-dur-1) var(--fl-ease),background-color .15s,border-color .15s}
+.btn.dark{background:var(--fl-accent);color:var(--fl-on-accent);border-color:var(--fl-accent)}
+.btn:active{transform:scale(var(--fl-press))}
+.card{border-radius:var(--fl-r-2xl)}
+.post{background:var(--fl-surface);border-radius:var(--fl-r-xl)}
+.bform input,.bform textarea{border-radius:var(--fl-r-sm);border-color:var(--fl-line-strong)}
 </style>
 </head>
 <body>
@@ -193,6 +203,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
     <label class="chk"><input type="checkbox" name="interest" value="complete-the-look">Complete the look</label>
    </fieldset>
    <label>Anything else? (optional)<textarea name="message"></textarea></label>
+   <p style="font-size:14px;color:var(--mut)">We use these details only to reply to you. See our <a href="privacy.html">privacy policy</a>.</p>
    <button class="btn dark" type="submit">Send</button>
    <p class="fstatus" role="status" aria-live="polite"></p>
   </form>
@@ -215,7 +226,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
 <footer>
  <div class="wrap">
   <a class="wm" href="index.html" style="color:var(--ink)"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
-  <nav aria-label="Footer"><a href="index.html">Home</a><a href="index.html#how">How it works</a><a href="index.html#waitlist">Waitlist</a><a href="app.html#today">Web app</a></nav>
+  <nav aria-label="Footer"><a href="index.html">Home</a><a href="index.html#how">How it works</a><a href="index.html#waitlist">Waitlist</a><a href="app.html#today">Web app</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a></nav>
   <p style="flex-basis:100%">The example post shows a sample stock photo from Pexels and a placeholder brand.</p>
  </div>
 </footer>

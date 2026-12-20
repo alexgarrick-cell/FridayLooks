@@ -1,7 +1,11 @@
 // Friday Looks AI: runs on Supabase Edge Functions and calls Claude.
 //
 // POST /functions/v1/ai with the signed-in user's token and a JSON body:
-//   {action: "detect", image, width, height, closet}  finds clothing in a fit photo
+//   {action: "detect", image, width, height, closet, postId?}  finds clothing in a fit photo
+//        postId: the answer is saved for that fit (table fit_scans), so asking again later for the
+//        same fit, for example after the app was closed mid-scan, returns it without a new scan
+//        import: true for an old photo picked from the camera roll (counted as an import, not a fit scan)
+//   {action: "item", image, width, height, closet}    reads a photo of one piece, to add it to the closet
 //   {action: "outfits", closet, days, count, week?, avoid?}  builds outfits from the closet
 //        week: false skips the week plan (Today's fit); avoid: outfits (lists of item ids) not to repeat
 //   {action: "plan", closet, days, keep?}              Pro: the weekly planner, one outfit per day (weather and plans)
@@ -10,13 +14,15 @@
 //   {action: "pairs", closet, item_id, day?}           Pro: outfits built around one piece ("what goes with this")
 //   {action: "delete_account"}                        deletes the caller's account, data and photos (and cancels Pro)
 //
-// Plans: fit scans (detect) are limited to FREE_SCANS_PER_DAY (default 3) on the free plan and
-// unlimited on Pro. One outfit a day (Today's fit: count 1, week false) is free; other outfit
+// Plans: item photos count toward the daily AI limit but not the fit scans. Fit scans (detect) are limited to FREE_SCANS_PER_DAY (default 3) on the free plan and
+// unlimited on Pro. Camera roll imports (detect with import: true) have their own count: FREE_IMPORTS
+// photos in total on the free plan (default 60), no total on Pro, and IMPORTS_PER_DAY (default 200) for everyone. One outfit a day (Today's fit: count 1, week false) is free; other outfit
 // features are Pro. Until STRIPE_SECRET_KEY is set, everyone has Pro (early access).
 //
 // Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY.
 // Optional: AI_DAILY_LIMIT (all AI calls per person per day on the free plan, default 40),
-// AI_PRO_DAILY_LIMIT (fair-use cap on Pro, default 150), FREE_SCANS_PER_DAY (default 3).
+// AI_PRO_DAILY_LIMIT (fair-use cap on Pro, default 150), FREE_SCANS_PER_DAY (default 3),
+// FREE_IMPORTS (default 60), IMPORTS_PER_DAY (default 200).
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
@@ -83,6 +89,29 @@ const DETECT_SCHEMA = {
   },
 };
 
+const ITEM_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["found", "worn", "category", "color", "brand", "brand_guess", "brand_why", "name", "box", "match_id"],
+  properties: {
+    found: { type: "boolean", description: "false when the photo shows no clothing, shoes or accessory." },
+    worn: { type: "boolean", description: "true when someone is wearing the piece in the photo." },
+    category: { type: "string", enum: CATS },
+    color: { type: "string" },
+    brand: { type: "string", description: "Only if a logo or label is clearly readable, else empty." },
+    brand_guess: { type: "string", description: "When brand is empty: the brand this most likely is, from distinctive design details. Empty if nothing distinctive." },
+    brand_why: { type: "string", description: "The design detail behind brand_guess, in a few plain words. Empty when brand_guess is empty." },
+    name: { type: "string", description: "Short item name, like 'Gray pullover hoodie'." },
+    box: {
+      type: "object",
+      additionalProperties: false,
+      required: ["x0", "y0", "x1", "y1"],
+      properties: { x0: { type: "integer" }, y0: { type: "integer" }, x1: { type: "integer" }, y1: { type: "integer" } },
+    },
+    match_id: { type: "string", description: "id of the closet item this already is, or empty." },
+  },
+};
+
 const OUTFIT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -123,10 +152,7 @@ async function ask(client: Anthropic, system: string, content: Anthropic.Beta.Be
 }
 
 async function detect(client: Anthropic, body: any) {
-  const image = String(body.image || "").replace(/^data:image\/\w+;base64,/, "");
-  const w = Math.round(Number(body.width)), h = Math.round(Number(body.height));
-  if (!image || image.length > 4_000_000) throw Object.assign(new Error("Send a JPEG photo under 3 MB."), { status: 400 });
-  if (!(w > 0 && h > 0 && w <= 2576 && h <= 2576)) throw Object.assign(new Error("Photo size is missing or too large."), { status: 400 });
+  const { image, w, h } = photoIn(body);
   const closet = closetFrom(body.closet);
   const system = `You help people log what they wear. You look at one outfit photo and list each clothing item or accessory the person is wearing, so it can be tagged in their digital closet.
 
@@ -140,7 +166,8 @@ Rules:
 - confidence: "likely" when the item is clear and, for matches, the closet entry fits well; otherwise "possible".
 - At most 8 items. Most outfits have 2 to 5.
 - alt: one plain sentence about the clothes, for screen readers. Do not describe the person's body, face, age or gender.
-- styles: zero to two of the allowed style words that fit the outfit.
+- styles: zero to two of the allowed style words that fit the outfit.${body.import ? `
+- This is an older photo from the person's camera roll, so it may not be an outfit photo at all. If nobody is wearing clothes you can make out (food, a view, a screenshot), return no items and an empty styles list. If several people are in it, list only what the main person wears: the most central and complete one.` : ""}
 
 The person's closet:
 ${closet.length ? closetText(closet) : "(empty: nothing to match yet)"}`;
@@ -164,6 +191,53 @@ ${closet.length ? closetText(closet) : "(empty: nothing to match yet)"}`;
     };
   }).filter((it: any) => it.box.x1 - it.box.x0 > 0.01 && it.box.y1 - it.box.y0 > 0.01);
   return { alt: clean(out.alt, 200), styles: (out.styles || []).filter((s: string) => STYLES.includes(s)).slice(0, 2), items };
+}
+
+function photoIn(body: any) {
+  const image = String(body.image || "").replace(/^data:image\/\w+;base64,/, "");
+  const w = Math.round(Number(body.width)), h = Math.round(Number(body.height));
+  if (!image || image.length > 4_000_000) throw Object.assign(new Error("Send a JPEG photo under 3 MB."), { status: 400 });
+  if (!(w > 0 && h > 0 && w <= 2576 && h <= 2576)) throw Object.assign(new Error("Photo size is missing or too large."), { status: 400 });
+  return { image, w, h };
+}
+
+// One piece, photographed on its own (on a bed, a hanger, the floor) or worn, to add it to the closet.
+async function itemPhoto(client: Anthropic, body: any) {
+  const { image, w, h } = photoIn(body);
+  const closet = closetFrom(body.closet);
+  const system = `You help people add clothes to their digital closet. They took a photo of one piece: laid flat, on a hanger, held up, or worn. Describe that piece so its closet entry can be filled in.
+
+Rules:
+- If several pieces are in the photo, pick the one the photo is clearly about: the most central and complete one. Ignore what it lies on (bed, floor, hanger, bag).
+- found: false only when there is no clothing, shoes, bag or accessory at all. Then fill the other fields with empty strings, "Other" and a zero box.
+- worn: true if a person is wearing it in the photo.
+- box: a bounding box in pixels of the photo as you see it (it is ${w} x ${h}), origin top left, around that piece only. For a pair of shoes, box both shoes.
+- Pick the closest category from the list. Hoodies go under Hoodies, sneakers and boots under Shoes, caps and beanies under Hats.
+- color: the main color in plain words, like "Navy" or "Black / white".
+- name: a short, plain item name like "Gray pullover hoodie" or "Black high-top sneakers".
+- brand: only when a logo or label is clearly readable. Otherwise an empty string.
+- brand_guess: when brand is empty, your best guess of the brand from distinctive design details, like a logo shape (swoosh, three stripes, jumpman), signature stitching or panels (Dr. Martens yellow welt stitching, Converse Chuck Taylor toe cap, New Balance N), or an iconic silhouette (Nike Air Force 1, Adidas Samba, Carhartt WIP Detroit jacket, The North Face Nuptse). Use the brand's usual name. Leave it empty for plain or generic pieces; never guess from color or general style alone. brand_why says which detail you saw, in under 8 words.
+- match_id: if this is clearly the same piece as one already in the closet below (same category, color and kind), give that id so the person isn't adding a duplicate. If unsure, leave it empty. Never use an id that is not in the list.
+
+The person's closet:
+${closet.length ? closetText(closet) : "(empty)"}`;
+  const out = await ask(client, system, [
+    { type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } },
+    { type: "text", text: "What piece is this?" },
+  ], ITEM_SCHEMA);
+  if (!out.found) return { found: false };
+  const clamp = (v: number, max: number) => Math.min(max, Math.max(0, Number(v) || 0));
+  const x0 = clamp(Math.min(out.box?.x0, out.box?.x1), w), x1 = clamp(Math.max(out.box?.x0, out.box?.x1), w);
+  const y0 = clamp(Math.min(out.box?.y0, out.box?.y1), h), y1 = clamp(Math.max(out.box?.y0, out.box?.y1), h);
+  const box = x1 - x0 > w * 0.02 && y1 - y0 > h * 0.02 ? { x0: x0 / w, y0: y0 / h, x1: x1 / w, y1: y1 / h } : { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const ids = new Set(closet.map((c) => c.id));
+  return {
+    found: true, worn: !!out.worn,
+    category: CATS.includes(out.category) ? out.category : "Other",
+    color: clean(out.color, 30), brand: clean(out.brand, 40), name: clean(out.name, 60),
+    brandGuess: out.brand ? "" : clean(out.brand_guess, 40), brandWhy: out.brand ? "" : clean(out.brand_why, 60),
+    box, matchId: ids.has(out.match_id) ? out.match_id : null,
+  };
 }
 
 async function outfits(client: Anthropic, body: any) {
@@ -305,20 +379,22 @@ async function pack(client: Anthropic, body: any) {
   if (n > 14) throw Object.assign(new Error("Trips can be up to 14 days."), { status: 400 });
   const dates = [...Array(n)].map((_, i) => new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10));
   const wx = new Map((Array.isArray(body.days) ? body.days : []).map(dayFrom).filter((d: any) => isDate(d.date)).map((d: any) => [d.date, d]));
+  const typ = new Set((Array.isArray(body.days) ? body.days : []).filter((d: any) => d?.typical === true).map((d: any) => clean(d?.date, 10)));
   const place = clean(body.place, 100) || "somewhere", notes = clean(body.notes, 300);
   const month = new Date(Date.parse(start)).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
   const system = `${STYLIST}
 - You are packing for a trip. Plan one outfit per day, then list every closet item to pack.
 - Pack light: re-wear bottoms, shoes and layers across days, and aim for a carry-on when the trip allows. Two or three pairs of shoes at most.
 - Fit the outfits to the trip's plans when given (a wedding, hiking, meetings, the beach).
-- Days without a forecast: use the usual weather for ${place} in ${month}, and say so in weather_note.
+- Each day says whether its weather is the FORECAST or TYPICAL (the usual weather on that date in recent years, because it's too far ahead to forecast). Days with neither: use the usual weather for ${place} in ${month}.
+- weather_note: one sentence on what to expect. Make the difference clear: say "the forecast shows" only for forecast days, and "it's usually" for typical days.
 - extras: up to 10 non-clothing things people often forget for this kind of trip (like a charger, sunscreen, an umbrella). Short names, no brands.
 
 The closet:
 ${closetText(closet)}`;
   const text = `Trip to ${place}, ${start} to ${end} (${n} ${n === 1 ? "day" : "days"}).${notes ? ` About the trip: ${notes}` : ""}
 Days, using each date exactly as written in "days":
-${dates.map((d) => `- ${d}: ${wx.has(d) ? wxText(wx.get(d) as any) : "no forecast yet"}`).join("\n")}`;
+${dates.map((d) => `- ${d}: ${wx.has(d) ? `${typ.has(d) ? "TYPICAL, usually" : "FORECAST,"} ${wxText(wx.get(d) as any)}` : "no weather data"}`).join("\n")}`;
   const out = await ask(client, system, [{ type: "text", text }], PACK_SCHEMA);
   const k = keeper(closet), ds = new Set(dates), seen = new Set<string>();
   const days = (out.days || []).filter((o: any) => ds.has(o.date) && !seen.has(o.date) && seen.add(o.date)).map((o: any) => ({ date: o.date, ...k(o) })).filter((o: any) => o.itemIds.length >= 2)
@@ -376,6 +452,18 @@ async function planOf(db: any, uid: string) {
   const { data } = await db.from("subscriptions").select("status,comped").eq("user_id", uid).maybeSingle();
   return !!data && (!!data.comped || LIVE.includes(data.status));
 }
+// Camera roll imports: counted on their own (table ai_usage, column imports, see 20261226000000_import_invites.sql).
+// Falls back to counting a normal fit scan if that database update isn't in yet.
+const freeImports = () => Number(Deno.env.get("FREE_IMPORTS")) || 60;
+async function takeImport(db: any, supa: any, uid: string, pro: boolean) {
+  const total = pro ? null : freeImports(), day = Number(Deno.env.get("IMPORTS_PER_DAY")) || 200;
+  const { data, error } = await db.rpc("fl_ai_import", { uid, total_limit: total, day_limit: day });
+  if (error) {
+    console.warn("fl_ai_import", error.message);
+    return { ...(await take(db, supa, uid, true, pro)), importsLeft: null };
+  }
+  return { ok: data.ok, why: data.why, importsLeft: total === null ? null : Math.max(0, total - data.used - (data.ok ? 1 : 0)), importLimit: total, scansLeft: null, scanLimit: null };
+}
 const PRO_ONLY = (body: any) => ["plan", "pack", "style", "pairs"].includes(body.action) || (body.action === "outfits" && !(Number(body.count) === 1 && body.week === false));
 // Counts the call. Falls back to the first version's counter if the Pro database update isn't in yet.
 async function take(db: any, supa: any, uid: string, scan: boolean, pro: boolean) {
@@ -390,6 +478,31 @@ async function take(db: any, supa: any, uid: string, scan: boolean, pro: boolean
   }
   return { ok: data.ok, why: data.why, scansLeft: scanLimit === null ? null : Math.max(0, scanLimit - data.scans - (data.ok && scan ? 1 : 0)), scanLimit };
 }
+
+/* ---------- saved fit scans (table fit_scans, see 20261223000000_fit_scans.sql) ---------- */
+// Every step here is best effort: if the table isn't there yet, scans simply aren't saved.
+const scanId = (body: any) => (typeof body.postId === "string" && /^[\w-]{1,80}$/.test(body.postId) ? body.postId : null);
+async function savedScan(db: any, uid: string, postId: string) {
+  // A scan of this fit that is still running (the app asked again after being reopened) gets a short wait.
+  for (let i = 0; i < 40; i++) {
+    const { data, error } = await db.from("fit_scans").select("status,result,updated_at").eq("user_id", uid).eq("post_id", postId).maybeSingle();
+    if (error || !data) return null;
+    if (data.status === "done" && data.result) return data.result;
+    if (Date.now() - new Date(data.updated_at).getTime() > 120_000) return null; // stuck: scan again
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return null;
+}
+async function markScan(db: any, uid: string, postId: string, result: unknown) {
+  const row = { user_id: uid, post_id: postId, status: result ? "done" : "working", result: result ?? null, updated_at: new Date().toISOString() };
+  const { error } = await db.from("fit_scans").upsert(row);
+  if (error) console.warn("fit_scans", error.message);
+}
+async function dropScan(db: any, uid: string, postId: string) {
+  await db.from("fit_scans").delete().eq("user_id", uid).eq("post_id", postId).eq("status", "working");
+}
+// Keeps the work going after the app disconnects (Supabase Edge Runtime), so the answer still gets saved.
+const keepAlive = (p: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil?.(p.catch(() => {}));
 
 // Removes the person's photos, then the account. Every table row goes with it (on delete cascade).
 async function deleteAccount(id: string) {
@@ -425,17 +538,35 @@ Deno.serve(async (req) => {
     if (!user) return reply({ error: "Sign in to use AI features." }, 401);
     const body = await req.json().catch(() => ({}));
     if (body.action === "delete_account") return reply(await deleteAccount(user.id));
-    const run = ({ detect, outfits, plan, pack, style, pairs } as Record<string, (c: Anthropic, b: any) => Promise<any>>)[body.action];
+    const run = ({ detect, item: itemPhoto, outfits, plan, pack, style, pairs } as Record<string, (c: Anthropic, b: any) => Promise<any>>)[body.action];
     if (!run) return reply({ error: "Unknown action." }, 400);
     const key = Deno.env.get("ANTHROPIC_API_KEY");
     if (!key) return reply({ error: "AI isn't set up yet: the ANTHROPIC_API_KEY secret is missing." }, 503);
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const sid = body.action === "detect" ? scanId(body) : null;
+    if (sid) {
+      const saved = await savedScan(db, user.id, sid).catch(() => null);
+      if (saved) return reply(saved);
+    }
     const pro = await planOf(db, user.id);
     if (!pro && PRO_ONLY(body)) return reply({ error: "This is part of Friday Looks Pro.", code: "pro" }, 402);
-    const use = await take(db, supa, user.id, body.action === "detect", pro);
+    const imp = body.action === "detect" && body.import === true;
+    const use: any = imp ? await takeImport(db, supa, user.id, pro) : await take(db, supa, user.id, body.action === "detect", pro);
+    if (!use.ok && use.why === "imports") return reply({ error: `You've imported ${use.importLimit} photos, the most the free plan includes. Pro imports as many as you like, or tag these fits by tapping the photo.`, code: "imports" }, 429);
+    if (!use.ok && use.why === "imports_daily") return reply({ error: "That's a lot of photos for one day. Import the rest tomorrow.", code: "imports_daily" }, 429);
     if (!use.ok && use.why === "scans") return reply({ error: `You've used today's ${use.scanLimit} free fit scans. Pro has unlimited scans, or tag this fit by tapping the photo.`, code: "scans" }, 429);
     if (!use.ok) return reply({ error: "You've reached today's AI limit. It resets tomorrow.", code: "daily" }, 429);
     const client = new Anthropic({ apiKey: key, baseURL: Deno.env.get("ANTHROPIC_BASE_URL") || undefined });
+    if (sid) {
+      await markScan(db, user.id, sid, null).catch(() => {});
+      const job = run(client, body).then(async (out) => {
+        const res = { ...out, usage: imp ? { importsLeft: use.importsLeft } : { scansLeft: use.scansLeft } };
+        await markScan(db, user.id, sid, res).catch(() => {});
+        return res;
+      }, async (e) => { await dropScan(db, user.id, sid).catch(() => {}); throw e; });
+      keepAlive(job);
+      return reply(await job);
+    }
     const out = await run(client, body);
     return reply(body.action === "detect" ? { ...out, usage: { scansLeft: use.scansLeft } } : out);
   } catch (e) {

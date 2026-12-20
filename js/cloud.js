@@ -38,7 +38,7 @@ const C = {
   suggestions:   {table: 'suggestions',   ins: () => true, upd: () => true, del: () => true}
 };
 const ORDER = ['users', 'friendships', 'items', 'posts', 'tags', 'reactions', 'comments', 'notifications', 'suggestions'];
-const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit', 'planner', 'trips', 'styleDna'];
+const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit', 'planner', 'trips', 'styleDna', 'gsHidden'];
 const keyOf = (c, r) => (C[c].key ? C[c].key(r) : r.id);
 const privOf = S => JSON.stringify(Object.fromEntries(PRIV.map(k => [k, S[k] ?? null])));
 
@@ -88,7 +88,7 @@ async function load() {
     users.push(mine);
   }
   S.users = users;
-  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null, todayFit: null, planner: null, trips: [], styleDna: null}, priv[0]?.data || {});
+  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null, todayFit: null, planner: null, trips: [], styleDna: null, gsHidden: false}, priv[0]?.data || {});
   return S; // call adopt(S) once this copy becomes the app's state
 }
 async function handleTaken(h) {
@@ -193,6 +193,24 @@ async function searchPeople(q) {
   return rows.map(r => r.data);
 }
 
+/* ---------- invite links and people you may know (see 20261226000000_import_invites.sql) ---------- */
+async function rpc(name, args = {}) {
+  const {data, error} = await sb.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+const invites = {
+  mine: reset => rpc('fl_my_invite', {reset: !!reset}),   // your invite code (reset: a new one, old links stop working)
+  preview: code => rpc('fl_invite_preview', {c: code}),     // {name, handle, color} of who sent it, or null. Works signed out.
+  use: code => rpc('fl_use_invite', {c: code}),             // {ok, why, friend, already}
+  // The code saved at sign-up (so a confirmation link opened in another browser still connects you).
+  get saved() { return user?.user_metadata?.invite || ''; },
+  clearSaved: () => sb.auth.updateUser({data: {invite: null}}).catch(() => {})
+};
+async function suggestedPeople() {
+  return (await rpc('fl_suggested_friends')).map(r => ({user: r.data, mutual: r.mutual}));
+}
+
 /* ---------- AI and Pro (Edge Functions `ai` and `pro`) ---------- */
 // Errors carry the server's message, plus code ('pro', 'scans', 'daily'...) and HTTP status.
 async function invoke(fn, action, body) {
@@ -219,6 +237,29 @@ async function forecast(lat, lon, start, end) {
   return d.time.map((date, i) => ({date, hi: Math.round(d.temperature_2m_max[i]), lo: Math.round(d.temperature_2m_min[i]), sky: SKY(d.weather_code[i])}))
     .filter(x => Number.isFinite(x.hi));
 }
+// Usual weather for dates beyond the forecast: the same dates in each of the last 3 years
+// (Open-Meteo historical archive, free, no key), averaged. Sky is the most common one.
+async function typical(lat, lon, start, end) {
+  const shift = (ymd, y) => { const [Y, M, D] = ymd.split('-').map(Number); const d = new Date(Date.UTC(Y - y, M - 1, Math.min(D, M === 2 ? 28 : D))); return d.toISOString().slice(0, 10); };
+  const n = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
+  const recent = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10); // the archive runs a few days behind
+  let base = 1; while (shift(end, base) > recent) base++;
+  const years = await Promise.all([base, base + 1, base + 2].map(async y => {
+    const u = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&start_date=${shift(start, y)}&end_date=${shift(end, y)}&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto`;
+    const r = await fetch(u).catch(() => null);
+    return r?.ok ? (await r.json()).daily : null;
+  }));
+  const got = years.filter(d => d?.time?.length);
+  if (!got.length) return [];
+  return [...Array(n)].map((_, i) => {
+    const date = new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10);
+    const hi = got.map(d => d.temperature_2m_max[i]).filter(Number.isFinite), lo = got.map(d => d.temperature_2m_min[i]).filter(Number.isFinite);
+    const skies = got.map(d => d.weather_code[i]).filter(Number.isFinite).map(SKY);
+    const sky = skies.sort((a, b) => skies.filter(x => x === b).length - skies.filter(x => x === a).length)[0] || '';
+    const avg = a => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
+    return hi.length ? {date, hi: avg(hi), lo: lo.length ? avg(lo) : avg(hi) - 10, sky, typical: true} : null;
+  }).filter(Boolean);
+}
 // Place search for trips (Open-Meteo geocoding, free, no key).
 async function places(q) {
   const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim().slice(0, 80))}&count=6&language=en&format=json`);
@@ -243,7 +284,7 @@ function setUser(u) { user = u; me = u?.id || null; snap = new Map(); privSnap =
 window.FLCloud = {
   auth, setUser, get me() { return me; }, get email() { return user?.email || ''; },
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
-  upload, sign, remove, searchPeople, ai, pro, forecast, places,
+  upload, sign, remove, searchPeople, suggestedPeople, invites, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),
   onError: fn => { onError = fn; }
 };

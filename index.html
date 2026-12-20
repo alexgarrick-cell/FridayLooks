@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Friday Looks · See what you actually wear</title>
+<title>Friday Looks · Post your fit. Your closet builds itself.</title>
+<meta name="description" content="Post your outfit pic and Friday Looks finds every piece, adds it to your closet and counts what you wear. No photographing items one by one. Friends feed, free closet insights, Pro for $3.99 a month.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon-180.png">
 <meta name="claude:search" content="The homepage for Friday Looks, a social fashion app concept where you post a daily outfit photo, tag the clothes and build a digital closet that counts what you wear. It explains how the app works with phone screenshots, feature sections, a privacy section and an FAQ, and links to a working web version. Similar to a startup landing page or app marketing site.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="css/fl.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#FBF6EE,#121210);--card:light-dark(#FFFFFF,#1B1B18);--ink:light-dark(#2A1E17,#F2F1EC);--mut:light-dark(#75655A,#A6A69E);--line:light-dark(#EADFD2,#2F2F2B);--soft:light-dark(#F3EADF,#24241F);--lime:#F2CC6B;--dark:#2A1E17}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -86,7 +88,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 <header class="nav">
  <div class="wrap">
   <a class="wm" href="#top" aria-label="Friday Looks home"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
-  <nav aria-label="Sections"><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="brands.html">For brands</a></nav>
+  <nav aria-label="Sections"><a href="#setup">No setup</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="brands.html">For brands</a></nav>
   <a class="btn dark" href="app.html#today">Open web app</a>
  </div>
 </header>
@@ -96,17 +98,17 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
  <div class="wrap">
   <div>
    <p class="eyebrow">Every day is a fit check.</p>
-   <h1><span>A full closet.</span><span>Nothing to <mark>wear.</mark></span></h1>
-   <p class="lede">You reach for the same few pieces, forget what’s in the back, and buy things you already own. Friday Looks fixes that with one pic a day: snap your fit, and it builds a closet that shows what you actually wear.</p>
+   <h1><span>Post your fit.</span><span>Your closet <mark>builds itself.</mark></span></h1>
+   <p class="lede">No photographing your clothes one by one. Post the outfit pic you were going to take anyway, and Friday Looks finds each piece, adds it to your closet and counts the wear. You just tap to confirm.</p>
    <div class="ctas">
     <a class="btn lime" href="app.html#today"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Use Friday Looks on the web</a>
     </div>
-   <form class="wl" data-form="waitlist" novalidate>
+   <form class="wl" data-form="waitlist" novalidate><input type="hidden" name="source" value="Homepage hero">
     <label for="wl-top">iPhone and Android apps are coming. Get them first.</label>
     <div class="wlrow"><input id="wl-top" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn dark" type="submit">Join the waitlist</button></div>
     <p class="fstatus" role="status" aria-live="polite"></p>
    </form>
-   <p class="fine"><span>✓ Private by default</span><span>✓ No sign-up to try it</span><span>✓ No body scores, ever</span></p>
+   <p class="fine"><span>✓ No item-by-item setup</span><span>✓ Private by default</span><span>✓ Free closet insights</span></p>
   </div>
   <div class="stagep" aria-hidden="true">
    <div class="blob"></div>
@@ -126,50 +128,102 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 .row.items img{width:clamp(96px,9vw,140px);aspect-ratio:1;object-fit:cover;border-radius:18px;background:#fff}
 </style>
 <section class="strip" aria-label="Sample fits and the closet pieces they turn into">
- <p class="cap">Every fit you post<br><span>quietly becomes your closet.</span></p>
+ <p class="cap">One fit pic in.<br><span>Every piece lands in your closet.</span></p>
  <div class="row fits" data-drift="-1" aria-hidden="true"><img src="img/alex-hero.jpg" alt="" loading="lazy"><img src="img/maya1.jpg" alt="" loading="lazy"><img src="img/jordan1.jpg" alt="" loading="lazy"><img src="img/priya2.jpg" alt="" loading="lazy"><img src="img/sam1.jpg" alt="" loading="lazy"><img src="img/riley2.jpg" alt="" loading="lazy"><img src="img/theo1.jpg" alt="" loading="lazy"><img src="img/cam1.jpg" alt="" loading="lazy"><img src="img/alex-black.jpg" alt="" loading="lazy"><img src="img/maya2.jpg" alt="" loading="lazy"><img src="img/jordan2.jpg" alt="" loading="lazy"><img src="img/alex-blazer.jpg" alt="" loading="lazy"><img src="img/alex-hero.jpg" alt="" loading="lazy"><img src="img/maya1.jpg" alt="" loading="lazy"><img src="img/jordan1.jpg" alt="" loading="lazy"><img src="img/priya2.jpg" alt="" loading="lazy"><img src="img/sam1.jpg" alt="" loading="lazy"><img src="img/riley2.jpg" alt="" loading="lazy"><img src="img/theo1.jpg" alt="" loading="lazy"><img src="img/cam1.jpg" alt="" loading="lazy"><img src="img/alex-black.jpg" alt="" loading="lazy"><img src="img/maya2.jpg" alt="" loading="lazy"><img src="img/jordan2.jpg" alt="" loading="lazy"><img src="img/alex-blazer.jpg" alt="" loading="lazy"></div>
  <div class="row items" data-drift="1" aria-hidden="true"><img src="img/c-ess-hoodie.jpg" alt="" loading="lazy"><img src="img/c-dunks.jpg" alt="" loading="lazy"><img src="img/c-levis.jpg" alt="" loading="lazy"><img src="img/c-leather.jpg" alt="" loading="lazy"><img src="img/c-tan-cap.jpg" alt="" loading="lazy"><img src="img/c-white-tee.jpg" alt="" loading="lazy"><img src="img/c-converse.jpg" alt="" loading="lazy"><img src="img/c-blazer.jpg" alt="" loading="lazy"><img src="img/c-gray-jeans.jpg" alt="" loading="lazy"><img src="img/c-burg-hoodie.jpg" alt="" loading="lazy"><img src="img/c-hightops.jpg" alt="" loading="lazy"><img src="img/c-trousers.jpg" alt="" loading="lazy"><img src="img/c-graphic-hoodie.jpg" alt="" loading="lazy"><img src="img/c-flatcap.jpg" alt="" loading="lazy"><img src="img/c-ess-hoodie.jpg" alt="" loading="lazy"><img src="img/c-dunks.jpg" alt="" loading="lazy"><img src="img/c-levis.jpg" alt="" loading="lazy"><img src="img/c-leather.jpg" alt="" loading="lazy"><img src="img/c-tan-cap.jpg" alt="" loading="lazy"><img src="img/c-white-tee.jpg" alt="" loading="lazy"><img src="img/c-converse.jpg" alt="" loading="lazy"><img src="img/c-blazer.jpg" alt="" loading="lazy"><img src="img/c-gray-jeans.jpg" alt="" loading="lazy"><img src="img/c-burg-hoodie.jpg" alt="" loading="lazy"><img src="img/c-hightops.jpg" alt="" loading="lazy"><img src="img/c-trousers.jpg" alt="" loading="lazy"><img src="img/c-graphic-hoodie.jpg" alt="" loading="lazy"><img src="img/c-flatcap.jpg" alt="" loading="lazy"></div>
 </section>
 
 <style>
 .eyebrow{font-weight:650;font-size:15px;letter-spacing:.02em;color:var(--mut);margin-bottom:18px}
-.prob{padding:96px 0;border-top:1px solid var(--line)}
-.prob .kick{font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
-.prob h2{font-size:clamp(36px,5.6vw,66px);font-weight:850;max-width:18ch;margin-top:14px}
-.prob h2 mark{color:#7C7C82}
-.prob .sub{font-size:19px;color:var(--mut);max-width:54ch;margin-top:18px}
-.pains{display:grid;gap:16px;margin-top:48px}
-@media(min-width:760px){.pains{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.pain{border:1px solid var(--line);background:var(--card);border-radius:28px;padding:28px 26px;display:flex;flex-direction:column;gap:12px}
-.pain q{quotes:none;font-size:clamp(24px,2.6vw,30px);font-weight:800;letter-spacing:-.03em;line-height:1.1}
-.pain p{color:var(--mut)}
-.pain .fix{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);color:var(--ink);font-weight:600;display:flex;gap:10px;align-items:flex-start}
-.pain .fix svg{margin-top:2px}
-.cycle{margin-top:56px;display:grid;gap:22px;align-items:center;border:1px solid var(--line);border-radius:28px;padding:32px 26px;background:var(--soft)}
-@media(min-width:900px){.cycle{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);padding:40px 44px}}
-.cycle h3{font-size:clamp(26px,3vw,36px);font-weight:800}
-.loop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-weight:650}
-.loop span{border:1px solid #333;border-radius:999px;padding:8px 16px;background:var(--card)}
-.loop b{color:var(--mut);font-weight:400}
-.cycle p{color:var(--mut);margin-top:12px}
+.setup .kick,.price .kick{font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:14px}
+.setup .src{font-size:14px;color:var(--mut);margin-top:10px;max-width:70ch}
+.vs{display:grid;gap:16px;margin-top:44px}
+@media(min-width:860px){.vs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vs article{border:1px solid var(--line);background:var(--card);border-radius:28px;padding:28px 26px;display:flex;flex-direction:column;gap:14px}
+.vs article.us{border-color:var(--ink)}
+.vs h3{font-size:clamp(24px,2.6vw,30px);font-weight:750}
+.vs .t{font-size:15px;font-weight:650;color:var(--mut)}
+.vs .us .t{color:var(--ink)}
+.vs ul{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.vs li{display:flex;gap:12px;align-items:flex-start;color:var(--mut)}
+.vs .us li{color:var(--ink)}
+.vs li svg{margin-top:2px}
+.vs .foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:15px;color:var(--mut)}
+.setup .note{margin-top:22px;color:var(--mut);max-width:70ch}
 </style>
-<section class="prob" id="problem">
+<section class="band setup" id="setup" aria-labelledby="setup-h">
  <div class="wrap">
-  <p class="kick">The problem</p>
-  <h2>You own more clothes than ever, and <mark>still</mark> have nothing to wear.</h2>
-  <p class="sub">It isn’t a style problem. It’s a memory problem. Nobody can see their whole closet, so the same few pieces get worn on repeat, the rest gets forgotten, and the fix always seems to be buying more.</p>
-  <div class="pains">
-   <article class="pain"><q>“I forgot I even had this.”</q><p>Pieces slide to the back of the closet and out of your head. Then you rebuy something you already own.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Every piece you tag lands in a closet you can scroll, like a camera roll for your clothes.</p></article>
-   <article class="pain"><q>“I wear the same five things.”</q><p>You can feel it, but you can’t see it. So you never find out which pieces earn their spot and which just take up space.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Wear counts and last-worn dates show what you reach for, and what hasn’t left the hanger in months.</p></article>
-   <article class="pain"><q>“Did I wear this last week?”</q><p>Your fit pics are buried between screenshots and memes. Good luck finding Tuesday’s outfit.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Every fit goes on a calendar, so your outfit history is one tap away.</p></article>
-   <article class="pain"><q>“Wait, where’s that from?”</q><p>You screenshot a friend’s fit, DM them, and wait. Half the time the answer is “I don’t remember.”</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Tap a piece in a friend’s fit to see the brand, and the exact item when they’ve confirmed it.</p></article>
+  <p class="kick">No setup</p>
+  <h2 id="setup-h">Skip the five-hour closet photo shoot.</h2>
+  <p class="sub">Most closet apps need a photo of every piece before they’re any use. At about 2 minutes an item, an average 166-piece wardrobe takes roughly 5.5 hours to catalog. Friday Looks starts from the fit pics you already take.</p>
+  <p class="src">Time per item is closet app Indyx’s own estimate; wardrobe size and total from Stacker, October 2026.</p>
+  <div class="vs">
+   <article><p class="t">The usual way</p><h3>One item at a time</h3>
+    <ul>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>Lay out each shirt, pair of jeans and shoe, and photograph it on its own</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>Hours of setup before you see a single useful stat</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>Log what you wore in a separate step, every day</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>Every new purchase means another photo, so the closet slowly goes out of date</li>
+    </ul></article>
+   <article class="us"><p class="t">Friday Looks</p><h3>From your fit pics</h3>
+    <ul>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Post one outfit photo: a mirror pic, a friend’s shot, whatever</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>AI spots each piece, cuts it out and checks it against what you already own</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Tap to confirm. Nothing is added without your OK</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Every post counts as a wear, and new pieces join the day you wear them</li>
+    </ul>
+    <p class="foot">Got a camera roll full of old fits? Import a batch at once and your closet and wear history fill in from day one. The free plan includes 3 AI fit scans a day plus 60 imported photos, and you can always tag a fit by tapping the photo.</p></article>
   </div>
-  <div class="cycle">
-   <div><h3>Break the buy, forget, rebuy loop.</h3><p>When you can see what you own and what you wear, you get more out of the clothes you already have, and buy less you don’t need.</p></div>
-   <div class="loop" aria-label="The cycle: nothing to wear, buy something new, wear it twice, forget it, nothing to wear"><span>“Nothing to wear”</span><b>→</b><span>Buy something new</span><b>→</b><span>Wear it twice</span><b>→</b><span>Forget it</span><b>↺</b></div>
+  <p class="note">Some newer apps can also find several pieces in one photo. The difference here is that posting your fit is the whole routine: the same pic fills your closet, counts the wear and shows up for your friends.</p>
+ </div>
+</section>
+<style>
+.film{padding:clamp(72px,9vw,112px) 0;border-top:1px solid var(--line)}
+.film .kick{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.film h2{font-size:clamp(34px,5vw,58px);font-weight:700;margin-top:14px;max-width:18ch}
+.film .frame{position:relative;margin-top:40px;max-width:1100px;aspect-ratio:16/9;border-radius:var(--fl-r-2xl,28px);overflow:hidden;background:#0b0b0b url(video/launch-poster.jpg) center/cover;border:1px solid var(--line)}
+.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.film .tog{position:absolute;right:14px;bottom:14px;width:40px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.film .tog svg{width:16px;height:16px;fill:currentColor}
+.film .tog .pl,.film .frame.paused .tog .pa{display:none}
+.film .frame.paused .tog .pl{display:block}
+@media(max-width:700px){.film .frame{margin-top:28px;border-radius:var(--fl-r-xl,20px)}}
+</style>
+<section class="film" id="watch" aria-labelledby="watch-h">
+ <div class="wrap">
+  <p class="kick">Watch</p>
+  <h2 id="watch-h">Friday Looks in 40 seconds.</h2>
+  <div class="frame paused">
+   <video muted loop playsinline preload="none" poster="video/launch-poster.jpg" aria-label="40-second silent launch video: the nothing-to-wear problem, then Friday Looks building your closet from your fits"
+     data-src="video/launch-1080.mp4" data-src-small="video/launch-720.mp4"></video>
+   <button class="tog" type="button" aria-label="Pause video"><svg class="pa" viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><svg class="pl" viewBox="0 0 16 16"><path d="M4 2.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L5.2 1.5A.8.8 0 0 0 4 2.2z"/></svg></button>
   </div>
  </div>
 </section>
+<script>
+/* Launch video: loads only when scrolled near, plays muted inline while on screen,
+   picks the 720p file on small screens, and never autoplays for reduced motion. */
+(function () {
+  const frame = document.querySelector('.film .frame'), v = frame && frame.querySelector('video'), btn = frame && frame.querySelector('.tog');
+  if (!v) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let userPaused = still, loaded = false;
+  const load = () => {
+    if (loaded) return; loaded = true;
+    const small = matchMedia('(max-width: 900px)').matches || (navigator.connection && navigator.connection.saveData);
+    v.src = small ? v.dataset.srcSmall : v.dataset.src;
+    v.preload = 'auto';
+  };
+  const sync = () => { frame.classList.toggle('paused', v.paused); btn.setAttribute('aria-label', v.paused ? 'Play video' : 'Pause video'); };
+  v.addEventListener('play', sync); v.addEventListener('pause', sync);
+  const play = () => { load(); const p = v.play(); if (p && p.catch) p.catch(sync); };
+  btn.addEventListener('click', () => { if (v.paused) { userPaused = false; play(); } else { userPaused = true; v.pause(); } });
+  v.addEventListener('click', () => btn.click());
+  if (!('IntersectionObserver' in window)) { load(); if (!userPaused) play(); return; }
+  new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) load(); }), {rootMargin: '600px 0px'}).observe(frame);
+  new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { if (!userPaused) play(); } else if (!v.paused) v.pause(); }), {threshold: 0.35}).observe(frame);
+})();
+</script>
 <style>
 .band{padding:88px 0;border-top:1px solid var(--line)}
 .band h2{font-size:clamp(34px,5vw,58px);font-weight:800;max-width:16ch}
@@ -186,12 +240,12 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 </style>
 <section class="band" id="how">
  <div class="wrap">
-  <h2>The fix takes a few seconds each morning.</h2>
+  <h2>A few seconds each morning. That’s the setup.</h2>
   <p class="sub">No fashion knowledge needed. Take the pic you were going to take anyway, and Friday Looks does the bookkeeping.</p>
   <div class="steps">
    <article class="step"><span class="n">1</span><h3>Snap your fit</h3><p>A mirror pic, a friend’s photo, whatever. It goes straight into your outfit diary, even if nobody else sees it.</p><div class="crop"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/privacy.jpg" alt="Choosing who sees a fit: Just me, Friends or Public"></div></div></div></article>
-   <article class="step"><span class="n">2</span><h3>Tag what you’re wearing</h3><p>Tap the hoodie, the pants, the shoes. Pick it from your closet or add it new. Only the category is required.</p><div class="crop"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/tag.jpg" alt="Tagging clothing by tapping spots on the outfit photo"></div></div></div></article>
-   <article class="step"><span class="n">3</span><h3>Your closet builds itself</h3><p>Every tagged fit counts as a wear. Over time you see what you reach for, and what’s been sitting in the back.</p><div class="crop"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/closet.jpg" alt="Closet grid with items and how often each was worn"></div></div></div></article>
+   <article class="step"><span class="n">2</span><h3>AI finds every piece</h3><p>The hoodie, the pants, the shoes: each one comes back as a suggestion. Tap to confirm, or tag anything by hand.</p><div class="crop"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/tag.jpg" alt="Clothing pieces marked on the outfit photo, ready to confirm"></div></div></div></article>
+   <article class="step"><span class="n">3</span><h3>Your closet builds itself</h3><p>Every confirmed fit counts as a wear. Over time you see what you reach for, and what’s been sitting in the back.</p><div class="crop"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/closet.jpg" alt="Closet grid with items and how often each was worn"></div></div></div></article>
   </div>
  </div>
 </section>
@@ -217,7 +271,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
   <div class="feat flip" style="margin-top:24px">
    <div class="media lime"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/feed.jpg" alt="Friends feed showing Jordan’s outfit with likes, comments and 3 tagged items"></div></div></div>
    <div><span class="tagline">Friends</span><h3>See what your friends actually wore today.</h3><p>A chronological feed of the fits your friends chose to share with you. React, comment, save the ones you love.</p>
-    <ul><li>Friends first. Public Discover is optional.</li><li>No like counts on display, no rankings</li><li>When you’ve seen everything, it ends</li></ul></div>
+    <ul><li>Send one private invite link and your friends join you instantly</li><li>Friends first. Public Discover is optional.</li><li>No like counts on display, no rankings</li><li>When you’ve seen everything, it ends</li></ul></div>
   </div>
   <div class="feat">
    <div class="media"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/shop.jpg" alt="Tapping a friend’s hoodie shows it’s a Nike Club Fleece hoodie"></div></div></div>
@@ -226,17 +280,98 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
   </div>
   <div class="feat flip">
    <div class="media ink"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/insights.jpg" alt="Closet insights: most-worn piece, fits logged and an outfit calendar"></div></div></div>
-   <div><span class="tagline">Closet insights</span><h3>Know what’s in your closet, and what you really wear.</h3><p>Wear counts, last-worn dates, top brands by wears and by items owned, and a calendar of every fit. All worked out from your posts, nothing to type up.</p>
+   <div><span class="tagline">Closet insights · Free</span><h3>Know what you actually wear. Free.</h3><p>Wear counts, last-worn dates, top brands by wears and by items owned, and a calendar of every fit. All worked out from your posts, nothing to type up.</p>
     <ul><li>“Your most-worn piece this month is your gray hoodie”</li><li>Never-worn items, without the guilt trip</li><li>Cost per wear, only if you add prices, only for you</li></ul></div>
   </div>
   <div class="feat">
    <div class="media"><div class="phone"><div class="scr"><div class="sb"><span>9:41</span><i class="isl"></i><span class="sic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 1.2 4.6a9.6 9.6 0 0 1 13.6 0z"/></svg><svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="17" height="8" rx="2"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" opacity=".4"/></svg></span></div><img src="shots/suggest.jpg" alt="Suggestions: looks like your gray Essentials hoodie, with Confirm and Dismiss"></div></div></div>
-   <div><span class="tagline">Coming next</span><h3>It learns your closet. You stay in charge.</h3><p>Optional AI will spot pieces you already own in a new photo: “looks like your gray hoodie.” Nothing changes until you tap Confirm.</p>
-    <ul><li>Opt-in, and it only compares against your own closet</li><li>No face recognition, no body analysis</li><li>Simulated in today’s web version</li></ul></div>
+   <div><span class="tagline">AI fit scans</span><h3>It learns your closet. You stay in charge.</h3><p>Post a fit and AI spots each piece: “looks like your gray hoodie,” or “possibly new: black high-tops,” each with its own clean cut-out. Nothing changes until you tap Confirm.</p>
+    <ul><li>It only matches against your own closet</li><li>Brand guesses say what gave them away, and are never filled in silently</li><li>No face recognition, no body analysis. Switch it off and tag by hand anytime</li></ul></div>
   </div>
  </div>
 </section>
 
+<style>
+.prob{padding:96px 0;border-top:1px solid var(--line)}
+.prob .kick{font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.prob h2{font-size:clamp(36px,5.6vw,66px);font-weight:850;max-width:18ch;margin-top:14px}
+.prob h2 mark{color:#7C7C82}
+.prob .sub{font-size:19px;color:var(--mut);max-width:54ch;margin-top:18px}
+.pains{display:grid;gap:16px;margin-top:48px}
+@media(min-width:760px){.pains{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pain{border:1px solid var(--line);background:var(--card);border-radius:28px;padding:28px 26px;display:flex;flex-direction:column;gap:12px}
+.pain q{quotes:none;font-size:clamp(24px,2.6vw,30px);font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.pain p{color:var(--mut)}
+.pain .fix{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);color:var(--ink);font-weight:600;display:flex;gap:10px;align-items:flex-start}
+.pain .fix svg{margin-top:2px}
+.cycle{margin-top:56px;display:grid;gap:22px;align-items:center;border:1px solid var(--line);border-radius:28px;padding:32px 26px;background:var(--soft)}
+@media(min-width:900px){.cycle{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);padding:40px 44px}}
+.cycle h3{font-size:clamp(26px,3vw,36px);font-weight:800}
+.loop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-weight:650}
+.loop span{border:1px solid #333;border-radius:999px;padding:8px 16px;background:var(--card)}
+.loop b{color:var(--mut);font-weight:400}
+.cycle p{color:var(--mut);margin-top:12px}
+</style>
+<section class="prob" id="problem">
+ <div class="wrap">
+  <p class="kick">Why it matters</p>
+  <h2>You own more clothes than ever, and <mark>still</mark> have nothing to wear.</h2>
+  <p class="sub">It isn’t a style problem. It’s a memory problem. Nobody can see their whole closet, so the same few pieces get worn on repeat, the rest gets forgotten, and the fix always seems to be buying more.</p>
+  <div class="pains">
+   <article class="pain"><q>“I forgot I even had this.”</q><p>Pieces slide to the back of the closet and out of your head. Then you rebuy something you already own.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Every piece you tag lands in a closet you can scroll, like a camera roll for your clothes.</p></article>
+   <article class="pain"><q>“I wear the same five things.”</q><p>You can feel it, but you can’t see it. So you never find out which pieces earn their spot and which just take up space.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Wear counts and last-worn dates show what you reach for, and what hasn’t left the hanger in months.</p></article>
+   <article class="pain"><q>“Did I wear this last week?”</q><p>Your fit pics are buried between screenshots and memes. Good luck finding Tuesday’s outfit.</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Every fit goes on a calendar, so your outfit history is one tap away.</p></article>
+   <article class="pain"><q>“Wait, where’s that from?”</q><p>You screenshot a friend’s fit, DM them, and wait. Half the time the answer is “I don’t remember.”</p><p class="fix"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Tap a piece in a friend’s fit to see the brand, and the exact item when they’ve confirmed it.</p></article>
+  </div>
+  <div class="cycle">
+   <div><h3>Break the buy, forget, rebuy loop.</h3><p>When you can see what you own and what you wear, you get more out of the clothes you already have, and buy less you don’t need.</p></div>
+   <div class="loop" aria-label="The cycle: nothing to wear, buy something new, wear it twice, forget it, nothing to wear"><span>“Nothing to wear”</span><b>→</b><span>Buy something new</span><b>→</b><span>Wear it twice</span><b>→</b><span>Forget it</span><b>↺</b></div>
+  </div>
+ </div>
+</section>
+<style>
+.price{padding:96px 0;border-top:1px solid var(--line)}
+.price h2{font-size:clamp(34px,5vw,58px);font-weight:700;max-width:20ch}
+.price .sub{font-size:19px;color:var(--mut);max-width:54ch;margin-top:16px}
+.plans{display:grid;gap:16px;margin-top:44px}
+@media(min-width:860px){.plans{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.plan{border:1px solid var(--line);background:var(--card);border-radius:28px;padding:30px 26px;display:flex;flex-direction:column;gap:12px}
+.plan.pro{border-color:var(--ink)}
+.plan h3{font-size:24px;font-weight:750}
+.plan .amt{font-size:clamp(40px,5vw,56px);font-weight:700;letter-spacing:-.04em;line-height:1}
+.plan .amt small{font-size:17px;font-weight:500;color:var(--mut);letter-spacing:0}
+.plan .per{color:var(--mut)}
+.plan ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:10px}
+.plan li{display:flex;gap:10px;align-items:flex-start}
+.plan li svg{margin-top:2px}
+.price .soonline{margin-top:22px;color:var(--mut);max-width:70ch}
+.price .soonline b{color:var(--ink);font-weight:650}
+</style>
+<section class="price" id="pricing" aria-labelledby="pricing-h">
+ <div class="wrap">
+  <p class="kick">Pricing</p>
+  <h2 id="pricing-h">Insights are free. Pro is $3.99.</h2>
+  <p class="sub">Knowing what you actually wear shouldn’t cost a subscription. Pro adds planning and unlimited AI for $3.99 a month, about a third of what the pricier closet apps charge.</p>
+  <div class="plans">
+   <article class="plan"><h3>Free</h3><p class="amt">$0</p><p class="per">Free for good, no card needed</p>
+    <ul>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Unlimited fit posts and your outfit calendar</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Friends feed and every privacy control</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Closet insights: wear counts, cost per wear, colors, pieces not worn lately</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Today’s fit, picked from your clothes for today’s weather</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>3 AI fit scans a day, and a closet of up to 100 items</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Import up to 60 old outfit photos from your camera roll</li>
+    </ul></article>
+   <article class="plan pro"><h3>Pro</h3><p class="amt">$3.99 <small>a month</small></p><p class="per">Or $29.99 a year (about $2.50 a month). 7-day free trial.</p>
+    <ul>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Unlimited AI fit scans, camera-roll imports and closet space</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Weekly outfit planner with morning reminders</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Packing lists that say which days are real forecasts</li>
+     <li><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Style DNA, a read on what your closet says about your style</li>
+    </ul></article>
+  </div>
+ </div>
+</section>
 <style>
 .priv{background:#2A1E17;color:#F2F1EC;padding:96px 0}
 .priv h2{font-size:clamp(34px,5vw,58px);font-weight:800;max-width:14ch}
@@ -329,10 +464,11 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
    <details><summary>Do I need to be into fashion?</summary><p>Not at all. If you already take mirror pics, you’re set. Tagging asks for a category like “Hoodies” and nothing else is required.</p></details>
    <details><summary>Will it cost anything?</summary><p>No. Posting, your closet and every privacy control stay free. There’s an optional Pro plan ($3.99 a month or $29.99 a year, with a 7-day free trial) for extras like a weekly outfit planner, packing lists, Style DNA, unlimited AI scans and unlimited closet space. Closet insights stay free, and Pro never locks the basics.</p></details>
    <details><summary>How does Friday Looks make money?</summary><p>Brands can show sponsored fits in the feed, and some shopping links may earn a small commission. Both are always clearly labeled “Sponsored” or “Ad”. We never sell your photos or personal data. <a href="brands.html">See how it works for brands</a>.</p></details>
-   <details><summary>Does it use AI on my photos?</summary><p>Only if you opt in, and only to match pieces against your own closet. You confirm every match. There’s no face recognition and no body analysis. In today’s web version the matching is simulated on a sample photo.</p></details>
+   <details><summary>Does it use AI on my photos?</summary><p>Yes, to find your clothes. When you post a fit, the photo is sent to Claude (by Anthropic) to spot each piece and match it to your own closet, and nothing is added until you confirm. There’s no face recognition and no body analysis. You can switch it off in Settings and tag by hand.</p></details>
+   <details><summary>Do I have to photograph all my clothes first?</summary><p>No. Your closet fills up from the fits you post, so there’s no setup day. Want a head start? Import a batch of old outfit photos from your camera roll and the AI builds your closet from all of them. If you want a piece in your closet before you’ve worn it, Snap an item adds it from a single photo.</p></details>
    <details><summary>Can I buy the stuff my friends wear?</summary><p>You can see the brand, and the exact product if your friend confirmed it, plus a search for similar pieces. Friday Looks doesn’t sell anything itself. If a shopping link earns a commission, it’s labeled.</p></details>
    <details><summary>When do the phone apps come out?</summary><p>We’re building the iPhone and Android apps now. Join the waitlist and you’ll get one email when they’re ready, and early access before everyone else.</p></details>
-   <details><summary>Is the web version the real thing?</summary><p>It’s an early working prototype with fictional demo friends. Everything you do is saved only in your browser, and you can reset it anytime in Settings.</p></details>
+   <details><summary>Is the web version the real thing?</summary><p>Yes. Sign in and your fits and closet are saved to your account. It’s early, so expect a few rough edges. Just want to look around? <a href="app.html?demo">Try the demo</a> with fictional friends.</p></details>
   </div>
  </div>
 </section>
@@ -340,8 +476,8 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 <section class="join" id="waitlist">
  <div class="wrap">
   <h2>Be first when the apps launch.</h2>
-  <p class="sub">One email when Friday Looks hits the App Store and Google Play. No spam, and you can unsubscribe anytime.</p>
-  <form class="wl big" data-form="waitlist" novalidate>
+  <p class="sub">One email when Friday Looks hits the App Store and Google Play. No spam, and you can unsubscribe anytime. See our <a href="privacy.html">privacy policy</a>.</p>
+  <form class="wl big" data-form="waitlist" novalidate><input type="hidden" name="source" value="Homepage bottom">
    <label class="vh" for="wl-bottom">Email address</label>
    <div class="wlrow"><input id="wl-bottom" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn dark" type="submit">Join the waitlist</button></div>
    <p class="fstatus" role="status" aria-live="polite"></p>
@@ -361,7 +497,7 @@ footer a:hover{color:var(--ink)}
 <footer>
  <div class="wrap">
   <a class="wm" href="#top" style="color:var(--ink)"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
-  <nav aria-label="Footer"><a href="#problem">The problem</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#waitlist">Waitlist</a><a href="brands.html">For brands</a><a href="app.html#today">Web app</a></nav>
+  <nav aria-label="Footer"><a href="#setup">No setup</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#privacy">Privacy</a><a href="#waitlist">Waitlist</a><a href="brands.html">For brands</a><a href="app.html#today">Web app</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a></nav>
   <p style="flex-basis:100%">Friday Looks is an early prototype. App screens show fictional demo accounts. Outfit photos are sample stock images from Pexels.</p>
  </div>
 </footer>
@@ -376,7 +512,7 @@ if (!reduce && 'IntersectionObserver' in window) {
   root.classList.add('js');
 
   // Fade, rise and unblur blocks as they enter, staggered among siblings
-  const sel = '.hero .eyebrow,.hero h1 span,.hero .lede,.prob .kick,.prob .sub,.pain,.cycle,.hero .ctas,.hero .fine,.strip .cap,.band h2,.band .sub,.step,.feat>div:not(.media),.priv .sub,.aud>div,.nevers p,.webcard,.hero .wl,.proof .kick,.proof h2,.proof .sub,.slot,.faq h2,.qs details,.join h2,.join .sub,.join .wl,.join .alt';
+  const sel = '.hero .eyebrow,.hero h1 span,.hero .lede,.prob .kick,.prob .sub,.pain,.cycle,.hero .ctas,.hero .fine,.strip .cap,.band h2,.band .sub,.step,.feat>div:not(.media),.priv .sub,.aud>div,.nevers p,.webcard,.hero .wl,.proof .kick,.proof h2,.proof .sub,.slot,.faq h2,.qs details,.join h2,.join .sub,.join .wl,.join .alt,.setup .kick,.vs article,.setup .note,.price .kick,.price h2,.price .sub,.plan,.price .soonline';
   document.querySelectorAll(sel).forEach(el => {
     el.classList.add('rv');
     const sibs = [...el.parentElement.children].filter(c => c.matches(sel));
@@ -490,7 +626,7 @@ if (!reduce && 'IntersectionObserver' in window) {
 <style>
 /* Monochrome theme */
 .wm svg.lg{width:1.55em;height:1.55em;margin:0 .1em 0 -.22em;align-self:center;flex:none}
-:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:#000;--card:#0E0E0E;--ink:#F5F5F5;--mut:#8E8E93;--line:#232323;--soft:#141414;--lime:#fff;--dark:#000}
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:var(--fl-bg);--card:var(--fl-surface);--ink:var(--fl-ink);--mut:var(--fl-mut);--line:var(--fl-line);--soft:var(--fl-surface-2);--lime:var(--fl-accent);--dark:#000}
 :focus-visible{outline-color:#fff}
 .wm i{display:none}
 mark,.hero h1 mark,.priv h2 mark{background:none!important;padding:0!important;color:#7C7C82!important}
@@ -538,6 +674,10 @@ h1,h2,h3{letter-spacing:-.04em}
 .feat+.feat{border-top:0}
 .pains{gap:0 64px;margin-top:72px}
 .pain{background:none;border:0;border-top:1px solid #1E1E1E;border-radius:0;padding:32px 0 36px}
+.vs article,.plan{background:#0B0B0B;border:1px solid #1A1A1A;border-radius:24px}
+.vs article.us,.plan.pro{border-color:#3A3A3A;background:#101010}
+.vs .foot{border-top-color:#1E1E1E}
+.price{border-top:0;padding:clamp(88px,10vw,136px) 0}
 .pain .fix{border-top:0;padding-top:4px;color:#D6D6D6;font-weight:500}
 .cycle{background:#0B0B0B;border:0;border-radius:32px;margin-top:72px}
 .loop span{border:0;background:#161616;transition:background .5s,color .5s}
@@ -599,6 +739,21 @@ footer{border-top-color:#1A1A1A}
 .join .alt{margin-top:14px;color:var(--mut);font-size:15px}
 .join .alt a,.qs p a{color:var(--ink)}
 .faq{padding-bottom:clamp(40px,6vw,80px)}
+/* Design system: shared tokens from css/fl.css */
+body{font-family:var(--fl-font)}
+:focus-visible{outline:2px solid var(--fl-accent);outline-offset:2px}
+.btn,.soon{min-height:var(--fl-h-lg);border-radius:var(--fl-r-pill)}
+.nav .btn{min-height:var(--fl-h-md)}
+.btn{border-color:var(--fl-line-strong);transition:transform var(--fl-dur-1) var(--fl-ease),background-color .15s,border-color .15s}
+.btn.lime,.btn.dark,.webcard .btn.dark{background:var(--fl-accent);color:var(--fl-on-accent);border-color:var(--fl-accent)}
+.btn:active{transform:scale(var(--fl-press))}
+.pain,.cycle,.step,.media,.media.lime,.media.ink,.webcard,.slot{border-radius:var(--fl-r-2xl)}
+.cycle,.step,.media,.media.lime,.media.ink{background:var(--fl-surface)}
+.aud div{border-radius:var(--fl-r-xl)}
+.step .n{border-radius:var(--fl-r-sm)}
+.row.fits img{border-radius:var(--fl-r-lg)}.row.items img{border-radius:var(--fl-r-md)}
+.wlrow{background:var(--fl-surface);border-color:var(--fl-line)}
+.slot{border-color:var(--fl-line-strong)}
 </style>
 <script src="js/config.js" defer></script>
 <script src="js/waitlist.js" defer></script>

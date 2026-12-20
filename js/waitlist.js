@@ -19,7 +19,8 @@ const FORMSPREE_ID = '';
       headers: {apikey: sb.supabaseAnonKey, Authorization: `Bearer ${sb.supabaseAnonKey}`, 'Content-Type': 'application/json', Prefer: 'return=minimal'},
       body: JSON.stringify({form: data.get('form') === 'brand-inquiry' ? 'brand' : 'waitlist', email: String(data.get('email')).trim(), data: extra})
     });
-    if (!r.ok) throw new Error(r.status);
+    // 409: this email is already on the waitlist, which is fine.
+    if (!r.ok && r.status !== 409) throw new Error(r.status);
   };
   const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
