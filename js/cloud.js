@@ -277,12 +277,33 @@ const auth = {
   forgot: email => sb.auth.resetPasswordForEmail(email, {redirectTo: here()}),
   setPassword: password => sb.auth.updateUser({password}),
   signOut: () => sb.auth.signOut(),
+  // Apple and Google. Which ones are on is read from Supabase (Authentication > Providers), so the buttons
+  // appear by themselves once a provider is turned on there.
+  providers: async () => {
+    try {
+      const r = await fetch(cfg.supabaseUrl + '/auth/v1/settings', {headers: {apikey: cfg.supabaseAnonKey}});
+      const ext = (await r.json()).external || {};
+      return ['apple', 'google'].filter(p => ext[p]);
+    } catch { return []; }
+  },
+  oauth: provider => sb.auth.signInWithOAuth({provider, options: {redirectTo: here()}}),
+  // Adds Apple or Google to the account you're signed in to (same user id, so admin rights and data stay).
+  // Needs Authentication > Sign In / Providers > "Allow manual linking" on in Supabase.
+  link: provider => sb.auth.linkIdentity({provider, options: {redirectTo: here() + '#settings'}}),
+  unlink: async identity => { const r = await sb.auth.unlinkIdentity(identity); await refreshUser(); return r; },
+  // Checks the current password before a change. Signing in again also counts as a recent sign-in,
+  // which Supabase's "Secure password change" setting asks for.
+  checkPassword: password => sb.auth.signInWithPassword({email: user?.email || '', password}),
+  changePassword: async password => { const r = await sb.auth.updateUser({password}); if (r.data?.user) user = r.data.user; return r; },
+  refreshUser: () => refreshUser(),
   onChange: fn => sb.auth.onAuthStateChange((ev, s) => fn(ev, s))
 };
+async function refreshUser() { const {data} = await sb.auth.getUser(); if (data?.user && data.user.id === me) user = data.user; return user; }
 function setUser(u) { user = u; me = u?.id || null; snap = new Map(); privSnap = ''; fails.clear(); }
 
 window.FLCloud = {
   auth, setUser, get me() { return me; }, get email() { return user?.email || ''; },
+  get identities() { return user?.identities || []; },
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
   upload, sign, remove, searchPeople, suggestedPeople, invites, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),

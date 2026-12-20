@@ -82,6 +82,46 @@ Sign-up confirmations and password resets go out through Resend instead of Supab
 3. **Supabase > Authentication > Emails > SMTP Settings:** turn on custom SMTP. Sender email `hello@fridaylooks.com`, sender name `Friday Looks`, host `smtp.resend.com`, port `465`, username `resend`, password = the Resend API key.
 4. **Authentication > Rate Limits:** raise "Rate limit for sending emails" (for example to 100 an hour).
 
+## 4e. Password change, Sign in with Apple and Google
+
+The app already has the code. Each button shows up on its own once its provider is switched on in
+Supabase, so nothing breaks before then. Supabase's callback address for both is
+`https://iurehfludtufjugnqptm.supabase.co/auth/v1/callback`.
+
+**Changing a password** works now with no setup: Settings > Account > Change password asks for the current
+password and a new one. People who only use Apple or Google see "Set a password" instead.
+
+**Connecting Apple or Google to an existing account** (Settings > Account > Ways to sign in) needs one switch:
+Supabase > Authentication > Sign In / Providers > **Allow manual linking** on. This is how an account with a
+different email (for example a Gmail address on an iCloud account) joins the same account. When the
+Apple or Google email matches the account's confirmed email, Supabase links it automatically even without the switch.
+
+**Admin rights** come from the `admins` table, which stores the account's user id, not an email. Any sign-in
+method connected to that account gets the same rights in admin.html. A Google or Apple login that is *not*
+connected creates a separate account with no admin rights. Connect it in the app's Settings first.
+
+**Google** (Google Cloud Console, free):
+1. console.cloud.google.com > create or pick a project > Google Auth Platform > Branding: app name Friday Looks,
+   support email, home page https://fridaylooks.com, privacy https://fridaylooks.com/privacy.html, terms
+   https://fridaylooks.com/terms.html, authorized domain `fridaylooks.com` (and `supabase.co`).
+2. Audience: External, then Publish app. Data access: the default `email`, `profile`, `openid` scopes.
+3. Clients > Create client > Web application. Authorized JavaScript origins: `https://fridaylooks.com`.
+   Authorized redirect URIs: the Supabase callback above.
+4. Copy the Client ID and Client secret into Supabase > Authentication > Sign In / Providers > Google, turn it on, Save.
+
+**Apple** (needs a paid Apple Developer account, $99 a year):
+1. developer.apple.com > Certificates, Identifiers & Profiles > Identifiers > + > App IDs > App, e.g.
+   `com.fridaylooks.app`, tick Sign in with Apple.
+2. Identifiers > + > Services IDs, e.g. `com.fridaylooks.web` (this is the Client ID). Tick Sign in with Apple >
+   Configure: primary App ID from step 1, domain `iurehfludtufjugnqptm.supabase.co`, return URL the Supabase callback above.
+3. Keys > + > tick Sign in with Apple (primary App ID from step 1) > download the .p8 file once. Note the Key ID and
+   your Team ID (top right of the developer site).
+4. Supabase > Authentication > Sign In / Providers > Apple: turn it on, put the Services ID in Client IDs, and
+   make the Secret Key from the .p8, Team ID, Key ID and Services ID with the generator on Supabase's
+   "Login with Apple" docs page. Save.
+5. **The Apple secret expires after at most 6 months.** Make a new one from the same .p8 before then, or Apple
+   sign-in stops working. Put a reminder in your calendar.
+
 ## 5. Things to know
 
 - **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.

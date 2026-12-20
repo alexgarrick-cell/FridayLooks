@@ -1288,7 +1288,8 @@ V.settings = () => {
     <a class="btn sm" href="#premium" style="justify-self:start">${ic('spark', 'sm')}${isPremium() ? (CLOUD && PRO?.hasBilling ? 'Plan and billing' : 'See Pro') : 'See Pro'}</a></section>
   ${CLOUD ? `<section class="sec card pad stack"><h2>Account</h2>
     <p class="small">Signed in as <b>${esc(CLOUD.email)}</b></p>
-    <div class="row"><button class="btn sm" data-act="sign-out">${ic('out', 'sm')}Sign out</button><button class="btn sm" data-act="change-pw">Change password</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy my data</button></div>
+    ${signInMethods()}
+    <div class="row"><button class="btn sm" data-act="sign-out">${ic('out', 'sm')}Sign out</button><button class="btn sm" data-act="change-pw">${hasPassword() ? 'Change password' : 'Set a password'}</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy my data</button></div>
     <button class="btn sm bad" data-act="delete-account" style="justify-self:start">${ic('trash', 'sm')}Delete my account</button>
   </section>
   <section class="sec stack small mut"><h2 style="color:var(--ink)">About</h2>
@@ -2083,6 +2084,7 @@ document.addEventListener('change', e => { const t = e.target; if (!t.dataset.on
 document.addEventListener('submit', e => {
   const f = e.target;
   if (f.dataset.form === 'auth') { e.preventDefault(); authSubmit(f); return; }
+  if (f.dataset.form === 'pw') { e.preventDefault(); pwSubmit(f); return; }
   if (f.dataset.form !== 'comment') return; e.preventDefault();
   const inp = f.querySelector('input'), txt = inp.value.trim(); if (!txt) return;
   S.comments.push({id:uid('k'), postId:f.dataset.id, userId:ME, text:txt.slice(0, 200), at:new Date().toISOString()});
@@ -2467,6 +2469,14 @@ A['gs-hide'] = () => { S.gsHidden = true; save(); render(); };
 
 /* ---------- accounts (cloud only) ---------- */
 let AU = {mode:'in', email:'', err:'', msg:'', busy:false}, recovering = false;
+let PROVIDERS = []; // 'apple' and/or 'google', once they're turned on in Supabase
+const PROV = {
+  apple: {name:'Apple', logo:'<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.77-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.24-.02 2.02-1.12 2.77-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.39-.92-2.41-3.66ZM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28Z"/></svg>'},
+  google: {name:'Google', logo:'<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" stroke="none" d="M22.5 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.9a5.04 5.04 0 0 1-2.19 3.31v2.75h3.54c2.08-1.92 3.25-4.74 3.25-8.07Z"/><path fill="#34A853" stroke="none" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.54-2.75c-.98.66-2.24 1.05-3.74 1.05-2.87 0-5.3-1.94-6.17-4.54H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" stroke="none" d="M5.83 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.65-2.84Z"/><path fill="#EA4335" stroke="none" d="M12 5.38c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.6 10.6 0 0 0 12 1 11 11 0 0 0 2.18 7.06l3.65 2.84C6.7 7.3 9.13 5.38 12 5.38Z"/></svg>'}
+};
+const oauthButtons = () => PROVIDERS.length ? `<div class="stack oauth">${PROVIDERS.map(p => `<button class="btn oauth-${p}" data-act="au-oauth" data-v="${p}" ${AU.busy ? 'disabled' : ''}>${PROV[p].logo}Continue with ${PROV[p].name}</button>`).join('')}
+    <p class="or small mut"><span>or with email</span></p></div>` : '';
+const hasPassword = () => { const ids = CLOUD.identities; return !ids.length || ids.some(i => i.provider === 'email'); };
 function renderAuth() {
   document.body.dataset.auth = 'out';
   ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
@@ -2484,16 +2494,23 @@ function renderAuth() {
   $('#main').innerHTML = `<section class="authbox stack" aria-labelledby="au-title">
     ${inviteBanner()}<h1 id="au-title">${titles[m]}</h1>${leads[m] ? `<p class="mut">${leads[m]}</p>` : ''}
     ${m === 'check' ? `<div class="note">${ic('check', 'sm')}<span>${esc(AU.msg)}</span></div><button class="btn" data-act="au-mode" data-v="in">Back to sign in</button>` : `
+    ${m === 'in' || m === 'up' ? oauthButtons() : ''}
     <form class="stack" data-form="auth" novalidate>${body}
       ${AU.err ? `<p class="err" role="alert">${esc(AU.err)}</p>` : ''}${AU.msg ? `<p class="small" role="status">${esc(AU.msg)}</p>` : ''}
       <button class="btn lime" ${AU.busy ? 'disabled' : ''}>${AU.busy ? 'One moment\u2026' : btn}</button>
     </form>`}
     <div class="row small" style="gap:14px">${m === 'in' ? `<button class="btn sm ghost" data-act="au-mode" data-v="up">Create an account</button><button class="btn sm ghost" data-act="au-mode" data-v="forgot">Forgot password?</button>`
       : m === 'up' || m === 'forgot' ? `<button class="btn sm ghost" data-act="au-mode" data-v="in">I already have an account</button>` : ''}</div>
+    ${(m === 'in' || m === 'up') && PROVIDERS.length ? `<p class="xs mut">Continuing with ${PROVIDERS.map(p => PROV[p].name).join(' or ')} creates an account if you don\u2019t have one yet. That means you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of service</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> and confirm you\u2019re 13 or older.</p>` : ''}
     ${m === 'up' ? '<p class="xs mut">By creating an account you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of service</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>. Fits you post are private to you until you choose to share them.</p>' : ''}
     <p class="xs mut row" style="gap:14px"><a href="index.html">About Friday Looks</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></p>
   </section>`;
 }
+A['au-oauth'] = async el => {
+  AU = {...AU, err:'', msg:'', busy:true}; renderAuth();
+  const {error} = await CLOUD.auth.oauth(el.dataset.v); // leaves the page for Apple or Google, then comes back signed in
+  if (error) { AU = {...AU, busy:false, err:authMsg(error)}; renderAuth(); }
+};
 A['au-mode'] = el => { AU = {...AU, mode:el.dataset.v, err:'', msg:''}; renderAuth(); $('#main input')?.focus(); };
 const authMsg = e => {
   const m = (e && e.message) || '';
@@ -2501,6 +2518,11 @@ const authMsg = e => {
   if (/not confirmed/i.test(m)) return 'Please confirm your email first. Check your inbox for the link.';
   if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
   if (/already registered/i.test(m)) return 'There\u2019s already an account with that email. Sign in instead.';
+  if (/provider is not enabled|unsupported provider/i.test(m)) return 'That sign-in option isn\u2019t switched on yet. Use your email for now.';
+  if (/manual linking is disabled/i.test(m)) return 'Connecting another sign-in isn\u2019t switched on yet.';
+  if (/identity is already linked|already linked to another user/i.test(m)) return 'That account is already used by a different Friday Looks account. Sign in with it and delete that account first, or use another one.';
+  if (/same password|should be different/i.test(m)) return 'Your new password must be different from the old one.';
+  if (/weak|at least/i.test(m) && /password/i.test(m)) return 'Pick a longer or less common password.';
   return m || 'Something went wrong. Try again.';
 };
 async function authSubmit(form) {
@@ -2585,10 +2607,71 @@ A['sign-out'] = async () => {
   await CLOUD.auth.signOut(); // fires SIGNED_OUT, which resets the app
   signedOut();
 };
-A['change-pw'] = async () => {
+function signInMethods() {
+  const ids = CLOUD.identities, can = ids.length > 1;
+  if (!ids.length) return '';
+  const label = i => i.provider === 'email' ? 'Email and password' : PROV[i.provider]?.name || i.provider;
+  const rows = ids.map(i => `<li class="row between"><span>${PROV[i.provider]?.logo || ic('check', 'sm')} <b>${esc(label(i))}</b>${i.provider !== 'email' && i.identity_data?.email ? ` <small class="mut">${esc(i.identity_data.email)}</small>` : ''}</span>${can && i.provider !== 'email' ? `<button class="btn sm ghost" data-act="unlink-id" data-v="${esc(i.identity_id || i.id)}">Remove</button>` : ''}</li>`).join('');
+  const add = PROVIDERS.filter(p => !ids.some(i => i.provider === p));
+  return `<div class="stack"><h3 class="small" style="margin:0">Ways to sign in</h3><ul class="ids stack">${rows}</ul>
+    ${add.length ? `<div class="row">${add.map(p => `<button class="btn sm" data-act="link-id" data-v="${p}">${PROV[p].logo}Connect ${PROV[p].name}</button>`).join('')}</div>
+    <p class="xs mut">Connect ${add.map(p => PROV[p].name).join(' or ')} to sign in with it to this same account, even if it uses a different email.</p>` : ''}</div>`;
+}
+A['link-id'] = async el => {
+  const {error} = await CLOUD.auth.link(el.dataset.v); // leaves the page, then comes back to Settings
+  if (error) toast(authMsg(error), true);
+};
+A['unlink-id'] = async el => {
+  const i = CLOUD.identities.find(x => (x.identity_id || x.id) === el.dataset.v); if (!i) return;
+  const name = PROV[i.provider]?.name || i.provider;
+  if (!await confirmBox({title:`Remove ${name} sign-in?`, text:`You won\u2019t be able to sign in with ${name} anymore. Your account and everything in it stay.`, ok:'Remove'})) return;
+  const {error} = await CLOUD.auth.unlink(i);
+  if (error) toast(authMsg(error), true); else { toast(`${name} sign-in removed`); render(); }
+};
+let PW = null;
+A['change-pw'] = () => {
+  PW = {has:hasPassword(), busy:false};
+  // Drawn once: errors and the busy state are set in place so typed passwords aren't wiped.
+  sheet({title:PW.has ? 'Change password' : 'Set a password', small:true, onClose:() => { PW = null; }, body:`<form class="stack" data-form="pw" id="pw-form" novalidate>
+      ${PW.has ? `<label class="f">Current password<input id="pw-cur" name="cur" type="password" autocomplete="current-password" required></label>` : `<p class="small mut">You sign in with ${CLOUD.identities.map(i => PROV[i.provider]?.name).filter(Boolean).join(' or ') || 'another account'}. Add a password to also sign in with <b>${esc(CLOUD.email)}</b>.</p>`}
+      <label class="f">New password <small>At least 8 characters</small><input id="pw-new" name="pw" type="password" autocomplete="new-password" required minlength="8"></label>
+      <label class="f">Type it again<input id="pw-new2" name="pw2" type="password" autocomplete="new-password" required minlength="8"></label>
+      <p class="err" id="pw-err" role="alert" hidden></p>
+      ${PW.has ? `<button type="button" class="btn sm ghost" data-act="pw-forgot" style="justify-self:start">Forgot it? Email me a reset link</button>` : ''}
+    </form>`, foot:`<button class="btn" data-act="close">Cancel</button><button class="btn dark" type="submit" form="pw-form" id="pw-save">Save password</button>`});
+};
+const pwState = (busy, err = '') => {
+  if (PW) PW.busy = busy;
+  const b = $('#pw-save'), m = $('#pw-err');
+  if (b) { b.disabled = busy; b.textContent = busy ? 'One moment\u2026' : 'Save password'; }
+  if (m) { m.textContent = err; m.hidden = !err; }
+};
+A['pw-forgot'] = async () => {
   const {error} = await CLOUD.auth.forgot(CLOUD.email);
+  if (!error) closeSheet(true);
   toast(error ? authMsg(error) : `We emailed a link to ${CLOUD.email} to set a new password`, !!error);
 };
+async function pwSubmit(f) {
+  if (!PW || PW.busy) return;
+  const cur = f.elements.cur?.value || '', pw = f.elements.pw.value, pw2 = f.elements.pw2.value, had = PW.has;
+  const bad = msg => pwState(false, msg);
+  if (had && !cur) return bad('Enter your current password.');
+  if (pw.length < 8) return bad('Use at least 8 characters for your new password.');
+  if (pw !== pw2) return bad('The two new passwords don\u2019t match.');
+  if (had && pw === cur) return bad('Your new password must be different from the old one.');
+  pwState(true);
+  try {
+    if (had) {
+      const {error} = await CLOUD.auth.checkPassword(cur);
+      if (error) return bad(/invalid login/i.test(error.message || '') ? 'That\u2019s not your current password.' : authMsg(error));
+    }
+    const {error} = await CLOUD.auth.changePassword(pw); if (error) throw error;
+    await CLOUD.auth.refreshUser().catch(() => {});
+    if (PW) { PW = null; closeSheet(true); }
+    render();
+    toast(had ? 'Password changed' : 'Password added. You can now sign in with your email too.');
+  } catch (e) { bad(authMsg(e)); }
+}
 A['delete-account'] = async () => {
   if (!await confirmBox({title:'Delete your account?', text:'Your fits, photos, closet, friends, likes and comments are permanently deleted. This can\u2019t be undone.', ok:'Delete everything', danger:true})) return;
   busy(true);
@@ -2608,7 +2691,8 @@ async function startCloud() {
   }
   $('#brandlist').innerHTML = BRANDS.map(b => `<option value="${esc(b)}">`).join('');
   captureInvite();
-  let warned = false;
+  CLOUD.auth.providers().then(p => { PROVIDERS = p; if (!PROVIDERS.length) return; if (document.body.dataset.auth === 'out' && !AU.busy) renderAuth(); else if (ME && S && route().v === 'settings' && !stack.length) render(); });
+  let warned = false, urlErr = '';
   CLOUD.onError(e => { console.warn(e); if (!warned) { warned = true; toast('Some changes haven\u2019t saved yet. Retrying\u2026', true); setTimeout(() => { warned = false; }, 20000); } });
   CLOUD.auth.onChange((ev, session) => {
     // Supabase asks that no other auth calls run inside this callback, so work is deferred.
@@ -2616,10 +2700,11 @@ async function startCloud() {
     if (ev === 'SIGNED_OUT') { if (ME) setTimeout(signedOut); return; }
     if (session?.user && !recovering && session.user.id !== ME) setTimeout(() => enter(session.user));
     else if (ev === 'INITIAL_SESSION' && !session) setTimeout(renderAuth);
+    // An Apple or Google error coming back: on the sign-in screen when signed out, as a note when signed in (a failed Connect).
+    if (ev === 'INITIAL_SESSION' && urlErr) { const m = authMsg({message:urlErr}); urlErr = ''; setTimeout(() => { if (session) toast(m, true); else { AU.err = m; renderAuth(); } }, 600); }
   });
   if (/[?&](code|error_description)=/.test(location.search)) {
-    const err = new URLSearchParams(location.search).get('error_description');
-    if (err) { AU.err = err; setTimeout(renderAuth); }
+    urlErr = new URLSearchParams(location.search).get('error_description') || '';
     setTimeout(() => history.replaceState(null, '', location.pathname + location.hash), 1500);
   }
 }
