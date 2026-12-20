@@ -22,7 +22,8 @@
 // Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY.
 // Optional: AI_DAILY_LIMIT (all AI calls per person per day on the free plan, default 40),
 // AI_PRO_DAILY_LIMIT (fair-use cap on Pro, default 150), FREE_SCANS_PER_DAY (default 3),
-// FREE_IMPORTS (default 60), IMPORTS_PER_DAY (default 200).
+// FREE_IMPORTS (default 60), IMPORTS_PER_DAY (default 200), AI_PER_MINUTE (per person, default 20),
+// AI_APP_DAILY_LIMIT (all AI calls for everyone together per day, default 1500).
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
@@ -467,6 +468,17 @@ async function takeImport(db: any, supa: any, uid: string, pro: boolean) {
 }
 const PRO_ONLY = (body: any) => ["plan", "pack", "style", "pairs"].includes(body.action) || (body.action === "outfits" && !(Number(body.count) === 1 && body.week === false));
 // Counts the call. Falls back to the first version's counter if the Pro database update isn't in yet.
+// Spending guard (fl_ai_guard, see 20261230000000_security.sql): AI_PER_MINUTE calls per person a minute
+// (default 20) and AI_APP_DAILY_LIMIT calls a day for the whole app (default 1500). Before that migration
+// runs, the function isn't there and calls go ahead as before.
+async function guardOf(db: any, uid: string): Promise<string | null> {
+  const perMinute = Number(Deno.env.get("AI_PER_MINUTE")) || 20;
+  const appDaily = Number(Deno.env.get("AI_APP_DAILY_LIMIT")) || 1500;
+  const { data, error } = await db.rpc("fl_ai_guard", { uid, per_minute: perMinute, app_daily: appDaily });
+  if (error) { console.warn("fl_ai_guard", error.message); return null; }
+  return data?.ok ? null : data?.why || "app";
+}
+
 async function take(db: any, supa: any, uid: string, scan: boolean, pro: boolean) {
   const daily = pro ? Number(Deno.env.get("AI_PRO_DAILY_LIMIT")) || 150 : Number(Deno.env.get("AI_DAILY_LIMIT")) || 40;
   const scanLimit = pro ? null : Number(Deno.env.get("FREE_SCANS_PER_DAY")) || 3;
@@ -552,6 +564,9 @@ Deno.serve(async (req) => {
     const pro = await planOf(db, user.id);
     if (!pro && PRO_ONLY(body)) return reply({ error: "This is part of Friday Looks Pro.", code: "pro" }, 402);
     const imp = body.action === "detect" && body.import === true;
+    const guard = await guardOf(db, user.id);
+    if (guard === "burst") return reply({ error: "That's a lot of AI requests in a minute. Wait a moment and try again.", code: "burst" }, 429);
+    if (guard === "app") return reply({ error: "The AI is taking a break for today. Try again tomorrow.", code: "app_daily" }, 503);
     const use: any = imp ? await takeImport(db, supa, user.id, pro) : await take(db, supa, user.id, body.action === "detect", pro);
     if (!use.ok && use.why === "imports") return reply({ error: `You've imported ${use.importLimit} photos, the most the free plan includes. Pro imports as many as you like, or tag these fits by tapping the photo.`, code: "imports" }, 429);
     if (!use.ok && use.why === "imports_daily") return reply({ error: "That's a lot of photos for one day. Import the rest tomorrow.", code: "imports_daily" }, 429);

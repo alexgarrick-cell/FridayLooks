@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; manifest-src 'self'; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; media-src 'self' blob:; script-src 'self'; connect-src 'self' https://iurehfludtufjugnqptm.supabase.co https://formspree.io; img-src 'self' data:; worker-src 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Friday Looks · Post your fit. Your closet builds itself.</title>
 <meta name="description" content="Post your outfit pic and Friday Looks finds every piece, adds it to your closet and counts what you wear. No photographing items one by one. Friends feed, free closet insights, Pro for $3.99 a month.">
@@ -202,30 +204,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
   </div>
  </div>
 </section>
-<script>
-/* Launch video: loads only when scrolled near, plays muted inline while on screen,
-   picks the 720p file on small screens, and never autoplays for reduced motion. */
-(function () {
-  const frame = document.querySelector('.film .frame'), v = frame && frame.querySelector('video'), btn = frame && frame.querySelector('.tog');
-  if (!v) return;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let userPaused = still, loaded = false;
-  const load = () => {
-    if (loaded) return; loaded = true;
-    const small = matchMedia('(max-width: 900px)').matches || (navigator.connection && navigator.connection.saveData);
-    v.src = small ? v.dataset.srcSmall : v.dataset.src;
-    v.preload = 'auto';
-  };
-  const sync = () => { frame.classList.toggle('paused', v.paused); btn.setAttribute('aria-label', v.paused ? 'Play video' : 'Pause video'); };
-  v.addEventListener('play', sync); v.addEventListener('pause', sync);
-  const play = () => { load(); const p = v.play(); if (p && p.catch) p.catch(sync); };
-  btn.addEventListener('click', () => { if (v.paused) { userPaused = false; play(); } else { userPaused = true; v.pause(); } });
-  v.addEventListener('click', () => btn.click());
-  if (!('IntersectionObserver' in window)) { load(); if (!userPaused) play(); return; }
-  new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) load(); }), {rootMargin: '600px 0px'}).observe(frame);
-  new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { if (!userPaused) play(); } else if (!v.paused) v.pause(); }), {threshold: 0.35}).observe(frame);
-})();
-</script>
+<script src="js/home-video.js"></script>
 <style>
 .band{padding:88px 0;border-top:1px solid var(--line)}
 .band h2{font-size:clamp(34px,5vw,58px);font-weight:800;max-width:16ch}
@@ -479,7 +458,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
  <div class="wrap">
   <h2>Be first when the apps launch.</h2>
   <p class="sub">One email when Friday Looks hits the App Store and Google Play. No spam, and you can unsubscribe anytime. See our <a href="privacy.html">privacy policy</a>.</p>
-  <form class="wl big" data-form="waitlist" novalidate><input type="hidden" name="source" value="Homepage bottom">
+  <form class="wl big" data-form="waitlist" novalidate><label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label><input type="hidden" name="source" value="Homepage bottom">
    <label class="vh" for="wl-bottom">Email address</label>
    <div class="wlrow"><input id="wl-bottom" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn dark" type="submit">Join the waitlist</button></div>
    <p class="fstatus" role="status" aria-live="polite"></p>
@@ -504,125 +483,7 @@ footer a:hover{color:var(--ink)}
  </div>
 </footer>
 <div class="sprog" aria-hidden="true"></div>
-<script>
-{
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const nav = document.querySelector('.nav');
-const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-if (!reduce && 'IntersectionObserver' in window) {
-  const root = document.documentElement;
-  root.classList.add('js');
-
-  // Fade, rise and unblur blocks as they enter, staggered among siblings
-  const sel = '.hero .eyebrow,.hero h1 span,.hero .lede,.hero .appsoon,.prob .kick,.prob .sub,.pain,.cycle,.hero .ctas,.hero .fine,.strip .cap,.band h2,.band .sub,.step,.feat>div:not(.media),.priv .sub,.aud>div,.nevers p,.webcard,.hero .wl,.proof .kick,.proof h2,.proof .sub,.slot,.faq h2,.qs details,.join h2,.join .sub,.join .wl,.join .alt,.setup .kick,.vs article,.setup .note,.price .kick,.price h2,.price .sub,.plan,.price .soonline';
-  document.querySelectorAll(sel).forEach(el => {
-    el.classList.add('rv');
-    const sibs = [...el.parentElement.children].filter(c => c.matches(sel));
-    el.style.setProperty('--d', (sibs.indexOf(el) * 0.08).toFixed(2) + 's');
-  });
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), {threshold: 0.12, rootMargin: '0px 0px -6% 0px'});
-  document.querySelectorAll('.rv, .hero mark').forEach(el => io.observe(el));
-
-  // Loop chips light up one after another once the cycle is on screen
-  const cyc = document.querySelector('.cycle');
-  new IntersectionObserver(es => es.forEach(e => cyc.classList.toggle('live', e.isIntersecting))).observe(cyc);
-
-  // Split the big statement headings into words that light up as you scroll past
-  const fills = [...document.querySelectorAll('.prob h2, .priv h2')].map(h => {
-    h.classList.add('fill');
-    const walk = n => [...n.childNodes].forEach(c => {
-      if (c.nodeType === 3) {
-        const frag = document.createDocumentFragment();
-        c.textContent.split(/(\s+)/).forEach(t => {
-          if (!t) return;
-          if (/^\s+$/.test(t)) { frag.append(t); return; }
-          const w = document.createElement('span'); w.className = 'w'; w.textContent = t; frag.append(w);
-        });
-        c.replaceWith(frag);
-      } else walk(c);
-    });
-    walk(h);
-    return {h, words: [...h.querySelectorAll('.w')]};
-  });
-
-  const hero = document.querySelector('.hero'), stage = document.querySelector('.demo'), heroText = hero.querySelector('.htxt');
-  document.querySelectorAll('.media .phone').forEach((p, i) => { p.dataset.par = '0.16'; p.dataset.rt = i % 2 ? '-6' : '6'; });
-  const par = [...document.querySelectorAll('[data-par]')];
-  const rows = [...document.querySelectorAll('[data-drift]')], strip = document.querySelector('.strip');
-  const medias = [...document.querySelectorAll('.media')];
-  const risers = [...document.querySelectorAll('.step .crop .phone, .webcard .shot .phone')];
-  const webcard = document.querySelector('.webcard');
-  const bar = document.querySelector('.sprog');
-  const vis = r => r.bottom > -200 && r.top < innerHeight + 200;
-
-  let busy = false;
-  const update = () => {
-    busy = false;
-    const vh = innerHeight, y = scrollY;
-    nav.classList.toggle('sc', y > 8);
-    bar.style.transform = `scaleX(${clamp(y / (document.documentElement.scrollHeight - vh)).toFixed(4)})`;
-
-    // Hero: text drifts up and fades, closet pieces spread out
-    const hp = clamp(y / (vh * 0.9));
-    stage.style.setProperty('--hp', hp.toFixed(3));
-    heroText.style.transform = `translateY(${(-hp * 80).toFixed(1)}px)`;
-    heroText.style.opacity = (1 - hp * 0.9).toFixed(3);
-
-    for (const el of par) {
-      const r = el.getBoundingClientRect();
-      if (!vis(r)) continue;
-      const c = clamp((r.top + r.height / 2 - vh / 2) / vh, -1, 1);
-      el.style.setProperty('--py', (c * +el.dataset.par * 100).toFixed(1) + 'px');
-      if (el.dataset.rt) el.style.setProperty('--rt', (c * +el.dataset.rt).toFixed(2) + 'deg');
-    }
-
-    // Photo strip: rows slide in opposite directions
-    const sr = strip.getBoundingClientRect();
-    if (vis(sr)) {
-      const p = (vh - sr.top) / (vh + sr.height);
-      rows.forEach(rw => {
-        const span = rw.scrollWidth / 2 - innerWidth;
-        const x = +rw.dataset.drift < 0 ? -p * span * 0.6 : -span * 0.6 + p * span * 0.6;
-        rw.style.setProperty('--x', x.toFixed(1) + 'px');
-      });
-    }
-
-    // Headings fill word by word
-    for (const f of fills) {
-      const r = f.h.getBoundingClientRect();
-      if (!vis(r)) continue;
-      const p = clamp((vh * 0.85 - r.top) / (vh * 0.5));
-      const lit = Math.round(p * f.words.length);
-      f.words.forEach((w, i) => w.classList.toggle('lit', i < lit));
-    }
-
-    // Feature panels grow to full size as they arrive
-    for (const m of medias) {
-      const r = m.getBoundingClientRect();
-      if (!vis(r)) continue;
-      const p = clamp((vh - r.top) / (vh * 0.7));
-      m.style.setProperty('--ms', (0.88 + p * 0.12).toFixed(4));
-    }
-
-    // Phones rise out of their frames
-    for (const ph of risers) {
-      const r = ph.parentElement.getBoundingClientRect();
-      if (!vis(r)) continue;
-      const p = clamp((vh - r.top) / (vh * 0.75));
-      ph.style.setProperty('--rise', ((1 - p) * 160).toFixed(1) + 'px');
-    }
-
-    const wr = webcard.getBoundingClientRect();
-    if (vis(wr)) webcard.style.setProperty('--ms', (0.92 + clamp((vh - wr.top) / (vh * 0.8)) * 0.08).toFixed(4));
-  };
-  addEventListener('scroll', () => { if (!busy) { busy = true; requestAnimationFrame(update); } }, {passive: true});
-  addEventListener('resize', update);
-  update();
-} else {
-  addEventListener('scroll', () => nav.classList.toggle('sc', scrollY > 8), {passive: true});
-}
-}
-</script>
+<script src="js/home.js"></script>
 <style>
 /* Monochrome theme */
 .wm svg.lg{width:1.55em;height:1.55em;margin:0 .1em 0 -.22em;align-self:center;flex:none}

@@ -1,0 +1,12 @@
+# Leaked-secret scan settings (gitleaks, run by .github/workflows/secret-scan.yml).
+# Uses gitleaks' built-in rules, plus one exception: the Supabase "anon" key in js/config.js is
+# public by design (the database privacy rules decide what it can see). Only that exact key is
+# allowed: a service_role key or any other secret pasted anywhere still fails the check.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public Supabase anon key for project iurehfludtufjugnqptm"
+regexes = [
+  '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1cmVoZmx1ZHR1Zmp1Z25xcHRtIiwicm9sZSI6ImFub24i''',
+]

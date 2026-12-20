@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; manifest-src 'self'; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; media-src 'self' blob:; script-src 'self'; connect-src 'self' https://iurehfludtufjugnqptm.supabase.co https://formspree.io; img-src 'self' data:; worker-src 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Friday Looks for brands</title>
 <meta name="description" content="Reach people while they decide what to wear. Sponsored fits and affiliate partnerships on Friday Looks.">
@@ -194,7 +196,7 @@ body{font-family:var(--fl-font)}
    <h2>Get in early.</h2>
    <p class="sub">We’re lining up a small group of brands for launch. Launch partners help shape the ad formats and get first placement when the apps go live.</p>
   </div>
-  <form class="bform" data-form="brand-inquiry" data-ok="Thanks. We’ll be in touch within a few days." novalidate>
+  <form class="bform" data-form="brand-inquiry" data-ok="Thanks. We’ll be in touch within a few days." novalidate><label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
    <div class="two"><label>Brand name<input name="brand" autocomplete="organization" required></label><label>Website<input name="website" type="url" placeholder="https://" autocomplete="url"></label></div>
    <div class="two"><label>Your name<input name="name" autocomplete="name"></label><label>Work email<input name="email" type="email" autocomplete="email" required></label></div>
    <fieldset><legend>What are you interested in?</legend>
@@ -230,21 +232,7 @@ body{font-family:var(--fl-font)}
   <p style="flex-basis:100%">The example post shows a sample stock photo from Pexels and a placeholder brand.</p>
  </div>
 </footer>
-<script>
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
-  document.documentElement.classList.add('js');
-  const sel = '.hero .kick,.hero h1,.hero .lede,.hero .ctas,section:not(.hero) .kick,section:not(.hero) h2,section:not(.hero) .sub,.card,.why div,.rules p,.bform,.qs details';
-  document.querySelectorAll(sel).forEach(el => {
-    el.classList.add('rv');
-    const sibs = [...el.parentElement.children].filter(c => c.matches(sel));
-    el.style.setProperty('--d', (sibs.indexOf(el) * 0.08).toFixed(2) + 's');
-  });
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), {threshold: 0.12, rootMargin: '0px 0px -6% 0px'});
-  document.querySelectorAll('.rv').forEach(el => io.observe(el));
-  const post = document.querySelector('.post');
-  addEventListener('scroll', () => requestAnimationFrame(() => post.style.setProperty('--py', (-scrollY * 0.12).toFixed(1) + 'px')), {passive: true});
-}
-</script>
+<script src="js/brands-page.js"></script>
 <script src="js/config.js" defer></script>
 <script src="js/waitlist.js" defer></script>
 </body>

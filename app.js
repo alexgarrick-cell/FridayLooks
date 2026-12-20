@@ -689,7 +689,8 @@ async function squarePhoto(file) {
 }
 
 async function storeBlob(blob, w, h) {
-  const key = uid('img');
+  // Photo file names can't be guessed (122 random bits), so a photo's address alone reveals nothing.
+  const key = 'img' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : uid(''));
   let ref;
   if (CLOUD) {
     busy(true);
@@ -1317,9 +1318,17 @@ V.activity = () => {
 
 /* --- Settings --- */
 let IS_ADMIN = null; // Back office link, only for people in the admins table
+let MFA_F = null;    // the admin's authenticator app (two-step sign-in), once it's set up
 V.settings = () => {
   const u = me();
-  if (CLOUD && IS_ADMIN === null && CLOUD.isAdmin) { IS_ADMIN = false; CLOUD.isAdmin().then(v => { IS_ADMIN = v; if (v && route().v === 'settings') render(); }); }
+  if (CLOUD && IS_ADMIN === null && CLOUD.isAdmin) {
+    IS_ADMIN = false;
+    CLOUD.isAdmin().then(async v => {
+      IS_ADMIN = v;
+      if (v) MFA_F = await CLOUD.auth.mfa.factor().catch(() => null);
+      if (v && route().v === 'settings') render();
+    });
+  }
   const sw = (k, label, hint = '') => `<label class="sw"><input type="checkbox" data-on="set" data-k="${k}" ${u[k] ? 'checked' : ''}><span>${label}${hint ? `<span class="xs mut" style="display:block;font-weight:400">${hint}</span>` : ''}</span></label>`;
   return `<h1>Settings</h1>
   <section class="sec card pad stack"><h2>Where your fits post</h2><p class="small mut">Every fit you snap posts here right away. To post one somewhere else, tap the button in the camera\u2019s corner, or change it on the fit afterwards. Fits you already posted keep their audience.</p>
@@ -1341,6 +1350,7 @@ V.settings = () => {
   ${CLOUD ? `<section class="sec card pad stack"><h2>Account</h2>
     <p class="small">Signed in as <b>${esc(CLOUD.email)}</b></p>
     ${signInMethods()}
+    ${IS_ADMIN ? twoStep() : ''}
     <div class="row"><button class="btn sm" data-act="sign-out">${ic('out', 'sm')}Sign out</button><button class="btn sm" data-act="change-pw">${hasPassword() ? 'Change password' : 'Set a password'}</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy my data</button></div>
     ${IS_ADMIN ? `<a class="btn sm" href="admin.html" style="justify-self:start">${ic('spark', 'sm')}Back office</a>` : ''}
     <button class="btn sm bad" data-act="delete-account" style="justify-self:start">${ic('trash', 'sm')}Delete my account</button>
@@ -2184,6 +2194,7 @@ document.addEventListener('submit', e => {
   const f = e.target;
   if (f.dataset.form === 'auth') { e.preventDefault(); authSubmit(f); return; }
   if (f.dataset.form === 'pw') { e.preventDefault(); pwSubmit(f); return; }
+  if (f.dataset.form === 'mfa') { e.preventDefault(); mfaSubmit(f); return; }
   if (f.dataset.form !== 'comment') return; e.preventDefault();
   const inp = f.querySelector('input'), txt = inp.value.trim(); if (!txt) return;
   S.comments.push({id:uid('k'), postId:f.dataset.id, userId:ME, text:txt.slice(0, 200), at:new Date().toISOString()});
@@ -2591,8 +2602,8 @@ function renderAuth() {
   document.body.dataset.auth = 'out';
   ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
   const m = AU.mode, f = (id, label, type, extra = '') => `<label class="f">${label}<input id="au-${id}" name="${id}" type="${type}" ${extra}></label>`;
-  const titles = {in:'Sign in', up:'Create your account', forgot:'Reset your password', reset:'Choose a new password', check:'Check your email'};
-  const leads = {in:'Your fits, your closet, your friends.', up:'Post a daily fit check and your closet builds itself.', forgot:'We\u2019ll email you a link to choose a new password.', reset:'Pick a new password for your account.', check:''};
+  const titles = {in:'Sign in', up:'Create your account', forgot:'Reset your password', reset:'Choose a new password', check:'Check your email', code:'Enter your code'};
+  const leads = {in:'Your fits, your closet, your friends.', up:'Post a daily fit check and your closet builds itself.', forgot:'We\u2019ll email you a link to choose a new password.', reset:'Pick a new password for your account.', check:'', code:'Open your authenticator app and type the 6-digit code for Friday Looks.'};
   let body = '';
   if (m === 'in') body = f('email', 'Email', 'email', `autocomplete="email" required value="${esc(AU.email)}"`) + f('password', 'Password', 'password', 'autocomplete="current-password" required minlength="6"');
   if (m === 'up') body = f('name', 'Your name', 'text', 'autocomplete="name" required maxlength="30"') + f('handle', 'Username <small>3 to 20 letters, numbers, dots or underscores</small>', 'text', 'autocapitalize="off" autocomplete="username" required pattern="[A-Za-z0-9._]{3,20}" maxlength="20"')
@@ -2600,7 +2611,8 @@ function renderAuth() {
     + `<label class="sw"><input type="checkbox" name="age" required><span>I\u2019m 13 or older</span></label>`;
   if (m === 'forgot') body = f('email', 'Email', 'email', `autocomplete="email" required value="${esc(AU.email)}"`);
   if (m === 'reset') body = f('password', 'New password <small>At least 8 characters</small>', 'password', 'autocomplete="new-password" required minlength="8"');
-  const btn = {in:'Sign in', up:'Create account', forgot:'Send reset link', reset:'Save password'}[m];
+  if (m === 'code') body = f('code', 'Code', 'text', 'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required');
+  const btn = {in:'Sign in', up:'Create account', forgot:'Send reset link', reset:'Save password', code:'Continue'}[m];
   $('#main').innerHTML = `<section class="authbox stack" aria-labelledby="au-title">
     ${inviteBanner()}<h1 id="au-title">${titles[m]}</h1>${leads[m] ? `<p class="mut">${leads[m]}</p>` : ''}
     ${m === 'check' ? `<div class="note">${ic('check', 'sm')}<span>${esc(AU.msg)}</span></div><button class="btn" data-act="au-mode" data-v="in">Back to sign in</button>` : `
@@ -2610,7 +2622,8 @@ function renderAuth() {
       <button class="btn lime" ${AU.busy ? 'disabled' : ''}>${AU.busy ? 'One moment\u2026' : btn}</button>
     </form>`}
     <div class="row small" style="gap:14px">${m === 'in' ? `<button class="btn sm ghost" data-act="au-mode" data-v="up">Create an account</button><button class="btn sm ghost" data-act="au-mode" data-v="forgot">Forgot password?</button>`
-      : m === 'up' || m === 'forgot' ? `<button class="btn sm ghost" data-act="au-mode" data-v="in">I already have an account</button>` : ''}</div>
+      : m === 'up' || m === 'forgot' ? `<button class="btn sm ghost" data-act="au-mode" data-v="in">I already have an account</button>`
+      : m === 'code' ? `<button class="btn sm ghost" data-act="sign-out">Use a different account</button>` : ''}</div>
     ${(m === 'in' || m === 'up') && PROVIDERS.length ? `<p class="xs mut">Continuing with ${PROVIDERS.map(p => PROV[p].name).join(' or ')} creates an account if you don\u2019t have one yet. That means you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of service</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> and confirm you\u2019re 13 or older.</p>` : ''}
     ${m === 'up' ? '<p class="xs mut">By creating an account you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of service</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>. Fits you post are private to you until you choose to share them.</p>' : ''}
     <p class="xs mut row" style="gap:14px"><a href="index.html">About Friday Looks</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></p>
@@ -2639,6 +2652,7 @@ async function authSubmit(form) {
   const v = n => (form.elements[n]?.value || '').trim(), m = AU.mode;
   AU.email = v('email') || AU.email; AU.err = ''; AU.msg = '';
   const bad = msg => { AU.err = msg; AU.busy = false; renderAuth(); };
+  if (m === 'code') return codeSubmit(v('code').replace(/\s/g, ''), bad);
   if (m !== 'reset' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(AU.email)) return bad('Enter a valid email address.');
   if (m === 'up') {
     if (!v('name')) return bad('Enter your name.');
@@ -2669,8 +2683,22 @@ async function authSubmit(form) {
   } catch (e) { bad(authMsg(e)); }
 }
 let pollT = null, refreshing = false;
+// Second step of sign-in, for accounts with an authenticator app.
+let verifyingCode = false;
+async function codeSubmit(code, bad) {
+  if (!/^\d{6}$/.test(code)) return bad('Type the 6 digits from your authenticator app.');
+  AU.busy = true; renderAuth();
+  verifyingCode = true;
+  try { await CLOUD.auth.mfa.verify(null, code); }
+  catch (e) { verifyingCode = false; return bad(/invalid|expired/i.test(e.message || '') ? 'That code didn\u2019t work. Codes change every 30 seconds, so try the newest one.' : authMsg(e)); }
+  verifyingCode = false;
+  AU = {mode:'in', email:'', err:'', msg:'', busy:false};
+  const s = await CLOUD.auth.session();
+  if (s?.user) await enter(s.user);
+}
 async function enter(u) {
   if (!u || (ME === u.id && S)) return;
+  if (await CLOUD.auth.mfa.needsCode().catch(() => false)) { AU = {mode:'code', email:'', err:'', msg:'', busy:false}; renderAuth(); setTimeout(() => $('#au-code')?.focus()); return; }
   CLOUD.setUser(u); ME = u.id; S = null;
   document.body.dataset.auth = 'in';
   $('#main').innerHTML = window.FLFeel ? FLFeel.skeleton() : '<p class="mut">Loading your closet\u2026</p>';
@@ -2692,7 +2720,7 @@ async function enter(u) {
 A.reload = () => location.reload();
 function signedOut() {
   clearInterval(pollT); while (stack.length) closeSheet(true);
-  ME = null; S = null; PRO = null; CLOUD.setUser(null); imgCache.clear(); blobs.clear(); aiState.clear(); ui = freshUi();
+  ME = null; S = null; PRO = null; IS_ADMIN = null; MFA_F = null; CLOUD.setUser(null); imgCache.clear(); blobs.clear(); aiState.clear(); ui = freshUi();
   IMP.queue.length = 0; IMP.stop = ''; IMP.up = IMP.total = 0;
   AU = {mode:'in', email:'', err:'', msg:'', busy:false}; renderAuth();
 }
@@ -2737,6 +2765,44 @@ A['unlink-id'] = async el => {
   if (!await confirmBox({title:`Remove ${name} sign-in?`, text:`You won\u2019t be able to sign in with ${name} anymore. Your account and everything in it stay.`, ok:'Remove'})) return;
   const {error} = await CLOUD.auth.unlink(i);
   if (error) toast(authMsg(error), true); else { toast(`${name} sign-in removed`); render(); }
+};
+// Two-step sign-in (admins): an authenticator app code after the password.
+function twoStep() {
+  return `<div class="stack"><h3 class="small" style="margin:0">Two-step sign-in</h3>
+    <p class="xs mut">${MFA_F ? 'On. Signing in asks for a code from your authenticator app, and the back office only opens after it.' : 'Off. Admins should turn this on: signing in will also ask for a code from an authenticator app (like Google Authenticator, 1Password or Authy), so a stolen password alone can\u2019t open the back office.'}</p>
+    <button class="btn sm" data-act="${MFA_F ? 'mfa-off' : 'mfa-on'}" style="justify-self:start">${MFA_F ? 'Turn off' : 'Turn on two-step sign-in'}</button></div>`;
+}
+let MFA = null;
+A['mfa-on'] = async () => {
+  busy(true);
+  try { MFA = await CLOUD.auth.mfa.enroll(); }
+  catch (e) { toast(authMsg(e), true); return; }
+  finally { busy(false); }
+  sheet({title:'Turn on two-step sign-in', small:true, onClose:() => { MFA = null; }, body:`<form class="stack" data-form="mfa" id="mfa-form" novalidate>
+      <p class="small">1. In your authenticator app, add an account and scan this code.</p>
+      <img src="${esc(MFA.qr)}" alt="QR code for your authenticator app" width="180" height="180" style="background:#fff;border-radius:12px;padding:8px;justify-self:start">
+      <p class="xs mut">Can\u2019t scan? Type this key instead: <code style="user-select:all;word-break:break-all">${esc(MFA.secret)}</code></p>
+      <label class="f">2. Type the 6-digit code it shows<input id="mfa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <p class="err" id="mfa-err" role="alert" hidden></p>
+    </form>`, foot:`<button class="btn" data-act="close">Cancel</button><button class="btn dark" type="submit" form="mfa-form" id="mfa-save">Turn on</button>`});
+};
+async function mfaSubmit(f) {
+  if (!MFA) return;
+  const code = f.elements.code.value.replace(/\s/g, ''), m = $('#mfa-err'), b = $('#mfa-save');
+  const bad = msg => { if (m) { m.textContent = msg; m.hidden = false; } if (b) b.disabled = false; };
+  if (!/^\d{6}$/.test(code)) return bad('Type the 6 digits from your authenticator app.');
+  if (b) b.disabled = true;
+  try { await CLOUD.auth.mfa.verify(MFA.id, code); }
+  catch (e) { return bad(/invalid|expired/i.test(e.message || '') ? 'That code didn\u2019t work. Try the newest one.' : authMsg(e)); }
+  MFA = null; closeSheet(true);
+  MFA_F = await CLOUD.auth.mfa.factor().catch(() => null);
+  render(); toast('Two-step sign-in is on');
+}
+A['mfa-off'] = async () => {
+  if (!MFA_F) return;
+  if (!await confirmBox({title:'Turn off two-step sign-in?', text:'Signing in will only need your password again, and so will the back office.', ok:'Turn off', danger:true})) return;
+  try { await CLOUD.auth.mfa.unenroll(MFA_F.id); MFA_F = null; render(); toast('Two-step sign-in is off'); }
+  catch (e) { toast(authMsg(e), true); }
 };
 let PW = null;
 A['change-pw'] = () => {
@@ -2808,7 +2874,7 @@ async function startCloud() {
     // Supabase asks that no other auth calls run inside this callback, so work is deferred.
     if (ev === 'PASSWORD_RECOVERY') { recovering = true; AU = {mode:'reset', email:'', err:'', msg:'', busy:false}; setTimeout(renderAuth); return; }
     if (ev === 'SIGNED_OUT') { if (ME) setTimeout(signedOut); return; }
-    if (session?.user && !recovering && session.user.id !== ME) setTimeout(() => enter(session.user));
+    if (session?.user && !recovering && !verifyingCode && session.user.id !== ME) setTimeout(() => enter(session.user));
     else if (ev === 'INITIAL_SESSION' && !session) setTimeout(renderAuth);
     // An Apple or Google error coming back: on the sign-in screen when signed out, as a note when signed in (a failed Connect).
     if (ev === 'INITIAL_SESSION' && urlErr) { const m = authMsg({message:urlErr}); urlErr = ''; setTimeout(() => { if (session) toast(m, true); else { AU.err = m; renderAuth(); } }, 600); }
