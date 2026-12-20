@@ -207,6 +207,13 @@ const invites = {
   get saved() { return user?.user_metadata?.invite || ''; },
   clearSaved: () => sb.auth.updateUser({data: {invite: null}}).catch(() => {})
 };
+// Invite-only (20261231000000_invite_only.sql): new accounts wait until an admin lets them in.
+// mine() is {status: 'pending' | 'approved' | 'declined', note, since, invitedBy}, or null before that
+// migration runs (then everyone is in).
+const access = {
+  mine: () => rpc('fl_my_access').catch(e => { if (e.code === 'PGRST202') return null; throw e; }), // PGRST202: function not made yet
+  apply: note => rpc('fl_apply', {note})
+};
 async function suggestedPeople() {
   return (await rpc('fl_suggested_friends')).map(r => ({user: r.data, mutual: r.mutual}));
 }
@@ -327,6 +334,8 @@ function setUser(u) { user = u; me = u?.id || null; snap = new Map(); privSnap =
 window.FLCloud = {
   auth, setUser, get me() { return me; }, get email() { return user?.email || ''; },
   get identities() { return user?.identities || []; },
+  get name() { return user?.user_metadata?.name || ''; },
+  access,
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
   upload, sign, remove, searchPeople, suggestedPeople, invites, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),

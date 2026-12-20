@@ -23,7 +23,7 @@ const fmtDY = d => new Date(d).toLocaleDateString('en-US', {month:'short', day:'
 const pct = (a, b) => b ? (a / b * 100) : 0;
 const sum = (a, f = x => x) => a.reduce((t, x) => t + f(x), 0);
 const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / DAY);
-const plural = (n, w) => `${fmtN(n)} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n, w, ws) => `${fmtN(n)} ${n === 1 ? w : ws || w + 's'}`;
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const ICONS = {
   home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -169,7 +169,7 @@ const MOCK_STATS = (() => {
 const CFG = window.FL_CONFIG || {};
 const sbc = CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, flowType:'pkce'}}) : null;
 // Sign in happens in the app (same site, same saved session). Anyone who isn't a signed-in admin gets the site's 404 page.
-const LIVE = {email:'', waitlist:[], leads:[], stats:null, statsErr:'', signupsErr:''};
+const LIVE = {email:'', waitlist:[], leads:[], stats:null, statsErr:'', signupsErr:'', access:null, accessErr:''};
 // Demo stats: one switch for every page, remembered in this browser. Off = real data only.
 const DKEY = 'fl-admin-demo';
 let DEMO = (() => { try { return localStorage.getItem(DKEY) === '1'; } catch { return false; } })();
@@ -196,7 +196,9 @@ async function gate() {
   } catch { return false; }
 }
 async function loadLive() {
-  const [sg, st] = await Promise.all([sbc.rpc('fl_admin_signups'), sbc.rpc('fl_admin_stats')]);
+  const [sg, st, ac] = await Promise.all([sbc.rpc('fl_admin_signups'), sbc.rpc('fl_admin_stats'), sbc.rpc('fl_admin_access')]);
+  if (ac.error) LIVE.accessErr = ac.error.code === 'PGRST202' ? 'missing' : ac.error.message;
+  else LIVE.access = {skip:!!ac.data?.invites_skip, rows:new Map((ac.data?.rows || []).map(r => [r.id, r]))};
   if (sg.error) LIVE.signupsErr = sg.error.message; else fromRows(sg.data || []);
   if (st.error) LIVE.statsErr = /fl_admin_stats|schema cache|does not exist/i.test(st.error.message) ? 'missing' : st.error.message;
   else LIVE.stats = st.data;
@@ -211,6 +213,20 @@ const demoSwitch = () => `<button class="sw" role="switch" aria-checked="${DEMO}
 const needStats = () => !DEMO && !LIVE.stats ? `<div class="card"><p class="note">${LIVE.statsErr === 'missing'
   ? 'Account and app stats need one more database step: run <code>supabase/migrations/20261229000000_admin_stats.sql</code> in the Supabase SQL editor. Until then, turn on Demo stats to preview this page.'
   : LIVE.statsErr ? `Couldn\u2019t load stats: ${esc(LIVE.statsErr)}` : 'Loading\u2026'}</p></div>` : '';
+
+/* ---------- invite-only: who's let in (20261231000000_invite_only.sql) ---------- */
+// Demo: the newest few made-up accounts are waiting, a couple were turned away.
+const NOTES = ['@jules.fits on Instagram. Saw it on a friend\u2019s story.', 'I never know what to wear to work', '', 'Friend of Sam\u2019s', '', 'I run a small thrift page and would love to test it'];
+const MOCK_ACCESS = (() => {
+  let m = null;
+  return () => m || (m = {skip:false, rows:new Map(MOCK_STATS.users.map((u, i) => [u.id, {id:u.id, status:i < 6 ? 'pending' : i === 9 || i === 15 ? 'declined' : 'approved',
+    note:i < 6 ? NOTES[i] : null, requested_at:u.created_at, invited_by:i < 6 ? u.invited_by : null}]))});
+})();
+const access = () => DEMO ? MOCK_ACCESS() : LIVE.access;
+// An account's access row, or approved when the invite-only migration hasn't run.
+const accOf = u => access()?.rows.get(u.id) || {status:'approved'};
+const waiting = () => (stats()?.users || []).filter(u => accOf(u).status === 'pending');
+const ACC = {pending:['Waiting', 'warn'], approved:['Approved', 'good'], declined:['Turned away', 'bad']};
 
 /* ---------- admin state ---------- */
 const AKEY = 'fl-admin';
@@ -345,6 +361,7 @@ V.overview = () => {
   <div class="grid c21">
    <div class="card"><h2>${st ? 'New accounts per day' : 'Waitlist signups per day'} <small>last 30 days</small></h2>${st ? lineChart(series('users'), {label:'New accounts'}) : lineChart((DEMO ? waitlistDaily : liveDaily()).slice(-30), {label:'Signups'})}</div>
    <div class="card"><h2>Needs attention</h2><ul class="feed">
+    ${waiting().length ? `<li><span class="ico">${ic('users')}</span><span><a href="#users">${plural(waiting().length, 'person', 'people')} waiting to get in</a><small>Approve or decline on Users</small></span></li>` : ''}
     <li><span class="ico">${ic('brief')}</span><span><a href="#leads">${plural(newLeads, 'new brand lead')}</a><small>Reply within 2 business days</small></span></li>
     ${DEMO ? `<li><span class="ico">${ic('flag')}</span><span><a href="#moderation">${plural(openReports, 'report')} to review</a><small>Oldest from ${openReports ? fmtD(REPORTS0.filter(r => !A.mod[r.id]).at(-1).at) : '—'}</small></span></li>` : ''}
     ${users.filter(u => u.sub_status === 'past_due').length ? `<li><span class="ico">${ic('spark')}</span><span><a href="#premium">${plural(users.filter(u => u.sub_status === 'past_due').length, 'Pro card')} failing</a><small>Stripe is retrying</small></span></li>` : ''}
@@ -357,6 +374,32 @@ V.overview = () => {
   </div>`;
 };
 
+// The waiting list, at the top of Users: approve or turn away, plus the invite-link switch.
+function requests(all) {
+  if (!DEMO && !LIVE.access) return LIVE.accessErr ? `<div class="card"><p class="note">${LIVE.accessErr === 'missing'
+    ? 'The app isn\u2019t invite-only yet: run <code>supabase/migrations/20261231000000_invite_only.sql</code> in the Supabase SQL editor to turn on the waiting list.'
+    : `Couldn\u2019t load the waiting list: ${esc(LIVE.accessErr)}`}</p></div>` : '';
+  const list = all.filter(u => accOf(u).status === 'pending').sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const sk = access().skip;
+  return `<div class="card"><h2>Waiting to get in <small>${list.length ? plural(list.length, 'person', 'people') + ', oldest first' : 'nobody right now'}</small>
+    <button class="sw" role="switch" aria-checked="${sk}" data-act="acc-skip" style="margin-left:auto">${'<span class="tk" aria-hidden="true"></span>'}Friends\u2019 invite links skip the list</button></h2>
+   <p class="note" style="margin-bottom:12px">${sk ? 'Someone who signs up from an approved person\u2019s invite link gets in right away. Everyone else waits here.' : 'Everyone waits here, including people with a friend\u2019s invite link. Approving them makes them friends with whoever invited them.'}</p>
+   ${list.length ? `<div class="tw"><table><thead><tr><th>Who</th><th>Asked</th><th>Invited by</th><th>Their note</th><th></th></tr></thead><tbody>
+   ${list.map(u => { const a = accOf(u); return `<tr><td><b>${esc(u.name || '(no name)')}</b><span class="s">${u.handle ? '@' + esc(u.handle) + ' · ' : ''}${esc(u.email)}${u.confirmed ? '' : ' · <span style="color:var(--warn)">email not confirmed</span>'}</span></td>
+    <td class="xs">${ago2(a.requested_at || u.created_at)}</td><td class="xs">${a.invited_by ? '@' + esc(a.invited_by) : '<span class="mut">—</span>'}</td>
+    <td class="xs" style="max-width:320px;white-space:pre-wrap">${a.note ? esc(a.note) : '<span class="mut">—</span>'}</td>
+    <td><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm dark" data-act="acc-set" data-id="${esc(u.id)}" data-v="approved">Approve</button><button class="btn sm bad" data-act="acc-set" data-id="${esc(u.id)}" data-v="declined">Decline</button></span></td></tr>`; }).join('')}
+   </tbody></table></div>${list.length > 1 ? `<div class="row" style="margin-top:12px"><button class="btn sm" data-act="acc-all">Approve all ${list.length}</button></div>` : ''}` : ''}
+  </div>`;
+}
+const accessCell = u => {
+  const a = accOf(u), [l, k] = ACC[a.status] || ACC.approved;
+  if (u.is_admin) return pill(['Admin', 'local']);
+  const btn = a.status === 'approved' ? `<button class="btn sm" data-act="acc-set" data-id="${esc(u.id)}" data-v="declined" title="They can't open the app until you approve them again">Remove</button>`
+    : `<button class="btn sm dark" data-act="acc-set" data-id="${esc(u.id)}" data-v="approved">Approve</button>`;
+  return `<span class="row" style="gap:6px;flex-wrap:nowrap">${pill([l, k])}${access() ? btn : ''}</span>`;
+};
+
 V.users = () => {
   const st = stats(); if (!st) return head('Users', 'Every Friday Looks app account.') + needStats();
   const all = st.users, n = all.length;
@@ -366,11 +409,15 @@ V.users = () => {
   const old = all.filter(u => !within(u.created_at, 7)), back = old.filter(u => within(u.last_active, 7)).length;
   const closets = all.map(u => u.items).sort((a, b) => a - b), median = closets.length ? closets[Math.floor(closets.length / 2)] : 0;
   const prov = {}; all.forEach(u => (u.providers?.length ? u.providers : ['email']).forEach(p => prov[p] = (prov[p] || 0) + 1));
-  const F = {all:[`All (${fmtN(n)})`, () => true], new:['New this week', u => within(u.created_at, 7)], pro:['Pro', isPro], quiet:['Quiet 30+ days', u => !within(u.last_active, 30)]};
+  const nWait = all.filter(u => accOf(u).status === 'pending').length, nNo = all.filter(u => accOf(u).status === 'declined').length;
+  const F = {all:[`All (${fmtN(n)})`, () => true], waiting:[`Waiting (${fmtN(nWait)})`, u => accOf(u).status === 'pending'], new:['New this week', u => within(u.created_at, 7)], pro:['Pro', isPro], quiet:['Quiet 30+ days', u => !within(u.last_active, 30)],
+    ...(nNo ? {declined:[`Turned away (${fmtN(nNo)})`, u => accOf(u).status === 'declined']} : {})};
+  if (!F[ui.usersF]) ui.usersF = 'all';
   const q = ui.usersQ.trim().toLowerCase();
   const rows = all.filter(F[ui.usersF][1]).filter(u => !q || [u.email, u.name, u.handle].some(v => String(v || '').toLowerCase().includes(q)));
   const per = 25, pages = Math.max(1, Math.ceil(rows.length / per)); ui.usersPage = Math.min(ui.usersPage, pages - 1);
   return `${head('Users', `${plural(n, 'account')} in the app.${st.totals.users > n ? ` Showing the newest ${fmtN(n)}.` : ''}`, `<button class="btn" data-act="users-csv">${ic('dl')}Export CSV</button>`)}
+  ${requests(all)}
   <div class="grid k4">
    ${kpi('Accounts', fmtN(st.totals.users), `+${fmtN(u7)} this week · ${deltaTxt(u7, uPrev)}`)}
    ${kpi('Active today', fmtN(act1), `${fmtN(act7)} in 7 days · ${fmtN(act30)} in 30 days`)}
@@ -393,10 +440,10 @@ V.users = () => {
   </div>
   <div class="card"><h2>Accounts <span class="seg" role="group" aria-label="Filter">${Object.entries(F).map(([k, [l]]) => `<button data-act="users-f" data-v="${k}" aria-pressed="${ui.usersF === k}">${l}</button>`).join('')}</span></h2>
    <div class="row" style="margin-bottom:12px"><input class="sr" type="search" placeholder="Search name, @handle or email" value="${esc(ui.usersQ)}" data-input="usersQ" aria-label="Search accounts" style="flex:1;max-width:340px"><span class="mut xs">${plural(rows.length, 'account')}</span></div>
-   <div class="tw"><table><thead><tr><th>Account</th><th>Joined</th><th>Last active</th><th>Signs in with</th><th class="n">Closet</th><th class="n">Fits</th><th class="n">Friends</th><th class="n">AI, 30 days</th><th>Plan</th></tr></thead><tbody>
+   <div class="tw"><table><thead><tr><th>Account</th><th>Joined</th><th>Last active</th><th>Signs in with</th><th class="n">Closet</th><th class="n">Fits</th><th class="n">Friends</th><th class="n">AI, 30 days</th><th>Plan</th><th>Access</th></tr></thead><tbody>
    ${rows.slice(ui.usersPage * per, ui.usersPage * per + per).map(u => `<tr><td><b>${esc(u.name || '(no profile yet)')}</b>${u.is_admin ? ' <span class="pill local">Admin</span>' : ''}<span class="s">${u.handle ? '@' + esc(u.handle) + ' · ' : ''}${esc(u.email)}${u.confirmed ? '' : ' · <span style="color:var(--warn)">unconfirmed</span>'}</span>${u.invited_by ? `<span class="s">Invited by @${esc(u.invited_by)}</span>` : ''}</td>
     <td class="xs">${fmtDY(u.created_at)}</td><td class="xs">${ago2(u.last_active)}</td><td class="xs">${(u.providers?.length ? u.providers : ['email']).map(p => esc(PROVIDER[p] || p)).join(', ')}</td>
-    <td class="n">${fmtN(u.items)}</td><td class="n">${fmtN(u.posts)}</td><td class="n">${fmtN(u.friends)}</td><td class="n">${fmtN(u.ai_calls_30d)}</td><td>${proPill(u)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No accounts here</td></tr>'}
+    <td class="n">${fmtN(u.items)}</td><td class="n">${fmtN(u.posts)}</td><td class="n">${fmtN(u.friends)}</td><td class="n">${fmtN(u.ai_calls_30d)}</td><td>${proPill(u)}</td><td>${accessCell(u)}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">No accounts here</td></tr>'}
    </tbody></table></div>
    <div class="pg"><span>Page ${ui.usersPage + 1} of ${pages}</span><span class="row"><button class="btn sm" data-act="users-page" data-v="-1" ${ui.usersPage === 0 ? 'disabled' : ''}>Previous</button><button class="btn sm" data-act="users-page" data-v="1" ${ui.usersPage >= pages - 1 ? 'disabled' : ''}>Next</button></span></div>
    <p class="note" style="margin-top:10px">Last active is the latest of their last sign-in, closet or fit change, saved settings and AI use.</p>
@@ -624,10 +671,53 @@ ACT['admin-signout'] = async () => { await sbc.auth.signOut(); location.replace(
 ACT['demo-toggle'] = () => { DEMO = !DEMO; try { localStorage.setItem(DKEY, DEMO ? '1' : '0'); } catch {} ui.wlPage = ui.usersPage = 0; render(); toast(DEMO ? 'Demo stats on' : 'Showing real data'); };
 ACT['users-f'] = b => { ui.usersF = b.dataset.v; ui.usersPage = 0; render(); };
 ACT['users-page'] = b => { ui.usersPage += +b.dataset.v; render(); };
+// Yes/no in the back office's own dialog.
+function ask(title, text, ok, danger) {
+  return new Promise(res => {
+    openDlg(`<h2>${esc(title)}</h2><div class="fm"><p>${esc(text)}</p><div class="row"><button class="btn ${danger ? 'bad' : 'dark'}" data-act="ask-yes">${esc(ok)}</button><button class="btn" data-act="close">Cancel</button></div></div>`);
+    const done = v => { dlg.removeEventListener('close', no); res(v); };
+    const no = () => done(false);
+    dlg.addEventListener('close', no);
+    ACT['ask-yes'] = () => { dlg.removeEventListener('close', no); closeDlg(); res(true); };
+  });
+}
+const nameOf = id => { const u = (stats()?.users || []).find(x => x.id === id); return u ? u.name || u.email : 'them'; };
+async function setAccess(id, status) {
+  const row = access()?.rows.get(id);
+  if (DEMO) { if (row) row.status = status; return true; }
+  const {data, error} = await sbc.rpc('fl_admin_set_access', {uid:id, new_status:status});
+  if (error) { toast(`Couldn\u2019t save that: ${error.message}`); return false; }
+  LIVE.access.rows.set(id, {...(row || {id}), status:data?.status || status, decided_at:new Date().toISOString()});
+  return true;
+}
+ACT['acc-set'] = async b => {
+  const id = b.dataset.id, v = b.dataset.v, prev = accOf({id}).status;
+  if (v === 'declined' && prev === 'approved' && !await ask(`Remove ${nameOf(id)}\u2019s access?`, 'They won\u2019t be able to open the app until you approve them again. Their fits and closet are kept.', 'Remove access', true)) return;
+  b.disabled = true;
+  if (await setAccess(id, v)) toast(v === 'approved' ? `${nameOf(id)} is in` : prev === 'approved' ? `${nameOf(id)}\u2019s access removed` : `${nameOf(id)} declined`);
+  render();
+};
+ACT['acc-all'] = async b => {
+  const list = waiting();
+  if (!await ask(`Let all ${list.length} people in?`, 'Each of them can open the app right away. People who came from a friend\u2019s invite link become friends with them.', 'Approve all')) return;
+  b.disabled = true;
+  let ok = 0; for (const u of list) if (await setAccess(u.id, 'approved')) ok++;
+  toast(`${plural(ok, 'person', 'people')} let in`); render();
+};
+ACT['acc-skip'] = async () => {
+  const a = access(); if (!a) return;
+  const next = !a.skip;
+  if (!DEMO) {
+    const {data, error} = await sbc.rpc('fl_admin_access_settings', {invites_skip:next});
+    if (error) { toast(`Couldn\u2019t save that: ${error.message}`); return; }
+    a.skip = !!data?.invites_skip;
+  } else a.skip = next;
+  render(); toast(a.skip ? 'Invite links now skip the list' : 'Everyone waits for approval now');
+};
 ACT['users-csv'] = () => {
   const us = stats()?.users || [];
-  csv(DEMO ? 'fridaylooks-accounts-DEMO.csv' : 'fridaylooks-accounts.csv', [['name', 'handle', 'email', 'email_confirmed', 'joined', 'last_active', 'sign_in', 'closet_items', 'fits', 'friends', 'ai_calls_30d', 'plan', 'invited_by'],
-    ...us.map(u => [u.name, u.handle, u.email, u.confirmed ? 'yes' : 'no', u.created_at, u.last_active, (u.providers || []).join(' '), u.items, u.posts, u.friends, u.ai_calls_30d, u.comped ? 'comped' : u.sub_status || 'free', u.invited_by])]);
+  csv(DEMO ? 'fridaylooks-accounts-DEMO.csv' : 'fridaylooks-accounts.csv', [['name', 'handle', 'email', 'email_confirmed', 'joined', 'last_active', 'sign_in', 'closet_items', 'fits', 'friends', 'ai_calls_30d', 'plan', 'invited_by', 'access', 'note'],
+    ...us.map(u => [u.name, u.handle, u.email, u.confirmed ? 'yes' : 'no', u.created_at, u.last_active, (u.providers || []).join(' '), u.items, u.posts, u.friends, u.ai_calls_30d, u.comped ? 'comped' : u.sub_status || 'free', u.invited_by || accOf(u).invited_by, accOf(u).status, accOf(u).note || ''])]);
   toast('Accounts exported');
 };
 
@@ -653,7 +743,7 @@ const route = () => { const r = location.hash.slice(1); return V[r] ? r : 'overv
 let last = '';
 function render() {
   const r = route();
-  const counts = {leads:allLeads().filter(l => l.status === 'new').length, moderation:DEMO ? REPORTS0.filter(x => !A.mod[x.id]).length : 0};
+  const counts = {users:waiting().length, leads:allLeads().filter(l => l.status === 'new').length, moderation:DEMO ? REPORTS0.filter(x => !A.mod[x.id]).length : 0};
   $('#nav').innerHTML = NAV.map(([id, label, i]) => `<a class="nv" href="#${id}" ${id === r ? 'aria-current="page"' : ''}>${ic(i)}${label}${counts[id] ? `<span class="ct" aria-label="${counts[id]} open">${counts[id]}</span>` : ''}</a>`).join('');
   SERIES.clear(); sid = 0;
   $('#view').innerHTML = V[r]();

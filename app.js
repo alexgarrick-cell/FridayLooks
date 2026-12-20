@@ -723,6 +723,7 @@ const tabFor = v => ({fit:'', tag:'post', item:'closet', haul:'closet', import:'
 let lastHash = null;
 function render() {
   if (CLOUD && !ME) return renderAuth();
+  if (CLOUD && WAIT) return renderWaiting();
   if (!S) return;
   const r = route(), view = V[r.v] || V.today;
   const changed = lastHash !== location.hash; lastHash = location.hash;
@@ -2195,6 +2196,7 @@ document.addEventListener('submit', e => {
   if (f.dataset.form === 'auth') { e.preventDefault(); authSubmit(f); return; }
   if (f.dataset.form === 'pw') { e.preventDefault(); pwSubmit(f); return; }
   if (f.dataset.form === 'mfa') { e.preventDefault(); mfaSubmit(f); return; }
+  if (f.dataset.form === 'apply') { e.preventDefault(); applySubmit(f); return; }
   if (f.dataset.form !== 'comment') return; e.preventDefault();
   const inp = f.querySelector('input'), txt = inp.value.trim(); if (!txt) return;
   S.comments.push({id:uid('k'), postId:f.dataset.id, userId:ME, text:txt.slice(0, 200), at:new Date().toISOString()});
@@ -2530,7 +2532,10 @@ function inviteBanner() {
   if (!INV || !['in', 'up'].includes(AU.mode) || INV.from === undefined) return '';
   INV.seen = true;
   const f = INV.from;
-  return f ? `<div class="note invban">${av({name:f.name, color:f.color || '#ddd'})}<span><b>${esc(f.name)}</b> (@${esc(f.handle)}) invited you. ${AU.mode === 'up' ? 'Create your account' : 'Sign in'} and you\u2019re friends right away.${f.reward && AU.mode === 'up' ? ' Post your first fit and you both get a free week of Pro.' : ''}</span></div>`
+  const wait = f && f.skip === false; // invite-only: friends' links still go on the list
+  return f ? `<div class="note invban">${av({name:f.name, color:f.color || '#ddd'})}<span><b>${esc(f.name)}</b> (@${esc(f.handle)}) invited you. ${wait
+      ? `${AU.mode === 'up' ? 'Create your account to ask for a spot' : 'Sign in'}. Friday Looks is invite-only for now, and you\u2019ll be friends as soon as you\u2019re let in.`
+      : `${AU.mode === 'up' ? 'Create your account' : 'Sign in'} and you\u2019re friends right away.`}${f.reward && AU.mode === 'up' ? ' Post your first fit and you both get a free week of Pro.' : ''}</span></div>`
     : `<div class="note">${ic('info', 'sm')}<span>This invite link doesn\u2019t work anymore. You can still join and add friends by username.</span></div>`;
 }
 const clearInvite = () => { INV = null; try { localStorage.removeItem('fl-invite'); } catch (e) {} };
@@ -2603,7 +2608,7 @@ function renderAuth() {
   ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
   const m = AU.mode, f = (id, label, type, extra = '') => `<label class="f">${label}<input id="au-${id}" name="${id}" type="${type}" ${extra}></label>`;
   const titles = {in:'Sign in', up:'Create your account', forgot:'Reset your password', reset:'Choose a new password', check:'Check your email', code:'Enter your code'};
-  const leads = {in:'Your fits, your closet, your friends.', up:'Post a daily fit check and your closet builds itself.', forgot:'We\u2019ll email you a link to choose a new password.', reset:'Pick a new password for your account.', check:'', code:'Open your authenticator app and type the 6-digit code for Friday Looks.'};
+  const leads = {in:'Your fits, your closet, your friends.', up:'Friday Looks is invite-only while a small group tests it. Make an account to ask for a spot.', forgot:'We\u2019ll email you a link to choose a new password.', reset:'Pick a new password for your account.', check:'', code:'Open your authenticator app and type the 6-digit code for Friday Looks.'};
   let body = '';
   if (m === 'in') body = f('email', 'Email', 'email', `autocomplete="email" required value="${esc(AU.email)}"`) + f('password', 'Password', 'password', 'autocomplete="current-password" required minlength="6"');
   if (m === 'up') body = f('name', 'Your name', 'text', 'autocomplete="name" required maxlength="30"') + f('handle', 'Username <small>3 to 20 letters, numbers, dots or underscores</small>', 'text', 'autocapitalize="off" autocomplete="username" required pattern="[A-Za-z0-9._]{3,20}" maxlength="20"')
@@ -2697,12 +2702,18 @@ async function codeSubmit(code, bad) {
   if (s?.user) await enter(s.user);
 }
 async function enter(u) {
-  if (!u || (ME === u.id && S)) return;
+  if (!u || (ME === u.id && (S || WAIT))) return;
   if (await CLOUD.auth.mfa.needsCode().catch(() => false)) { AU = {mode:'code', email:'', err:'', msg:'', busy:false}; renderAuth(); setTimeout(() => $('#au-code')?.focus()); return; }
-  CLOUD.setUser(u); ME = u.id; S = null;
+  CLOUD.setUser(u); ME = u.id; S = null; WAIT = null;
   document.body.dataset.auth = 'in';
   $('#main').innerHTML = window.FLFeel ? FLFeel.skeleton() : '<p class="mut">Loading your closet\u2026</p>';
-  try { S = await CLOUD.load(); CLOUD.adopt(S); }
+  let joined = null;
+  try {
+    const gate = await letIn(u);
+    if (!gate) return;
+    joined = gate.friend || null;
+    S = await CLOUD.load(); CLOUD.adopt(S);
+  }
   catch (e) {
     console.error(e);
     $('#main').innerHTML = `<div class="empty"><h3>Couldn\u2019t load your closet</h3><p>${esc(e.message || 'Check your connection.')}</p><button class="btn" data-act="reload">Try again</button></div>`;
@@ -2713,13 +2724,85 @@ async function enter(u) {
   render();
   if (!me().onboarded) { me().onboarded = true; save(); openOnboarding(); }
   setTimeout(resumeScans, 1500);
-  useInvite().catch(e => console.warn('Friday Looks invite', e));
+  if (joined) toast(`You and ${user(joined).name} are friends now`);
+  else useInvite().catch(e => console.warn('Friday Looks invite', e));
   if (checkoutSession) { const sid = checkoutSession; checkoutSession = null; afterCheckout(sid); }
   clearInterval(pollT); pollT = setInterval(refresh, 30000);
 }
 A.reload = () => location.reload();
+
+/* ---------- invite-only: the waiting list ---------- */
+// New accounts wait until an admin approves them in the back office. The database enforces it
+// (20261231000000_invite_only.sql); this is the screen they see meanwhile.
+let WAIT = null, waitT = null; // WAIT: {status, note, since, invitedBy, user, saved}
+// Resolves {friend} (or {}) when this person may use the app, false after showing the waiting screen.
+async function letIn(u) {
+  let acc = await CLOUD.access.mine();
+  if (!acc || acc.status === 'approved') return {};
+  // A friend's invite link: put it on the request (and, if invite links skip the list, it lets them in).
+  const code = INV?.code || CLOUD.invites.saved;
+  if (code && acc.status === 'pending') {
+    const r = await CLOUD.invites.use(code).catch(() => null);
+    if (r) { clearInvite(); if (CLOUD.invites.saved) CLOUD.invites.clearSaved(); } // saved on the request now
+    if (r?.ok) return {friend:r.already ? null : r.friend};
+    acc = await CLOUD.access.mine() || acc;
+    if (acc.status === 'approved') return {};
+  }
+  WAIT = {...acc, user:u};
+  renderWaiting();
+  clearInterval(waitT); waitT = setInterval(checkWait, 30000);
+  return false;
+}
+async function checkWait(manual) {
+  if (!WAIT || (!manual && document.visibilityState !== 'visible')) return;
+  const u = WAIT.user;
+  try {
+    const acc = await CLOUD.access.mine();
+    if (!WAIT || WAIT.user !== u) return;
+    if (!acc || acc.status === 'approved') {
+      clearInterval(waitT); WAIT = null; ME = null;
+      await enter(u);
+      toast('You\u2019re in. Welcome to Friday Looks!');
+      return;
+    }
+    const changed = acc.status !== WAIT.status;
+    WAIT = {...WAIT, ...acc};
+    if (changed || manual) renderWaiting();
+    if (manual && !changed) toast('Still waiting. We\u2019ll let you in soon.');
+  } catch (e) { if (manual) toast('Couldn\u2019t check right now. Try again in a minute.', true); }
+}
+document.addEventListener('visibilitychange', () => { if (WAIT && document.visibilityState === 'visible') checkWait(); });
+function renderWaiting() {
+  const w = WAIT; if (!w) return;
+  document.body.dataset.auth = 'out';
+  ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
+  const first = (CLOUD.name || '').split(' ')[0], f = w.invitedBy, no = w.status === 'declined';
+  $('#main').innerHTML = `<section class="authbox stack waitbox" aria-labelledby="wait-title">
+    <span class="wait-ic" aria-hidden="true">${ic(no ? 'info' : 'check')}</span>
+    <h1 id="wait-title">${no ? 'Not this time' : `You\u2019re on the list${first ? ', ' + esc(first) : ''}`}</h1>
+    ${no ? `<p class="mut">Friday Looks is invite-only while a small group tests it, and we couldn\u2019t make room for you yet. We\u2019ll keep your account in case a spot opens up.</p>`
+      : `<p class="mut">Friday Looks is invite-only while a small group tests it. We\u2019ll let you in soon, and this page opens the app by itself when we do.</p>
+    ${f ? `<div class="note invban">${av({name:f.name, color:f.color || '#ddd'})}<span><b>${esc(f.name)}</b> (@${esc(f.handle)}) invited you. You\u2019ll be friends as soon as you\u2019re in.</span></div>` : ''}
+    <form class="stack" data-form="apply" novalidate>
+      <label class="f">Anything we should know? <small>Optional. Your Instagram, who told you about us, what you\u2019d use it for.</small><textarea id="wait-note" name="note" rows="3" maxlength="500">${esc(w.note || '')}</textarea></label>
+      ${w.saved ? `<p class="small" role="status">${ic('check', 'sm')} Thanks, we\u2019ve got it.</p>` : ''}
+      <div class="row" style="gap:10px"><button class="btn lime">${w.note ? 'Update' : 'Send'}</button><button class="btn" type="button" data-act="wait-check">Check again</button></div>
+    </form>`}
+    <p class="xs mut">Signed in as ${esc(CLOUD.email)}.</p>
+    <div class="row small" style="gap:14px"><button class="btn sm ghost" data-act="sign-out">Sign out</button><button class="btn sm ghost" data-act="delete-account">Delete my account</button></div>
+    <p class="xs mut row" style="gap:14px"><a href="index.html">About Friday Looks</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></p>
+  </section>`;
+}
+async function applySubmit(form) {
+  const note = (form.elements.note?.value || '').trim().slice(0, 500), btn = form.querySelector('.btn.lime');
+  if (btn) btn.disabled = true;
+  try { await CLOUD.access.apply(note); WAIT = {...WAIT, note, saved:true}; renderWaiting(); }
+  catch (e) { if (btn) btn.disabled = false; toast('Couldn\u2019t send that. Try again.', true); }
+}
+A['wait-check'] = () => checkWait(true);
+
 function signedOut() {
-  clearInterval(pollT); while (stack.length) closeSheet(true);
+  clearInterval(pollT); clearInterval(waitT); WAIT = null; while (stack.length) closeSheet(true);
   ME = null; S = null; PRO = null; IS_ADMIN = null; MFA_F = null; CLOUD.setUser(null); imgCache.clear(); blobs.clear(); aiState.clear(); ui = freshUi();
   IMP.queue.length = 0; IMP.stop = ''; IMP.up = IMP.total = 0;
   AU = {mode:'in', email:'', err:'', msg:'', busy:false}; renderAuth();
