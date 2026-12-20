@@ -5,7 +5,12 @@
 //   {action: "approved", user_id}  "You're in" to someone you just approved on Users
 //   {action: "status"}             {configured, from}: whether RESEND_API_KEY is set
 //
-// Only admins (fl_is_admin(), the same check the back office uses) can send. Replies go to
+// Without sign-in (called by the homepage right after someone joins the waiting list):
+//   {action: "joined", email}      "You're on the list" to that email. Sent only if the email joined the
+//                                  waiting list in the last 15 minutes and hasn't been sent it before, so
+//                                  nobody can use this to email strangers or the same person twice.
+//
+// Every other action: only admins (fl_is_admin(), the same check the back office uses) can send. Replies go to
 // REPLY_TO, so they land in your own inbox.
 //
 // Secrets (Supabase > Edge Functions > Secrets): RESEND_API_KEY (a Resend key with sending access).
@@ -43,6 +48,14 @@ ${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5;col
 }
 
 const MAILS = {
+  joined: () => ({
+    subject: "You’re on the Friday Looks waiting list",
+    ...page("Thanks, you’re on the list!", [
+      "Thanks for joining the Friday Looks waiting list. We’re letting people in a few at a time while a small group tests the app.",
+      "When it’s your turn, we’ll email you an invite with a link to make your account. Until then, here’s what you’ll be able to do: post the outfit pic you were taking anyway, and Friday Looks adds every piece to your closet.",
+      "Didn’t sign up? Just ignore this email and you won’t hear from us again.",
+    ], "See how it works", "https://fridaylooks.com/#how"),
+  }),
   invite: () => ({
     subject: "You’re invited to Friday Looks",
     ...page("You’re invited to Friday Looks", [
@@ -73,10 +86,24 @@ async function send(to: string, m: { subject: string; html: string; text: string
   return j?.id as string;
 }
 
+// The waiting-list confirmation. Marks the row first, so two calls at once still send one email.
+async function joined(email: string) {
+  if (!emailOk(email) || !env("RESEND_API_KEY")) return reply({ sent: false });
+  const svc = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  const { data, error } = await svc.rpc("fl_mark_joined_mail", { e: email });
+  if (error) { console.error("fl_mark_joined_mail", error); return reply({ sent: false }); }
+  if (!data) return reply({ sent: false });
+  try { await send(email, MAILS.joined()); } catch { return reply({ sent: false }); }
+  return reply({ sent: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return reply({ error: "POST only" }, 405);
   try {
+    const body = await req.json().catch(() => ({}));
+    if (body.action === "joined") return await joined(String(body.email || "").trim());
+
     const auth = req.headers.get("Authorization") || "";
     const supa = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: { user } } = await supa.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
@@ -84,7 +111,6 @@ Deno.serve(async (req) => {
     const { data: isAdmin, error: adminErr } = await supa.rpc("fl_is_admin");
     if (adminErr || !isAdmin) return reply({ error: "Only admins can send these emails." }, 403);
 
-    const body = await req.json().catch(() => ({}));
     const configured = !!env("RESEND_API_KEY");
     if (body.action === "status") return reply({ configured, from: FROM() });
     if (!configured) return reply({ error: "Email sending isn’t set up yet (RESEND_API_KEY).", code: "not_configured" }, 503);
