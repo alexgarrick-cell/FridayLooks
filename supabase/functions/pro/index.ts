@@ -3,6 +3,7 @@
 // POST /functions/v1/pro with the signed-in user's token and a JSON body:
 //   {action: "status", session_id?}        the caller's plan, today's scans, camera roll imports used and the push key.
 //                                            session_id (from Stripe's return link) syncs that checkout right away.
+//                                            Also free Pro weeks from invites (reward, rewardUntil, rewardBankedDays, referrals).
 //   {action: "checkout", plan, return_url}  a Stripe Checkout link for Pro ("month" or "year")
 //   {action: "portal", return_url}          a Stripe customer portal link (change card, switch plan, cancel)
 //   {action: "push_on", sub, tz}            saves this browser for the morning reminder
@@ -43,8 +44,13 @@ const admin = () => createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE
 type Row = {
   user_id: string; customer_id: string | null; subscription_id: string | null; status: string; plan: string | null;
   period_end: string | null; trial_end: string | null; cancel_at_period_end: boolean; trial_used: boolean; comped: boolean;
+  reward_until?: string | null; reward_banked_days?: number; // free Pro weeks from invites (20261227000000_avatars_referrals.sql)
 };
-const isPro = (r: Partial<Row> | null) => !!r && (!!r.comped || LIVE.includes(r.status || ""));
+const paying = (r: Partial<Row> | null) => !!r && LIVE.includes(r.status || "");
+const rewardOn = (r: Partial<Row> | null) => !!r?.reward_until && new Date(r.reward_until).getTime() > Date.now();
+const isPro = (r: Partial<Row> | null) => !!r && (!!r.comped || paying(r) || rewardOn(r));
+const DAY = 86400e3;
+const REWARD_CAP = 4; // invite weeks one person can earn (the database has the same number)
 const configured = () => !!env("STRIPE_SECRET_KEY");
 
 /* ---------- Stripe (plain HTTPS, no SDK) ---------- */
@@ -141,7 +147,18 @@ async function syncSub(db: SupabaseClient, sub: any, uidHint?: string | null) {
   };
   const { data, error } = await db.from("subscriptions").upsert(row, { onConflict: "user_id" }).select("*").single();
   if (error) throw error;
-  return data as Row;
+  return await wakeBanked(db, data as Row);
+}
+
+// Invite weeks earned while paying wait in reward_banked_days. Once the paid plan has ended, they start.
+async function wakeBanked(db: SupabaseClient, row: Row | null) {
+  if (!row || paying(row) || !(Number(row.reward_banked_days) > 0)) return row;
+  const from = Math.max(Date.now(), row.reward_until ? new Date(row.reward_until).getTime() : 0);
+  const until = new Date(from + Number(row.reward_banked_days) * DAY).toISOString();
+  const { data, error } = await db.from("subscriptions").update({ reward_until: until, reward_banked_days: 0, updated_at: new Date().toISOString() })
+    .eq("user_id", row.user_id).eq("reward_banked_days", row.reward_banked_days).select("*").maybeSingle();
+  if (error) { console.warn("reward weeks", error.message); return row; }
+  return (data as Row) || row;
 }
 
 async function webhook(req: Request) {
@@ -245,6 +262,7 @@ function backTo(u: unknown) {
 
 async function status(db: SupabaseClient, user: { id: string }, body: any) {
   let { data: row } = await db.from("subscriptions").select("*").eq("user_id", user.id).maybeSingle();
+  row = await wakeBanked(db, row);
   const sid = String(body.session_id || "");
   if (configured() && /^cs_[A-Za-z0-9_]+$/.test(sid)) {
     // Back from Checkout: don't wait for the webhook.
@@ -259,12 +277,19 @@ async function status(db: SupabaseClient, user: { id: string }, body: any) {
   let vapidKey = "";
   try { vapidKey = (await vapidKeys(db)).publicKey; } catch { /* reminders not set up yet */ }
   const { count } = await db.from("push_subs").select("endpoint", { count: "exact", head: true }).eq("user_id", user.id);
+  // Invite rewards: progress toward the 4 weeks a person can earn. Null until that database update is in.
+  const { data: refRows, error: refErr } = await db.from("referrals").select("status").eq("inviter", user.id);
+  const n = (k: string) => (refRows || []).filter((r: any) => r.status === k).length;
+  const refs = { earnedWeeks: n("rewarded"), cap: REWARD_CAP, pending: n("pending"), capped: n("capped") };
   return {
     configured: configured(), pro, early: !configured(),
     status: row?.status || "none", plan: row?.plan || null, periodEnd: row?.period_end || null, trialEnd: row?.trial_end || null,
     cancelAtPeriodEnd: !!row?.cancel_at_period_end, trialUsed: !!row?.trial_used, comped: !!row?.comped, hasBilling: !!row?.customer_id,
     scansToday: use?.scans || 0, scanLimit: pro ? null : freeScans(), importsUsed, importLimit: pro ? null : Number(Deno.env.get("FREE_IMPORTS")) || 60, vapidKey, pushCount: count || 0,
     prices: { month: PRICES.month.cents / 100, year: PRICES.year.cents / 100 }, trialDays: TRIAL_DAYS,
+    // Pro only because of invite weeks (so Checkout is still offered), when those weeks end, and weeks saved for later.
+    reward: !!row && !row.comped && !paying(row) && rewardOn(row), rewardUntil: rewardOn(row) ? row!.reward_until : null,
+    rewardBankedDays: Number(row?.reward_banked_days) || 0, referrals: refErr ? null : refs,
   };
 }
 
@@ -272,7 +297,7 @@ async function checkout(db: SupabaseClient, user: { id: string; email?: string }
   if (!configured()) throw fail("Payments aren't switched on yet, so Pro is free for now.", 409);
   const plan = body.plan === "month" ? "month" : "year";
   const { data: row } = await db.from("subscriptions").select("*").eq("user_id", user.id).maybeSingle();
-  if (isPro(row)) throw fail("You already have Pro. Use Manage billing to change your plan.", 409, "has_pro");
+  if (row?.comped || paying(row)) throw fail("You already have Pro. Use Manage billing to change your plan.", 409, "has_pro");
   let customer = row?.customer_id;
   if (customer) {
     // A customer made in test mode doesn't exist in live mode (or was deleted in Stripe): start fresh.
@@ -288,12 +313,21 @@ async function checkout(db: SupabaseClient, user: { id: string; email?: string }
   const session = await stripe("POST", "checkout/sessions", {
     mode: "subscription", customer, client_reference_id: user.id,
     line_items: [{ price, quantity: 1 }],
-    subscription_data: { metadata: { user_id: user.id }, ...(row?.trial_used ? {} : { trial_period_days: TRIAL_DAYS }) },
+    subscription_data: { metadata: { user_id: user.id }, ...firstCharge(row) },
     allow_promotion_codes: true,
     success_url: `${back}?checkout=done&session_id={CHECKOUT_SESSION_ID}#premium`,
     cancel_url: `${back}#premium`,
   });
   return { url: session.url };
+}
+
+// When the first payment is due. Free invite weeks still running come first, then the free trial if it
+// hasn't been used. Stripe wants a trial end at least 2 days away, so a shorter remainder is dropped.
+function firstCharge(row: Row | null) {
+  const left = rewardOn(row) ? new Date(row!.reward_until!).getTime() - Date.now() : 0;
+  const trial = row?.trial_used ? 0 : TRIAL_DAYS * DAY;
+  if (left < 2 * DAY) return trial ? { trial_period_days: TRIAL_DAYS } : {};
+  return { trial_end: Math.floor((Date.now() + left + trial) / 1000) };
 }
 
 async function portal(db: SupabaseClient, user: { id: string }, body: any) {
