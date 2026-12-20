@@ -418,7 +418,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
  <div class="wrap">
   <p class="kick">Early fits</p>
   <h2 id="early-h">The first real fits go here.</h2>
-  <p class="sub">Friday Looks is brand new, so instead of made-up reviews, these spots are saved for the first people who use it. Join the waitlist or post a fit on the web app, and you could be one of them.</p>
+  <p class="sub">Friday Looks is brand new, so instead of made-up reviews, these spots are saved for the first people who use it. <a href="app.html?join">Request access</a> to the web app, post a fit, and you could be one of them.</p>
   <!-- Social proof: when you have real, permissioned quotes, replace each .slot
        with: <figure class="quote"><img src="img/..." alt=""><blockquote>“...”</blockquote><figcaption>Name, City</figcaption></figure> -->
   <div class="slots" aria-hidden="true"><div class="slot"><span>Your fit</span></div><div class="slot"><span>Your fit</span></div><div class="slot"><span>Your fit</span></div></div>
@@ -448,7 +448,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
    <details><summary>Does it use AI on my photos?</summary><p>Yes, to find your clothes. When you post a fit, the photo is sent to Claude (by Anthropic) to spot each piece and match it to your own closet, and nothing is added until you confirm. There’s no face recognition and no body analysis. You can switch it off in Settings and tag by hand.</p></details>
    <details><summary>Do I have to photograph all my clothes first?</summary><p>No. Your closet fills up from the fits you post, so there’s no setup day. Want a head start? Import a batch of old outfit photos from your camera roll and the AI builds your closet from all of them. If you want a piece in your closet before you’ve worn it, Snap an item adds it from a single photo.</p></details>
    <details><summary>Can I buy the stuff my friends wear?</summary><p>You can see the brand, and the exact product if your friend confirmed it, plus a search for similar pieces. Friday Looks doesn’t sell anything itself. If a shopping link earns a commission, it’s labeled.</p></details>
-   <details><summary>When do the phone apps come out?</summary><p>We’re building the iPhone and Android apps now. Join the waitlist and you’ll get one email when they’re ready, and early access before everyone else.</p></details>
+   <details><summary>When do the phone apps come out?</summary><p>We’re building the iPhone and Android apps now. Leave your email at the bottom of this page and you’ll get one email when they’re ready. Want in sooner? <a href="app.html?join">Request access</a> to the web app.</p></details>
    <details><summary>Is the web version the real thing?</summary><p>Yes. Sign in and your fits and closet are saved to your account. It’s early, so expect a few rough edges. Just want to look around? <a href="app.html?demo">Try the demo</a> with fictional friends.</p></details>
   </div>
  </div>
@@ -456,14 +456,15 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
 
 <section class="join" id="waitlist">
  <div class="wrap">
-  <h2>Be first when the apps launch.</h2>
-  <p class="sub">One email when Friday Looks hits the App Store and Google Play. No spam, and you can unsubscribe anytime. See our <a href="privacy.html">privacy policy</a>.</p>
-  <form class="wl big" data-form="waitlist" novalidate><label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label><input type="hidden" name="source" value="Homepage bottom">
+  <h2>Get in early.</h2>
+  <p class="sub">Friday Looks is invite-only while a small group tests it. Make an account to ask for a spot, and you can start the moment you’re let in. Got an invite link from a friend? Open it and you’re in right away.</p>
+  <div class="ctas" style="justify-content:center"><a class="btn dark" href="app.html?join">Request access<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+  <p class="alt" style="margin-top:40px">Just want to hear when the iPhone and Android apps launch? Leave your email for one message, no spam. See our <a href="privacy.html">privacy policy</a>.</p>
+  <form class="wl big" data-form="waitlist" data-ok="Got it. One email when the phone apps launch." novalidate><label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label><input type="hidden" name="source" value="Homepage bottom">
    <label class="vh" for="wl-bottom">Email address</label>
-   <div class="wlrow"><input id="wl-bottom" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn dark" type="submit">Join the waitlist</button></div>
+   <div class="wlrow"><input id="wl-bottom" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn" type="submit">Email me at launch</button></div>
    <p class="fstatus" role="status" aria-live="polite"></p>
   </form>
-  <p class="alt">Not a phone person? <a href="app.html#today">Use it on the web today</a>.</p>
  </div>
 </section>
 </main>
@@ -478,7 +479,7 @@ footer a:hover{color:var(--ink)}
 <footer>
  <div class="wrap">
   <a class="wm" href="#top" style="color:var(--ink)"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
-  <nav aria-label="Footer"><a href="#setup">No setup</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#privacy">Privacy</a><a href="#waitlist">Waitlist</a><a href="brands.html">For brands</a><a href="app.html#today">Web app</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a></nav>
+  <nav aria-label="Footer"><a href="#setup">No setup</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#privacy">Privacy</a><a href="#waitlist">Request access</a><a href="brands.html">For brands</a><a href="app.html#today">Web app</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a></nav>
   <p style="flex-basis:100%">Friday Looks is an early prototype. App screens show fictional demo accounts. Outfit photos are sample stock images from Pexels.</p>
  </div>
 </footer>

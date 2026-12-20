@@ -346,7 +346,7 @@ V.overview = () => {
   const ending = camps.filter(c => c.status === 'active' && daysBetween(TODAY, c.end) <= 7);
   const activity = [
     ...users.slice(0, 4).map(u => ['user', `<b>${esc(u.name || u.email)}</b> made an account`, u.created_at]),
-    ...wl.slice(0, 3).map(s => ['mail', `<b>${esc(s.email)}</b> joined the waitlist`, s.at]),
+    ...wl.slice(0, 3).map(s => ['mail', `<b>${esc(s.email)}</b> asked for the launch email`, s.at]),
     ...leads.slice(0, 2).map(l => ['brief', `<b>${esc(l.brand)}</b> sent a partner inquiry`, l.at]),
     ...(DEMO ? REPORTS0.slice(0, 2).map(r => ['flag', `Post by <b>@${esc(r.handle)}</b> reported: ${esc(r.reason.toLowerCase())}`, r.at]) : [])
   ].sort((a, b) => new Date(b[2]) - new Date(a[2])).slice(0, 7);
@@ -355,11 +355,11 @@ V.overview = () => {
   <div class="grid k4">
    ${st ? kpi('App accounts', fmtN(st.totals.users), `+${fmtN(u7)} this week · ${deltaTxt(u7, uPrev)}`) : ''}
    ${st ? kpi('Active in the last 7 days', fmtN(act7), `${pct(act7, users.length).toFixed(0)}% of accounts`) : ''}
-   ${kpi('Waitlist signups', fmtN(wl.length), `+${fmtN(w7)} this week`)}
+   ${kpi('Launch emails', fmtN(wl.length), `+${fmtN(w7)} this week`)}
    ${kpi('Pro MRR', fmt$(mrr), DEMO ? `${fmtN(PREM_SUBS.total)} subscribers` : `${plural(users.filter(paying).length, 'paying member')}`)}
   </div>
   <div class="grid c21">
-   <div class="card"><h2>${st ? 'New accounts per day' : 'Waitlist signups per day'} <small>last 30 days</small></h2>${st ? lineChart(series('users'), {label:'New accounts'}) : lineChart((DEMO ? waitlistDaily : liveDaily()).slice(-30), {label:'Signups'})}</div>
+   <div class="card"><h2>${st ? 'New accounts per day' : 'Launch emails per day'} <small>last 30 days</small></h2>${st ? lineChart(series('users'), {label:'New accounts'}) : lineChart((DEMO ? waitlistDaily : liveDaily()).slice(-30), {label:'Signups'})}</div>
    <div class="card"><h2>Needs attention</h2><ul class="feed">
     ${waiting().length ? `<li><span class="ico">${ic('users')}</span><span><a href="#users">${plural(waiting().length, 'person', 'people')} waiting to get in</a><small>Approve or decline on Users</small></span></li>` : ''}
     <li><span class="ico">${ic('brief')}</span><span><a href="#leads">${plural(newLeads, 'new brand lead')}</a><small>Reply within 2 business days</small></span></li>
@@ -484,17 +484,25 @@ V.activity = () => {
   </div>`;
 };
 
+// A launch-email row: their app account's access, or an Invite email with the sign-up link.
+const INVITE_MAIL = 'Hi! Friday Looks is open to a few early testers and I\u2019d love for you to try it. Make an account here and I\u2019ll let you in: https://fridaylooks.com/app.html?join';
+function wlAccount(email) {
+  const u = (stats()?.users || []).find(x => String(x.email || '').toLowerCase() === String(email || '').toLowerCase());
+  if (!u) return `<span class="row" style="gap:6px;flex-wrap:nowrap"><span class="mut xs">No account yet</span><a class="btn sm" href="mailto:${esc(email)}?subject=${encodeURIComponent('You\u2019re invited to Friday Looks')}&body=${encodeURIComponent(INVITE_MAIL)}">${ic('mail')}Invite</a></span>`;
+  return accessCell(u);
+}
 V.waitlist = () => {
   const all = allWaitlist(), q = ui.wlQ.trim().toLowerCase(), rows = q ? all.filter(s => s.email.toLowerCase().includes(q) || s.source.toLowerCase().includes(q)) : all;
   const per = 25, pages = Math.max(1, Math.ceil(rows.length / per)); ui.wlPage = Math.min(ui.wlPage, pages - 1);
   const bySrc = {}; all.forEach(s => { const k = s.local ? 'This browser' : s.source; bySrc[k] = (bySrc[k] || 0) + 1; });
   const loc = all.filter(s => s.local).length;
-  return `${head('Waitlist', `${fmtN(all.length)} ${all.length === 1 ? 'person is' : 'people are'} waiting for the app${loc ? `, ${loc} of them from this browser` : ''}.`, `<button class="btn" data-act="wl-csv">${ic('dl')}Export CSV</button>`)}
+  return `${head('Launch emails', `${plural(all.length, 'person', 'people')} asked for an email when the phone apps launch${loc ? `, ${loc} of them from this browser` : ''}.`, `<button class="btn" data-act="wl-csv">${ic('dl')}Export CSV</button>`)}
+  <div class="card"><p class="note">This is the homepage’s “Email me at launch” list, not the app’s waiting list. These are emails only, so there’s nothing to approve here. People get into the app by making an account (homepage “Request access”); you approve them on <a href="#users">Users</a>. If one of these emails already has an account, it shows its access and an Approve button. To invite someone who doesn’t, use Invite to email them the sign-up link.</p></div>
   <div class="grid c21">
    <div class="card"><h2>Signups</h2>
     <div class="row" style="margin-bottom:12px"><input class="sr" type="search" placeholder="Search email or source" value="${esc(ui.wlQ)}" data-input="wlQ" aria-label="Search waitlist" style="flex:1;max-width:340px"><span class="mut xs">${plural(rows.length, 'result')}</span></div>
-    <div class="tw"><table><thead><tr><th>Email</th><th>Source</th><th class="n">Joined</th></tr></thead><tbody>
-    ${rows.slice(ui.wlPage * per, ui.wlPage * per + per).map(s => `<tr><td>${esc(s.email)}</td><td>${s.local ? '<span class="pill local">This browser</span>' : esc(s.source)}</td><td class="n">${fmtD(s.at)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No matches</td></tr>'}
+    <div class="tw"><table><thead><tr><th>Email</th><th>Source</th><th>App account</th><th class="n">Joined</th></tr></thead><tbody>
+    ${rows.slice(ui.wlPage * per, ui.wlPage * per + per).map(s => `<tr><td>${esc(s.email)}</td><td>${s.local ? '<span class="pill local">This browser</span>' : esc(s.source)}</td><td>${wlAccount(s.email)}</td><td class="n">${fmtD(s.at)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No matches</td></tr>'}
     </tbody></table></div>
     <div class="pg"><span>Page ${ui.wlPage + 1} of ${pages}</span><span class="row"><button class="btn sm" data-act="wl-page" data-v="-1" ${ui.wlPage === 0 ? 'disabled' : ''}>Previous</button><button class="btn sm" data-act="wl-page" data-v="1" ${ui.wlPage >= pages - 1 ? 'disabled' : ''}>Next</button></span></div>
    </div>
@@ -603,7 +611,7 @@ V.settings = () => {
    <div class="card"><h2>Demo stats</h2><p class="note">The <b>Demo stats</b> switch at the top right of every page fills the back office with made-up numbers, so you can see how it looks with thousands of people. It changes nothing in the database and stays on in this browser until you turn it off.</p><div class="row" style="margin-top:14px">${demoSwitch()}</div></div>
    <div class="card"><h2>Where the numbers come from</h2><ul class="feed">
     <li><span class="ico">${ic('user')}</span><span><b>Users, App stats, Pro, Overview</b><small>Live from the database through <code>fl_admin_stats</code>, which only admins can call.</small></span></li>
-    <li><span class="ico">${ic('mail')}</span><span><b>Waitlist, Brand leads</b><small>The homepage and For brands forms (<code>signups</code> table).</small></span></li>
+    <li><span class="ico">${ic('mail')}</span><span><b>Launch emails, Brand leads</b><small>The homepage and For brands forms (<code>signups</code> table).</small></span></li>
     <li><span class="ico">${ic('mega')}</span><span><b>Campaigns, Affiliate, Moderation</b><small>Not in the real app yet, so these stay empty unless Demo stats is on.</small></span></li>
    </ul></div>
   </div>
@@ -614,7 +622,7 @@ V.settings = () => {
 /* ---------- actions ---------- */
 const ACT = {};
 ACT['wl-page'] = b => { ui.wlPage += +b.dataset.v; render(); };
-ACT['wl-csv'] = () => { csv('fridaylooks-waitlist.csv', [['email', 'source', 'joined', 'mock'], ...allWaitlist().map(s => [s.email, s.source, s.at, s.local || s.real ? 'no' : 'yes'])]); toast('Waitlist exported'); };
+ACT['wl-csv'] = () => { csv('fridaylooks-waitlist.csv', [['email', 'source', 'joined', 'mock'], ...allWaitlist().map(s => [s.email, s.source, s.at, s.local || s.real ? 'no' : 'yes'])]); toast('Launch emails exported'); };
 ACT['lead-f'] = b => { ui.leadF = b.dataset.v; render(); };
 ACT['lead-csv'] = () => { csv('fridaylooks-brand-leads.csv', [['brand', 'name', 'email', 'website', 'interest', 'message', 'received', 'status'], ...allLeads().map(l => [l.brand, l.name, l.email, l.website, l.interest.join(' '), l.message, new Date(l.at).toISOString(), LEAD_STATUS[l.status][0]])]); toast('Leads exported'); };
 ACT['lead-open'] = b => {
@@ -738,7 +746,7 @@ document.addEventListener('pointerout', e => { const c = e.target.closest?.('.ch
 window.addEventListener('storage', e => { if (e.key === 'fl-signups' || e.key === AKEY) { if (e.key === AKEY) A = {...blank(), ...JSON.parse(e.newValue || '{}')}; render(); } });
 
 /* ---------- router ---------- */
-const NAV = [['overview', 'Overview', 'home'], ['users', 'Users', 'users'], ['activity', 'App stats', 'chart'], ['waitlist', 'Waitlist', 'mail'], ['leads', 'Brand leads', 'brief'], ['campaigns', 'Campaigns', 'mega'], ['affiliate', 'Affiliate', 'bag'], ['premium', 'Pro', 'spark'], ['moderation', 'Moderation', 'flag'], ['settings', 'Settings', 'gear']];
+const NAV = [['overview', 'Overview', 'home'], ['users', 'Users', 'users'], ['activity', 'App stats', 'chart'], ['waitlist', 'Launch emails', 'mail'], ['leads', 'Brand leads', 'brief'], ['campaigns', 'Campaigns', 'mega'], ['affiliate', 'Affiliate', 'bag'], ['premium', 'Pro', 'spark'], ['moderation', 'Moderation', 'flag'], ['settings', 'Settings', 'gear']];
 const route = () => { const r = location.hash.slice(1); return V[r] ? r : 'overview'; };
 let last = '';
 function render() {
