@@ -990,7 +990,7 @@ V.tag = ({id}) => {
 let TD = null; // tag draft
 function openTagSheet(init) {
   const p = post(init.postId);
-  TD = {mode:'existing', q:'', cat:'', itemId:null, vis:'audience', addToCloset:true, form:{category:'', brand:'', name:'', color:'', notes:'', price:'', size:'', purchasedAt:'', photo:null}, results:null, productId:null, none:false, err:'', ...init};
+  TD = {mode:'existing', q:'', cat:'', itemId:null, vis:'audience', addToCloset:true, form:{category:'', brand:'', name:'', color:'', link:'', notes:'', price:'', size:'', purchasedAt:'', photo:null}, results:null, productId:null, none:false, err:'', ...init};
   if (TD.tagId) {
     const t = S.tags.find(x => x.id === TD.tagId);
     TD.vis = t.vis; TD.x = t.x; TD.y = t.y;
@@ -1029,6 +1029,7 @@ function itemFormHtml(d, pre) {
   ${d.brandGuess && !(f.brand || '').trim() ? `<div class="note bguess">${ic('spark', 'sm')}<span style="flex:1">AI thinks this might be <b>${esc(d.brandGuess)}</b>${d.brandWhy ? ` <span class="mut">(${esc(d.brandWhy)})</span>` : ''}. It\u2019s a guess from the design, so check the label.</span><button class="btn sm" data-act="${pre}-useguess">Use it</button></div>` : ''}
   <div class="two"><label class="f">Item name <small>Optional</small><input id="${pre}-name" type="text" data-on="${pre}-f" data-k="name" value="${esc(f.name)}" maxlength="60" placeholder="Gray hoodie"></label>
   <label class="f">Color <small>Optional</small><input id="${pre}-color" type="text" data-on="${pre}-f" data-k="color" value="${esc(f.color)}" maxlength="30" placeholder="Gray"></label></div>
+  <label class="f">Product link <small>Optional. Paste the item\u2019s page from the brand\u2019s site so people can open the exact piece.</small><input id="${pre}-link" type="url" inputmode="url" data-on="${pre}-f" data-k="link" value="${esc(f.link)}" maxlength="500" placeholder="https://www.nike.com/t/..." autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <details class="more"><summary>More details</summary><div class="stack">
     <div class="two"><label class="f">Size<input id="${pre}-size" type="text" data-on="${pre}-f" data-k="size" value="${esc(f.size)}" maxlength="20"></label>
     <label class="f">Price paid<input id="${pre}-price" type="number" min="0" step="0.01" inputmode="decimal" data-on="${pre}-f" data-k="price" value="${esc(f.price)}"></label></div>
@@ -1111,9 +1112,11 @@ function previewBanner(kind) {
 }
 function notFound(msg = 'That page doesn\u2019t exist.') { return `<div class="empty" style="margin-top:30px"><h3>Not found</h3><p>${esc(msg)}</p><a class="btn" href="#today">Go to Today</a></div>`; }
 
-function openTagView(t, viewer) {
+function openTagView(t, viewer, waited) {
   const p = post(t.postId), inf = tagInfo(t), mine = isMine(p) && viewer === ME;
   if (!canViewTag(viewer, t, p)) return;
+  // the brand websites list is small and usually loaded already; wait for it once if not
+  if (!brandSites && !waited) { loadBrandSites().then(() => openTagView(t, viewer, true)); return; }
   const pr = inf?.productId && product(inf.productId);
   const q = encodeURIComponent([noBrand(inf.brand) ? '' : inf.brand, inf.color, inf.name || inf.category].filter(Boolean).join(' '));
   const W = t.itemId ? wearIndex(item(t.itemId)?.ownerId) : null;
@@ -1122,7 +1125,8 @@ function openTagView(t, viewer) {
     <dl class="kv"><dt>Category</dt><dd>${esc(inf.category)}</dd><dt>Brand</dt><dd>${esc(noBrand(inf.brand) ? 'No brand / vintage' : inf.brand)}</dd>${inf.color ? `<dt>Color</dt><dd>${esc(inf.color)}</dd>` : ''}${inf.name ? `<dt>Name</dt><dd>${esc(inf.name)}</dd>` : ''}${mine && W ? `<dt>Your wears</dt><dd>${W.count.get(t.itemId) || 0}</dd>` : ''}</dl>
     ${pr ? `<div class="prod"><div class="th">${pr.photo ? thumb(pr.photo, pr.name) : `<div class="ph">${catIcon(pr.category)}</div>`}</div><div><b>${esc(pr.name)}</b><div class="xs mut">Confirmed by ${mine ? 'you' : esc(user(p.authorId).name)}${PRICE[pr.id] != null ? ` · ${money(PRICE[pr.id])} at ${STORE}` : ''}</div></div></div>
       ${shopItem(pr.id) ? `<a class="btn dark" href="#shop-${pr.id}" data-act="close-then">${ic('bag', 'sm')}${mine ? 'Buy again' : 'Shop it'} · ${money(PRICE[pr.id])}</a>` : ''}`
-      : `<div class="note">${ic('info', 'sm')}<span><b>Brand only.</b> The exact product hasn\u2019t been identified.</span></div>`}
+      : cleanLink(inf.link) ? '' : `<div class="note">${ic('info', 'sm')}<span><b>Brand only.</b> The exact product hasn\u2019t been identified.</span></div>`}
+    ${findItHtml(inf, !(pr && shopItem(pr.id)))}
     <a class="btn" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener noreferrer">${ic('out', 'sm')}Search for similar <span class="xs mut">opens Google Shopping</span></a>
     ${pr && shopItem(pr.id) ? `<p class="xs mut">Affiliate link: Friday Looks may earn a small commission if you buy. The price is the same for you.</p>` : ''}`,
     foot: mine ? `${t.itemId ? `<a class="btn" href="#item-${t.itemId}" data-act="close-then">Open in closet</a>` : ''}<a class="btn dark" href="#tag-${p.id}" data-act="close-then">Edit tags</a>`
@@ -1235,6 +1239,7 @@ V.item = ({id}) => {
     </div>
     <div class="stack meta">
       <div><p class="mut small">${esc(noBrand(it.brand) ? 'No brand / vintage' : it.brand)} · ${esc(it.category)}${it.archivedAt ? ' · archived' : ''}</p><h1 style="margin-top:4px">${esc(itemTitle(it))}</h1></div>
+      ${findItHtml(it, false)}
       <div class="stats"><div class="stat"><b>${n}</b><small>Confirmed wears</small></div><div class="stat"><b style="font-size:18px">${W.first.get(it.id) ? fmtDay(W.first.get(it.id)) : '—'}</b><small>First worn</small></div><div class="stat"><b style="font-size:18px">${W.last.get(it.id) ? fmtDay(W.last.get(it.id)) : '—'}</b><small>Last worn</small></div></div>
       ${!n ? `<p class="small mut">No wears logged yet. It\u2019ll count the first time you tag it in a fit.</p>` : ''}
       ${fits.length ? `<section><h3 style="margin-bottom:8px">Recent fits</h3><div class="chips">${fits.slice(0, 8).map(p => `<a href="#fit-${p.id}" class="tile" style="width:84px;flex:none">${postImg(p)}</a>`).join('')}</div></section>` : ''}
@@ -1255,7 +1260,7 @@ V.item = ({id}) => {
 let IF = null;
 function openItemSheet(existing, preset = {}) {
   const it = existing ? item(existing) : null;
-  IF = {id:existing, form:it ? {category:it.category, brand:it.brand, name:it.name, color:it.color, notes:it.notes, price:it.price ?? '', size:it.size, purchasedAt:it.purchasedAt, photo:it.photo} : {category:'', brand:'', name:'', color:'', notes:'', price:'', size:'', purchasedAt:'', photo:null, ...preset.form}, productId:it?.productId || preset.productId || null, results:null, none:false, err:'', cropOffer:preset.cropOffer, onSave:preset.onSave};
+  IF = {id:existing, form:it ? {category:it.category, brand:it.brand, name:it.name, color:it.color, notes:it.notes, price:it.price ?? '', size:it.size, purchasedAt:it.purchasedAt, link:it.link || '', photo:it.photo} : {category:'', brand:'', name:'', color:'', notes:'', price:'', size:'', purchasedAt:'', photo:null, ...preset.form}, productId:it?.productId || preset.productId || null, results:null, none:false, err:'', cropOffer:preset.cropOffer, onSave:preset.onSave};
   const e = sheet({title:it ? 'Edit item' : 'Add item', body:'', onClose:() => { if (IF) dropSnap(IF.snap); IF = null; }});
   e.render = drawItemSheet; drawItemSheet();
 }
@@ -1263,7 +1268,7 @@ function drawItemSheet() {
   setSheet(itemFormHtml(IF, 'if') + (IF.err ? `<p class="err" role="alert">${esc(IF.err)}</p>` : '') + (!IF.id ? `<p class="xs mut">New items start with zero wears. They count once you tag them in a fit.</p>` : ''), `<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="if-save">${IF.id ? 'Save changes' : 'Add to closet'}</button>`);
 }
 function newItemFrom(f, productId) {
-  return {id:uid('c'), ownerId:ME, photo:f.photo || null, category:f.category, brand:(f.brand || '').trim(), name:(f.name || '').trim(), color:(f.color || '').trim(), notes:(f.notes || '').trim(), size:(f.size || '').trim(), price:f.price === '' || f.price == null ? null : Math.max(0, Number(f.price)), purchasedAt:f.purchasedAt || '', createdAt:new Date().toISOString(), archivedAt:null, productId:productId || null, share:'audience'};
+  return {id:uid('c'), ownerId:ME, photo:f.photo || null, category:f.category, brand:(f.brand || '').trim(), name:(f.name || '').trim(), color:(f.color || '').trim(), notes:(f.notes || '').trim(), size:(f.size || '').trim(), price:f.price === '' || f.price == null ? null : Math.max(0, Number(f.price)), purchasedAt:f.purchasedAt || '', link:cleanLink(f.link) || '', createdAt:new Date().toISOString(), archivedAt:null, productId:productId || null, share:'audience'};
 }
 
 /* --- Haul --- */
@@ -1713,8 +1718,9 @@ A['td-save'] = () => {
   if (d.mode === 'existing') { if (!d.itemId) { d.err = 'Choose an item from your closet, or switch to Add new item.'; return drawTagSheet(); } itemId = d.itemId; }
   else {
     if (!d.form.category) { d.err = 'Choose a category. Everything else is optional.'; drawTagSheet(); document.getElementById('td-category')?.focus(); return; }
+    if (cleanLink(d.form.link) == null) { d.err = BAD_LINK; drawTagSheet(); document.getElementById('td-link')?.focus(); return; }
     if (d.addToCloset) { const it = newItemFrom(d.form, d.productId); S.items.push(it); itemId = it.id; }
-    else standalone = {category:d.form.category, brand:(d.form.brand || '').trim(), name:(d.form.name || '').trim(), color:(d.form.color || '').trim(), productId:d.productId || null};
+    else standalone = {category:d.form.category, brand:(d.form.brand || '').trim(), name:(d.form.name || '').trim(), color:(d.form.color || '').trim(), link:cleanLink(d.form.link) || '', productId:d.productId || null};
   }
   const dup = itemId && S.tags.some(t => t.postId === p.id && t.itemId === itemId && t.id !== d.tagId);
   if (d.tagId) Object.assign(S.tags.find(t => t.id === d.tagId), {itemId, standalone, vis:d.vis});
@@ -1787,7 +1793,7 @@ A['own-this'] = async el => {
   const t = S.tags.find(x => x.id === el.dataset.id), inf = tagInfo(t);
   closeSheet(true);
   if (!await confirmBox({title:'Add to your closet?', text:`This creates a new item in your closet: ${itemTitle(inf)}${noBrand(inf.brand) ? '' : ' by ' + inf.brand}. It starts with zero wears. Nothing changes for ${user(post(t.postId).authorId).name}.`, ok:'Add to my closet'})) return;
-  const it = newItemFrom({category:inf.category, brand:inf.brand, name:inf.name, color:inf.color}, inf.productId); S.items.push(it); save(); render(); toast('Added to your closet');
+  const it = newItemFrom({category:inf.category, brand:inf.brand, name:inf.name, color:inf.color, link:inf.link}, inf.productId); S.items.push(it); save(); render(); toast('Added to your closet');
 };
 
 /* closet */
@@ -1813,13 +1819,14 @@ A['snap-item'] = () => { if (closetFull()) return; openItemSheet(null, {onSave:i
 A['if-save'] = () => {
   const f = IF.form;
   if (!f.category) { IF.err = 'Choose a category. Everything else is optional.'; drawItemSheet(); document.getElementById('if-category')?.focus(); return; }
+  if (cleanLink(f.link) == null) { IF.err = BAD_LINK; drawItemSheet(); document.getElementById('if-link')?.focus(); return; }
   let it;
   if (IF.id && item(IF.id).photoBefore && f.photo !== item(IF.id).photo) {
     // a new photo replaces the cut-out, so its original isn't needed anymore
     const it0 = item(IF.id), b = it0.photoBefore; delete it0.photoBefore;
     if (b !== f.photo && isUpload(b) && !S.items.some(x => x !== it0 && (x.photo === b || x.photoBefore === b))) forget(b);
   }
-  if (IF.id) { it = item(IF.id); Object.assign(it, {category:f.category, brand:(f.brand || '').trim(), name:(f.name || '').trim(), color:(f.color || '').trim(), notes:(f.notes || '').trim(), size:(f.size || '').trim(), price:f.price === '' || f.price == null ? null : Math.max(0, Number(f.price)), purchasedAt:f.purchasedAt || '', photo:f.photo || null, productId:IF.productId}); }
+  if (IF.id) { it = item(IF.id); Object.assign(it, {category:f.category, brand:(f.brand || '').trim(), name:(f.name || '').trim(), color:(f.color || '').trim(), notes:(f.notes || '').trim(), size:(f.size || '').trim(), price:f.price === '' || f.price == null ? null : Math.max(0, Number(f.price)), purchasedAt:f.purchasedAt || '', link:cleanLink(f.link) || '', photo:f.photo || null, productId:IF.productId}); }
   else { it = newItemFrom(f, IF.productId); if (IF.snap?.cut && f.photo === IF.snap.cut) it.photoBefore = IF.snap.orig; S.items.push(it); }
   const cb = IF.onSave, editing = IF.id, snapped = IF.snap;
   save(); closeSheet(true); IF = null; render(); dropSnap(snapped);
@@ -1848,7 +1855,7 @@ A['archive-item'] = el => { const it = item(el.dataset.id); it.archivedAt = it.a
 A['del-item'] = async el => {
   const it = item(el.dataset.id), n = S.tags.filter(t => t.itemId === it.id).length;
   if (!await confirmBox({title:`Delete ${itemTitle(it)}?`, text:`It leaves your closet and its wear history is removed.${n ? ` The ${plural(n, 'tag')} on your fits will stay as plain tags.` : ''} Archive instead if you just don\u2019t wear it anymore.`, ok:'Delete item', danger:true})) return;
-  S.tags.forEach(t => { if (t.itemId === it.id) { t.itemId = null; t.standalone = {category:it.category, brand:it.brand, name:it.name, color:it.color, productId:it.productId}; } });
+  S.tags.forEach(t => { if (t.itemId === it.id) { t.itemId = null; t.standalone = {category:it.category, brand:it.brand, name:it.name, color:it.color, link:it.link || '', productId:it.productId}; } });
   S.items = S.items.filter(x => x !== it);
   [it.photo, it.photoBefore].forEach(r => { if (isUpload(r) && !S.items.some(x => x.photo === r || x.photoBefore === r)) forget(r); });
   save(); go('#closet'); toast('Item deleted');
@@ -1881,6 +1888,7 @@ A['hf-useguess'] = () => { hf().brand = ui.haulSnap.brandGuess; render(); };
 A['haul-add'] = () => {
   const f = hf();
   if (!f.category) { ui.haulErr = 'Choose a category. Everything else is optional.'; render(); document.getElementById('hf-category')?.focus(); return; }
+  if (cleanLink(f.link) == null) { ui.haulErr = BAD_LINK; render(); document.getElementById('hf-link')?.focus(); return; }
   const x = ui.haulSnap;
   f.photoBefore = !f.photo ? undefined : x ? (x.cut && f.photo === x.cut ? x.orig : undefined) : f.photoBefore;
   if (ui.haulEdit) { Object.assign(ui.haul.find(h => h.tmp === ui.haulEdit), f); toast('Item updated'); }
@@ -3128,6 +3136,52 @@ async function start(d) {
   render();
   window.claude?.hot?.snapshot?.(() => ({S}));
 }
+/* ---------- links from a tagged item to the brand's own site (data/brand-sites.txt) ----------
+   Tapping a tagged item offers, best first: the exact product page the poster pasted
+   (Product link field), a search of the brand's own website for what they typed
+   (brand, color, item name), or a web search when the brand's site isn't on the list.
+   The site search runs through Google with site:, because every brand's own search
+   page works differently and changes often; Google's results are the brand's product
+   pages. Add brands to data/brand-sites.txt as "Brand|domain". */
+let brandSites = null, siteLoad = null;
+function loadBrandSites() {
+  return siteLoad ||= fetch('data/brand-sites.txt').then(r => r.ok ? r.text() : Promise.reject(new Error('brand sites ' + r.status))).then(t => {
+    const m = new Map();
+    t.split('\n').forEach(line => { if (!line || line[0] === '#') return; const [b, d] = line.split('|'); if (b && d && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d.trim())) m.set(fold(b), d.trim().toLowerCase()); });
+    brandSites = m;
+  }).catch(e => { console.warn('Friday Looks brand sites', e); siteLoad = null; });
+}
+setTimeout(() => (window.requestIdleCallback || setTimeout)(() => loadBrandSites()), 5000);
+function brandSite(brand) {
+  if (!brandSites || noBrand(brand)) return null;
+  const k = fold(brand);
+  return brandSites.get(k) || brandSites.get(fold(canonBrand(brand))) || null;
+}
+const BAD_LINK = 'That product link doesn\u2019t look right. Paste the whole web address, like https://www.nike.com/t/\u2026, or leave it empty.';
+// '' for no link, null for one that isn't a web address, otherwise a clean https link.
+function cleanLink(v) {
+  const t = (v || '').trim();
+  if (!t) return '';
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : 'https://' + t);
+    if (!/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname)) return null;
+    u.username = u.password = '';
+    return u.href.length <= 500 ? u.href : null;
+  } catch { return null; }
+}
+const linkHost = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+function findItHtml(inf, primary) {
+  if (!inf) return '';
+  const brand = noBrand(inf.brand) ? '' : (inf.brand || '').trim(), link = cleanLink(inf.link), site = brandSite(brand);
+  const what = inf.name || inf.category || '', words = [brand, inf.color && !fold(what).includes(fold(inf.color)) ? inf.color : '', what].filter(Boolean).join(' ');
+  const btn = (href, label, sub, dark) => `<a class="btn${dark ? ' dark' : ''}" href="${esc(href)}" target="_blank" rel="noopener noreferrer nofollow">${ic('out', 'sm')}${label} <span class="xs ${dark ? '' : 'mut'}" style="${dark ? 'opacity:.75' : ''}">${sub}</span></a>`;
+  const out = [];
+  if (link) out.push(btn(link, 'View this exact item', `opens ${esc(linkHost(link))}`, primary));
+  if (site) out.push(btn(`https://www.google.com/search?q=${encodeURIComponent(`site:${site} ${words}`)}`, `Find it on ${esc(brand)}\u2019s site`, `searches ${esc(site)}`, primary && !link));
+  else if (brand && !link) out.push(btn(`https://www.google.com/search?q=${encodeURIComponent(words)}`, `Find it from ${esc(brand)}`, 'searches the web', primary));
+  return out.join('');
+}
+
 /* ---------- brand autocomplete (data/brands.txt) ----------
    Thousands of brands, so the list isn't part of the app's start-up: it is fetched once
    (about 25 KB over the wire) the first time a Brand field is used, or a few seconds after

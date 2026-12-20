@@ -1,0 +1,358 @@
+# Brand|website. Tapping a tagged item searches this site for it. Sub-brands and store
+# brands point at the store that sells them (Jordan at nike.com, Wild Fable at target.com).
+# Brand names match the Brand field the same way the autocomplete does (case, accents
+# and punctuation ignored, nicknames from data/brands.txt included).
+Nike|nike.com
+Jordan|nike.com
+adidas|adidas.com
+Aritzia|aritzia.com
+Essentials|fearofgod.com
+Fear of God|fearofgod.com
+Levi's|levi.com
+Carhartt|carhartt.com
+Carhartt WIP|carhartt-wip.com
+Uniqlo|uniqlo.com
+GU|gu-global.com
+Lululemon|lululemon.com
+New Balance|newbalance.com
+Converse|converse.com
+Smartwool|smartwool.com
+Puma|puma.com
+Reebok|reebok.com
+Asics|asics.com
+Onitsuka Tiger|onitsukatiger.com
+Saucony|saucony.com
+Brooks|brooksrunning.com
+Hoka|hoka.com
+On|on.com
+Mizuno|mizuno.com
+Under Armour|underarmour.com
+Fila|fila.com
+Champion|champion.com
+Kappa|kappa-usa.com
+Umbro|umbro.com
+Ellesse|ellesse.com
+Salomon|salomon.com
+Merrell|merrell.com
+Altra|altrarunning.com
+K-Swiss|kswiss.com
+Skechers|skechers.com
+Vans|vans.com
+Dr. Martens|drmartens.com
+Timberland|timberland.com
+Clarks|clarks.com
+Birkenstock|birkenstock.com
+Crocs|crocs.com
+UGG|ugg.com
+Teva|teva.com
+Chaco|chacos.com
+Keen|keenfootwear.com
+Sorel|sorel.com
+Hunter|hunterboots.com
+Blundstone|blundstone.com
+Red Wing|redwingshoes.com
+Wolverine|wolverine.com
+Danner|danner.com
+Thursday Boot Company|thursdayboots.com
+Allbirds|allbirds.com
+Veja|veja-store.com
+Common Projects|commonprojects.com
+Golden Goose|goldengoose.com
+Axel Arigato|axelarigato.com
+Cariuma|cariuma.com
+Rothy's|rothys.com
+Steve Madden|stevemadden.com
+Sam Edelman|samedelman.com
+Aldo|aldoshoes.com
+Dolce Vita|dolcevita.com
+Stuart Weitzman|stuartweitzman.com
+Jimmy Choo|jimmychoo.com
+Christian Louboutin|christianlouboutin.com
+Sperry|sperry.com
+Cole Haan|colehaan.com
+Allen Edmonds|allenedmonds.com
+Ecco|ecco.com
+Kenneth Cole|kennethcole.com
+Toms|toms.com
+Superga|superga-usa.com
+Camper|camper.com
+Tod's|tods.com
+Lacoste|lacoste.com
+Fred Perry|fredperry.com
+Ralph Lauren|ralphlauren.com
+Polo Ralph Lauren|ralphlauren.com
+Tommy Hilfiger|tommy.com
+Calvin Klein|calvinklein.us
+Calvin Klein Underwear|calvinklein.us
+Hugo Boss|hugoboss.com
+Nautica|nautica.com
+Brooks Brothers|brooksbrothers.com
+J.Crew|jcrew.com
+J.Crew Factory|factory.jcrew.com
+Banana Republic|bananarepublic.gap.com
+Gap|gap.com
+Old Navy|oldnavy.gap.com
+Athleta|athleta.gap.com
+American Eagle|ae.com
+Aerie|ae.com
+Abercrombie & Fitch|abercrombie.com
+Hollister|hollisterco.com
+Gilly Hicks|hollisterco.com
+PacSun|pacsun.com
+Zumiez|zumiez.com
+Urban Outfitters|urbanoutfitters.com
+BDG|urbanoutfitters.com
+Anthropologie|anthropologie.com
+Free People|freepeople.com
+Madewell|madewell.com
+Everlane|everlane.com
+Quince|quince.com
+Muji|muji.com
+Zara|zara.com
+Bershka|bershka.com
+Pull&Bear|pullandbear.com
+Stradivarius|stradivarius.com
+Massimo Dutti|massimodutti.com
+Oysho|oysho.com
+Mango|mango.com
+H&M|hm.com
+COS|cos.com
+& Other Stories|stories.com
+Arket|arket.com
+Weekday|weekday.com
+Monki|monki.com
+Primark|primark.com
+Topshop|asos.com
+River Island|riverisland.com
+Next|next.co.uk
+Marks & Spencer|marksandspencer.com
+Reiss|reiss.com
+Ted Baker|tedbaker.com
+AllSaints|allsaints.com
+Superdry|superdry.com
+Jack & Jones|jackjones.com
+Only|only.com
+Vero Moda|veromoda.com
+Esprit|esprit.com
+Scotch & Soda|scotch-soda.com
+G-Star Raw|g-star.com
+Diesel|diesel.com
+Replay|replayjeans.com
+Pepe Jeans|pepejeans.com
+Wrangler|wrangler.com
+Lee|lee.com
+Lucky Brand|luckybrand.com
+True Religion|truereligion.com
+7 For All Mankind|7forallmankind.com
+AG Jeans|agjeans.com
+Paige|paige.com
+Frame|frame-store.com
+Mother|motherdenim.com
+Citizens of Humanity|citizensofhumanity.com
+Agolde|agolde.com
+Re/Done|shopredone.com
+Nudie Jeans|nudiejeans.com
+A.P.C.|apc-us.com
+Acne Studios|acnestudios.com
+Rag & Bone|rag-bone.com
+Hudson|hudsonjeans.com
+DL1961|dl1961.com
+Express|express.com
+Forever 21|forever21.com
+Shein|shein.com
+Fashion Nova|fashionnova.com
+Boohoo|boohoo.com
+PrettyLittleThing|prettylittlething.com
+ASOS|asos.com
+ASOS Design|asos.com
+Nasty Gal|nastygal.com
+Lulus|lulus.com
+Princess Polly|princesspolly.com
+Hello Molly|hellomolly.com
+Revolve|revolve.com
+Tiger Mist|tigermist.com
+Showpo|showpo.com
+Meshki|meshki.us
+Oh Polly|ohpolly.com
+House of CB|houseofcb.com
+Reformation|thereformation.com
+Wilfred|aritzia.com
+TNA|aritzia.com
+Babaton|aritzia.com
+Sunday Best|aritzia.com
+Garage|garageclothing.com
+Dynamite|dynamiteclothing.com
+Roots|roots.com
+Alo Yoga|aloyoga.com
+Vuori|vuoriclothing.com
+Gymshark|gymshark.com
+Outdoor Voices|outdoorvoices.com
+Fabletics|fabletics.com
+Beyond Yoga|beyondyoga.com
+Sweaty Betty|sweatybetty.com
+Girlfriend Collective|girlfriend.com
+Set Active|setactive.co
+Spanx|spanx.com
+Skims|skims.com
+Savage X Fenty|savagex.com
+Victoria's Secret|victoriassecret.com
+PINK|victoriassecret.com
+Parade|yourparade.com
+Tommy John|tommyjohn.com
+MeUndies|meundies.com
+Bombas|bombas.com
+Stance|stance.com
+Happy Socks|happysocks.com
+Darn Tough|darntough.com
+Supreme|supremenewyork.com
+Palace|palaceskateboards.com
+Stüssy|stussy.com
+Kith|kith.com
+Bape|bape.com
+Off-White|off---white.com
+Billionaire Boys Club|bbcicecream.com
+Icecream|bbcicecream.com
+Anti Social Social Club|antisocialsocialclub.com
+Brain Dead|wearebraindead.com
+Noah|noahny.com
+Aimé Leon Dore|aimeleondore.com
+Rhude|rhude.com
+Amiri|amiri.com
+Represent|representclo.com
+Corteiz|crtz.xyz
+Chrome Hearts|chromehearts.com
+Denim Tears|denimtears.com
+Human Made|humanmade.jp
+Dickies|dickies.com
+Ben Davis|bendavis.com
+Duluth Trading|duluthtrading.com
+L.L.Bean|llbean.com
+Lands' End|landsend.com
+Eddie Bauer|eddiebauer.com
+Columbia|columbia.com
+The North Face|thenorthface.com
+Patagonia|patagonia.com
+Arc'teryx|arcteryx.com
+Marmot|marmot.com
+Mountain Hardwear|mountainhardwear.com
+Outdoor Research|outdoorresearch.com
+Black Diamond|blackdiamondequipment.com
+Rab|rab.equipment
+Mammut|mammut.com
+Fjällräven|fjallraven.com
+Helly Hansen|hellyhansen.com
+Canada Goose|canadagoose.com
+Moncler|moncler.com
+Mackage|mackage.com
+Nobis|nobis.com
+Woolrich|woolrich.com
+Barbour|barbour.com
+Filson|filson.com
+Pendleton|pendleton-usa.com
+Taylor Stitch|taylorstitch.com
+Faherty|fahertybrand.com
+Outerknown|outerknown.com
+Buck Mason|buckmason.com
+Todd Snyder|toddsnyder.com
+Bonobos|bonobos.com
+Vince|vince.com
+Theory|theory.com
+Club Monaco|clubmonaco.com
+Sandro|sandro-paris.com
+Maje|maje.com
+Claudie Pierlot|claudiepierlot.com
+The Kooples|thekooples.com
+Zadig & Voltaire|zadig-et-voltaire.com
+Ba&sh|ba-sh.com
+Sézane|sezane.com
+Rouje|rouje.com
+Isabel Marant|isabelmarant.com
+Ganni|ganni.com
+Staud|staud.clothing
+Cult Gaia|cultgaia.com
+Jacquemus|jacquemus.com
+Nanushka|nanushka.com
+Self-Portrait|self-portrait.com
+Zimmermann|zimmermann.com
+Faithfull the Brand|faithfullthebrand.com
+Rixo|rixo.co.uk
+Ulla Johnson|ullajohnson.com
+Tory Burch|toryburch.com
+Kate Spade|katespade.com
+Coach|coach.com
+Michael Kors|michaelkors.com
+Marc Jacobs|marcjacobs.com
+DKNY|dkny.com
+Ann Taylor|anntaylor.com
+Loft|loft.com
+White House Black Market|whitehouseblackmarket.com
+Chico's|chicos.com
+Talbots|talbots.com
+J.Jill|jjill.com
+Eileen Fisher|eileenfisher.com
+Lane Bryant|lanebryant.com
+Torrid|torrid.com
+Universal Standard|universalstandard.com
+Good American|goodamerican.com
+Sonoma|kohls.com
+Croft & Barrow|kohls.com
+Apt. 9|kohls.com
+Target|target.com
+Goodfellow & Co|target.com
+Wild Fable|target.com
+A New Day|target.com
+Universal Thread|target.com
+Original Use|target.com
+All in Motion|target.com
+Walmart|walmart.com
+Time and Tru|walmart.com
+No Boundaries|walmart.com
+Amazon Essentials|amazon.com
+Hanes|hanes.com
+Fruit of the Loom|fruit.com
+Gildan|gildan.com
+Bella+Canvas|bellacanvas.com
+Comfort Colors|comfortcolors.com
+Russell Athletic|russellathletic.com
+Jockey|jockey.com
+Gucci|gucci.com
+Prada|prada.com
+Miu Miu|miumiu.com
+Louis Vuitton|louisvuitton.com
+Chanel|chanel.com
+Dior|dior.com
+Hermès|hermes.com
+Saint Laurent|ysl.com
+Balenciaga|balenciaga.com
+Bottega Veneta|bottegaveneta.com
+Burberry|burberry.com
+Celine|celine.com
+Loewe|loewe.com
+Fendi|fendi.com
+Givenchy|givenchy.com
+Valentino|valentino.com
+Versace|versace.com
+Dolce & Gabbana|dolcegabbana.com
+Armani|armani.com
+Giorgio Armani|armani.com
+Emporio Armani|armani.com
+Armani Exchange|armaniexchange.com
+Moschino|moschino.com
+Alexander McQueen|alexandermcqueen.com
+Alexander Wang|alexanderwang.com
+Stella McCartney|stellamccartney.com
+Chloé|chloe.com
+Balmain|balmain.com
+Kenzo|kenzo.com
+Lanvin|lanvin.com
+Ray-Ban|ray-ban.com
+Oakley|oakley.com
+Herschel|herschel.com
+Fossil|fossil.com
+Pandora|pandora.net
+Mejuri|mejuri.com
+Swarovski|swarovski.com
+Tiffany & Co.|tiffany.com
+Telfar|telfar.net
+Longchamp|longchamp.com
+Nordstrom|nordstrom.com
