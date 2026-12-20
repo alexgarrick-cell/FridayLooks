@@ -195,9 +195,9 @@ opens the app by itself when you let them in. Turned-away accounts see "Not this
 invited them and their note: Approve, Decline, or Approve all. The Access column lets you approve a turned-away
 account or remove someone's access later (their fits and closet are kept). The Users tab shows how many are waiting.
 
-**Friends' invite links.** The "Friends' invite links skip the list" switch: off (the default) means everyone waits,
-and approving someone who came from a friend's link makes them friends right then. On means a link from an approved
-person lets the new account straight in.
+**Friends' invite links.** The "Friends' invite links skip the list" switch starts on: a link from an approved person
+lets the new account straight in (and they're friends right away). Strangers without a link still wait. Turn it off
+and everyone waits; approving someone who came from a friend's link then makes them friends right then.
 
 **How it's enforced.** In the database, not just the screens: every app table and the photo bucket has a
 restrictive rule that only approved accounts pass (`fl_approved()`), people still waiting don't appear in search or

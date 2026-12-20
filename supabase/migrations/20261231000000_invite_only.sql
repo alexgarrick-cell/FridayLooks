@@ -17,7 +17,7 @@
 --
 -- Friends' invite links: the setting `invites_skip` (app_keys 'access') decides whether someone who
 -- signs up from an approved person's invite link gets in right away (true) or waits like everyone
--- else (false, the default). Either way the back office shows who invited them, and the friendship
+-- else (false). It starts on (Alex's choice). Either way the back office shows who invited them, and the friendship
 -- from the link is made the moment they're let in.
 
 -- ---------------------------------------------------------------- 1. the list
@@ -43,7 +43,7 @@ insert into public.access (user_id, status, decided_at)
 select id, 'approved', now() from auth.users
 on conflict (user_id) do nothing;
 
-insert into public.app_keys (name, value) values ('access', '{"invites_skip": false}'::jsonb)
+insert into public.app_keys (name, value) values ('access', '{"invites_skip": true}'::jsonb) -- Alex's pick, 2026-12-20
 on conflict (name) do nothing;
 
 create or replace function public.fl_user_approved(uid uuid) returns boolean
