@@ -502,7 +502,7 @@ V.activity = () => {
   </div>
   <div class="grid k4">
    ${kpi('AI calls, 30 days', fmtN(T.ai_calls_30d), `${fmtN(T.ai_calls_today)} today · ${fmtN(T.scans_30d)} fit scans`)}
-   ${kpi('Friendships', fmtN(T.friendships), `${fmtN(T.friend_requests)} requests waiting`)}
+   ${kpi('Friendships', fmtN(T.friendships), `${T.follows != null ? fmtN(T.follows) + ' follows in all' : fmtN(T.friend_requests) + ' requests waiting'}`)}
    ${kpi('Invites', fmtN(T.invites_used), `links used · ${fmtN(T.referrals_rewarded)} earned a free week`)}
    ${kpi('Reminders on', fmtN(T.push_devices), `devices with push notifications`)}
   </div>

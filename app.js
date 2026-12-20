@@ -17,8 +17,8 @@ const BRANDS = ['Nike','adidas','Aritzia','Essentials',"Levi's",'Carhartt','Uniq
 const STYLES = ['Casual','Streetwear','Athleisure','Smart casual','Seasonal'];
 // Who sees a fit. New accounts post to Friends only until the person picks otherwise.
 const AUD = {
-  public:{label:'Everyone', icon:'globe', desc:'Your friends see it in their feed, and anyone on Friday Looks can find it in Discover and on your profile.'},
-  friends:{label:'Friends only', icon:'users', desc:'Only your accepted friends see it, in their feed.'},
+  public:{label:'Everyone', icon:'globe', desc:'Your followers and friends see it in their feed, and anyone on Friday Looks can find it in Trending and on your profile.'},
+  friends:{label:'Friends only', icon:'users', desc:'Only your friends see it: people you follow who follow you back.'},
   private:{label:'Just me', icon:'lock', desc:'Only you can see it. It still goes into your history and closet counts.'}
 };
 
@@ -185,7 +185,7 @@ function seed() {
     U('u8','Theo','theo.film','Shoots film, wears black.','#C9D4D9')
   ];
   const fr = (a, b, status, by, d) => ({id:uid('f'), a, b, status, by, at:ago(d).toISOString()});
-  const friendships = [fr('u1','u2','accepted','u1',60), fr('u1','u3','accepted','u3',58), fr('u1','u4','accepted','u1',50), fr('u1','u5','accepted','u5',40), fr('u7','u1','pending','u7',1)];
+  const friendships = []; // only blocks live here now; friends are people who follow each other
   const I = (id, ownerId, photo, category, brand, name, color, x = {}) => ({id, ownerId, photo, category, brand, name, color, notes:'', size:'', price:null, purchasedAt:'', createdAt:ago(x.added ?? 60).toISOString(), archivedAt:null, productId:null, share:'audience', ...x});
   const items = [
     I('c1','u1','c-ess-hoodie','Hoodies','Essentials','Gray Essentials hoodie','Heather gray',{price:100, size:'M', productId:'pr1', added:70}),
@@ -247,15 +247,17 @@ function seed() {
   const cm = (postId, userId, text, m) => ({id:uid('k'), postId, userId, text, at:minsAgo(m).toISOString()});
   const comments = [cm('a1','u2','That burgundy is so good on you',1200), cm('a3','u3','Matching set energy',3900), cm('jo1','u4','Need that shirt',60), cm('ca1','u3','Gray gang',2600), cm('sa1','u5','The vest!!',900)];
   const notifications = [
-    {id:uid('n'), type:'request', userId:'u7', text:'sent you a friend request', at:minsAgo(300).toISOString(), read:false},
+    {id:uid('n'), type:'follow', userId:'u7', text:'started following you', at:minsAgo(300).toISOString(), read:false},
     {id:uid('n'), type:'comment', userId:'u2', postId:'a1', text:'commented on your fit: "That burgundy is so good on you"', at:minsAgo(1200).toISOString(), read:false},
     {id:uid('n'), type:'like', userId:'u4', postId:'a1', text:'liked your fit', at:minsAgo(1300).toISOString(), read:true},
     {id:uid('n'), type:'reminder', text:'Morning reminder: take today\u2019s fit check whenever you\u2019re ready.', at:ago(0, 8).toISOString(), read:true},
-    {id:uid('n'), type:'accepted', userId:'u5', text:'accepted your friend request', at:ago(40).toISOString(), read:true}
+    {id:uid('n'), type:'accepted', userId:'u5', text:'followed you back. You\u2019re friends now', at:ago(40).toISOString(), read:true}
   ];
-  // Riley and Theo follow Alex without being friends; Alex follows Riley.
+  // Alex and Jordan, Sam, Maya and Cameron follow each other, so they're friends. Priya and Theo follow
+  // Alex (Alex hasn't followed back), and Alex follows Riley.
   const fo = (follower, followee, d) => ({id:uid('fo'), follower, followee, at:ago(d).toISOString()});
-  const follows = [fo('u6','u1',12), fo('u8','u1',5), fo('u1','u6',20)];
+  const follows = [['u2',60],['u3',58],['u4',50],['u5',40]].flatMap(([u, d]) => [fo('u1', u, d), fo(u, 'u1', d)])
+    .concat([fo('u7','u1',1), fo('u8','u1',5), fo('u1','u6',20)]);
   return {v:1, users, friendships, follows, items, posts, tags, reactions, comments, notifications, saved:['ri1'], inspo:[], suggestions:[], remDismissed:'', hiddenAds:[], adLikes:[], premium:false};
 }
 
@@ -266,14 +268,15 @@ const post = id => S.posts.find(p => p.id === id);
 const item = id => S.items.find(i => i.id === id);
 const tagsOf = pid => S.tags.filter(t => t.postId === pid);
 const friendship = (a, b) => S.friendships.find(f => (f.a === a && f.b === b) || (f.a === b && f.b === a));
-const areFriends = (a, b) => (a === FRIEND_PREVIEW && b === ME) || (b === FRIEND_PREVIEW && a === ME) || friendship(a, b)?.status === 'accepted';
-const friendIds = id => S.friendships.filter(f => f.status === 'accepted' && (f.a === id || f.b === id)).map(f => f.a === id ? f.b : f.a);
-// Followers: someone can follow a person without being friends. Following brings that person's fits set to
-// Everyone into your Friends feed. It never opens up Friends-only or Just me fits.
+// Following someone shows you their fits set to Everyone. Two people who follow each other are friends,
+// and see each other's Friends-only fits too. (friendships now only holds blocks.)
 const follow = (a, b) => (S.follows || []).find(f => f.follower === a && f.followee === b);
+const blocked = (a, b) => friendship(a, b)?.status === 'blocked';
+const areFriends = (a, b) => (a === FRIEND_PREVIEW && b === ME) || (b === FRIEND_PREVIEW && a === ME) || (!!follow(a, b) && !!follow(b, a) && !blocked(a, b));
+const friendIds = id => (S.follows || []).filter(f => f.follower === id && follow(f.followee, id) && !blocked(id, f.followee)).map(f => f.followee);
 const followerIds = id => (S.follows || []).filter(f => f.followee === id).map(f => f.follower);
 const followingIds = id => (S.follows || []).filter(f => f.follower === id).map(f => f.followee);
-const canFollow = u => u.allowFollow !== false;
+const canFollow = u => (u.allowFollow ?? u.allowRequests) !== false; // allowFollow took over from allowRequests
 
 /* ---------- access rules (UI-level only; production must enforce these on the server) ---------- */
 function canViewOutfit(viewer, p) {
@@ -795,7 +798,7 @@ function render() {
   const tab = tabFor(r.v), n = unread();
   $('#tabs').innerHTML = NAV.map(([k, l, i]) => `<a href="#${k}" class="${k === 'post' ? 'pp' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${k === 'post' ? `<span class="c">${ic(i)}</span><span>${l}</span>` : ic(i) + `<span>${l}</span>`}</a>`).join('');
   $('#railLinks').innerHTML = [...NAV.filter(x => x[0] !== 'post'), null, ['people','People','users'], ['activity','Activity','bell'], ['settings','Settings','gear'], ['premium','Pro','spark'], ...(CLOUD ? PRO_TOOLS.map(([k, l, i]) => [k, l === 'Weekly planner' ? 'Planner' : l, i]) : [])].map(x => !x ? '<hr>' :
-    `<a class="l" href="#${x[0]}" ${tab === x[0] ? 'aria-current="page"' : ''}>${ic(x[2])}${x[1]}${x[0] === 'activity' && n ? `<span class="badge">${n}</span>` : ''}${x[0] === 'people' && pendingIn().length ? `<span class="badge">${pendingIn().length}</span>` : ''}</a>`).join('');
+    `<a class="l" href="#${x[0]}" ${tab === x[0] ? 'aria-current="page"' : ''}>${ic(x[2])}${x[1]}${x[0] === 'activity' && n ? `<span class="badge">${n}</span>` : ''}</a>`).join('');
   $('#topIcons').innerHTML = `${isPremium() ? '' : `<a class="ib" href="#premium" aria-label="Pro">${ic('spark')}</a>`}<a class="ib" href="#discover" aria-label="Discover public fits">${ic('compass')}</a><a class="ib" href="#activity" aria-label="Activity${n ? `, ${n} unread` : ''}">${ic('bell')}${n ? '<span class="dot"></span>' : ''}</a>`;
   $('#side').innerHTML = sideHtml();
   if (changed) { window.scrollTo(0, 0); $('#main').focus({preventScroll:true}); } else window.scrollTo(0, y);
@@ -816,7 +819,18 @@ function keepImgs(root, old) {
     o.classList.add('ld'); n.replaceWith(o);
   });
 }
-const pendingIn = () => S.friendships.filter(f => f.status === 'pending' && f.b === ME);
+// New followers you haven't followed back yet (unread "started following you").
+const newFollowers = () => S.notifications.filter(n => n.type === 'follow' && !n.read && n.userId && follow(n.userId, ME) && !follow(ME, n.userId)).map(n => n.userId).filter((id, i, a) => a.indexOf(id) === i);
+// The one button for a person: Follow, Follow back, Following, or Friends. Tapping Following or Friends unfollows.
+function followBtn(u, big) {
+  if (u.id === ME || blocked(ME, u.id)) return '';
+  const sm = 'btn sm';
+  if (areFriends(ME, u.id)) return `<button class="${sm}" data-act="unfollow" data-id="${u.id}" aria-label="Friends with ${esc(u.name)}. Tap to unfollow">${ic('check', 'sm')}Friends</button>`;
+  if (follow(ME, u.id)) return `<button class="${sm}" data-act="unfollow" data-id="${u.id}" aria-label="Following ${esc(u.name)}. Tap to unfollow">Following</button>`;
+  if (follow(u.id, ME)) return `<button class="${sm} lime" data-act="follow" data-id="${u.id}">Follow back</button>`;
+  if (!canFollow(u)) return big ? `<span class="small mut">Not taking new followers</span>` : '';
+  return `<button class="${sm} lime" data-act="follow" data-id="${u.id}">${big ? ic('plus', 'sm') : ''}Follow</button>`;
+}
 
 /* ---------- views ---------- */
 const V = {};
@@ -824,11 +838,11 @@ function greeting() { const h = new Date().getHours(); return h < 5 ? 'Up late' 
 function sideHtml() {
   const days = outfitDays(ME, '7').size, W = wearIndex(ME, '30');
   const top = [...W.count].sort((a, b) => b[1] - a[1])[0];
-  const req = pendingIn();
+  const req = newFollowers().slice(0, 3).map(user);
   return `<h3>This week</h3>
   <div class="card"><p class="small mut">Days logged</p><p style="font-size:34px;font-weight:750;letter-spacing:-.03em">${days}<span class="mut" style="font-size:18px"> / 7</span></p>
   ${top ? `<p class="small" style="margin-top:6px">Most worn this month: <b>${esc(itemTitle(item(top[0])))}</b></p>` : ''}</div>
-  ${req.length ? `<h3>Friend requests</h3>${req.map(f => { const u = user(f.a); return `<div class="card row">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div class="xs mut">@${esc(u.handle)}</div></div><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}` : ''}
+  ${req.length ? `<h3>New followers</h3>${req.map(u => `<div class="card row">${av(u)}<div style="flex:1"><b>${esc(u.name)}</b><div class="xs mut">@${esc(u.handle)}</div></div>${followBtn(u)}</div>`).join('')}` : ''}
   ${isPremium() ? '' : `<h3>Pro</h3><a class="card prem-side" href="#premium">${ic('spark')}<span><b>${CLOUD ? 'Planner, packing lists, Style DNA' : 'Outfit ideas and no ads'}</b><small class="mut">${CLOUD && PRO?.trialUsed ? 'See what Pro adds' : 'Try Pro free for 7 days'}</small></span></a>`}
   ${CLOUD ? '' : '<p class="demo"><b>DEMO</b> Fictional people and brands. Sample photos from Pexels.</p>'}`;
 }
@@ -839,8 +853,8 @@ V.today = () => {
   const last7 = [...Array(7)].map((_, i) => ymd(ago(6 - i)));
   const logged = outfitDays(ME, 'all');
   const remShow = u.reminderOn && S.remDismissed !== t;
-  const req = pendingIn();
-  const feed = S.posts.filter(p => p.authorId !== ME && (areFriends(ME, p.authorId) || (follow(ME, p.authorId) && p.audience === 'public')) && canViewOutfit(ME, p)).sort((a, b) => b.at.localeCompare(a.at));
+  const req = newFollowers().map(user);
+  const feed = S.posts.filter(p => p.authorId !== ME && follow(ME, p.authorId) && canViewOutfit(ME, p)).sort((a, b) => b.at.localeCompare(a.at));
   const status = main ? `
     <div class="done"><a href="#fit-${main.id}" aria-label="Open today\u2019s fit">${postImg(main)}</a><div class="stack" style="gap:8px">
       <h2>Today\u2019s fit is logged</h2>
@@ -862,7 +876,7 @@ V.today = () => {
   <section class="card todaycard" aria-label="Today\u2019s fit check">${status}
     ${!main && remShow ? `<div class="rem">${ic('sun', 'sm')}<span>Morning reminder is set for ${fmtTime(u.reminderTime)}. Post whenever suits you.</span><button class="ib" data-act="dismiss-rem" aria-label="Dismiss reminder">${ic('x', 'sm')}</button></div>` : ''}
   </section>
-  ${req.map(f => { const r = user(f.a); return `<div class="card req">${av(r)}<div style="flex:1"><b>${esc(r.name)}</b> <span class="mut small">wants to be friends</span></div><button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}
+  ${req.map(r => `<div class="card req">${av(r)}<div style="flex:1"><b>${esc(r.name)}</b> <span class="mut small">followed you. Follow back to be friends</span></div><button class="btn sm" data-act="dismiss-follower" data-id="${r.id}">Not now</button>${followBtn(r)}</div>`).join('')}
   ${getStarted()}
   <div class="seg feedtabs" role="group" aria-label="Which fits to show"><button data-act="feed-tab" data-v="friends" aria-pressed="${ui.feedTab !== 'all'}">Friends</button><button data-act="feed-tab" data-v="all" aria-pressed="${ui.feedTab === 'all'}">${ic('flame', 'sm')}Trending</button></div>
   ${ui.feedTab === 'all' ? everyoneFeed() : `<section class="sec">
@@ -901,7 +915,7 @@ function everyoneFeed() {
 }
 // On the Friends tab: up to 3 trending fits from people you don't follow yet, so popular fits reach more people.
 function trendingStrip() {
-  const hot = trending().filter(x => x.hot && x.p.authorId !== ME && !areFriends(ME, x.p.authorId) && !follow(ME, x.p.authorId)).slice(0, 3);
+  const hot = trending().filter(x => x.hot && x.p.authorId !== ME && !follow(ME, x.p.authorId)).slice(0, 3);
   if (!hot.length) return '';
   return `<section class="trendstrip" aria-label="Trending on FridayLooks"><header class="row between"><h2>${ic('flame', 'sm')}Trending</h2><button class="small linkish" data-act="feed-tab" data-v="all">See all</button></header>
     <div class="grid g3">${hot.map(x => { const a = user(x.p.authorId); return `<a class="tile" href="#fit-${x.p.id}" aria-label="${esc(a.name)}\u2019s fit, ${plural(x.likes, 'like')}">${postImg(x.p)}<div class="cap"><span class="pill">${esc(a.name)}</span><span class="pill">${ic('heart')}${x.likes}</span></div></a>`; }).join('')}</div></section>`;
@@ -1327,23 +1341,11 @@ V.user = ({id}) => id === ME ? V.profile() : (S.users.some(u => u.id === id) ? p
 function profileHtml(uid0, viewer) {
   const u = user(uid0), own = viewer === uid0, isMeProfile = uid0 === ME;
   const posts = S.posts.filter(p => p.authorId === uid0 && canViewOutfit(viewer, p)).sort((a, b) => b.at.localeCompare(a.at));
-  const fcount = friendIds(uid0).length;
   const showFriends = own || u.showFriends;
-  const f = friendship(ME, uid0);
   if (isMeProfile && own && CLOUD && !ui.inviteCode && !ui.inviteAsk) { ui.inviteAsk = true; myInvite().catch(() => { ui.inviteAsk = false; }); }
   let action = '';
   if (isMeProfile && own) action = `<button class="btn sm" data-act="edit-profile">Edit profile</button><button class="btn sm" data-act="invite-share">Share profile</button><button class="btn sm sq" data-act="profile-more" aria-label="More options">${ic('more', 'sm')}</button>`;
-  else if (!isMeProfile) {
-    if (!f) action = u.allowRequests ? `<button class="btn sm lime" data-act="add-friend" data-id="${uid0}">${ic('plus', 'sm')}Add friend</button>` : (canFollow(u) || follow(ME, uid0) ? '' : `<span class="small mut">Not accepting requests</span>`);
-    else if (f.status === 'pending' && f.a === ME) action = `<button class="btn sm" data-act="cancel-req" data-id="${f.id}">Requested · Cancel</button>`;
-    else if (f.status === 'pending') action = `<button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept request</button><button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button>`;
-    else if (f.status === 'accepted') action = `<span class="btn sm static">${ic('check', 'sm')}Friends</span><button class="btn sm" data-act="unfriend" data-id="${uid0}">Remove friend</button>`;
-    // Friends already see everything a follower would, so Follow only shows for people you aren't friends with.
-    if (f?.status !== 'accepted' && f?.status !== 'blocked') {
-      if (follow(ME, uid0)) action += `<button class="btn sm" data-act="unfollow" data-id="${uid0}" aria-label="Following ${esc(u.name)}. Tap to unfollow">${ic('check', 'sm')}Following</button>`;
-      else if (canFollow(u)) action += `<button class="btn sm${!f && !u.allowRequests ? ' lime' : ''}" data-act="follow" data-id="${uid0}">Follow</button>`;
-    }
-  }
+  else if (!isMeProfile) action = followBtn(u, true);
   // One simple "Top brands" card: by wears when that's shared (or it's you), else by items owned.
   const mode = own || u.shareWear ? 'wears' : u.shareOwned ? 'owned' : null;
   const shared = mode === 'wears' ? u.shareWear : u.shareOwned;
@@ -1354,20 +1356,21 @@ function profileHtml(uid0, viewer) {
   const tabs = own ? [['outfits','Outfits','grid'],['calendar','Calendar','cal'],['saved','Saved','save']] : [];
   const tab = own ? ui.ptab : 'outfits';
   const stat = (n, l) => `<span><b>${n}</b>${l}</span>`;
-  const fc = followCounts(uid0, own), nf = fc?.followers ?? 0;
-  const stats = [stat(posts.length, posts.length === 1 ? 'fit' : 'fits'), showFriends ? stat(fcount, fcount === 1 ? 'friend' : 'friends') : '',
-    showFriends && fc && (nf || own || canFollow(u)) ? (isMeProfile ? `<a href="#people" class="pstat-link">${stat(nf, nf === 1 ? 'follower' : 'followers')}</a>` : stat(nf, nf === 1 ? 'follower' : 'followers')) : '',
+  const fc = followCounts(uid0), nf = fc?.followers ?? 0, fcount = fc?.friends ?? 0;
+  const link = x => isMeProfile ? `<a href="#people">${x}</a>` : x;
+  const stats = [stat(posts.length, posts.length === 1 ? 'fit' : 'fits'), showFriends && fc ? link(stat(fcount, fcount === 1 ? 'friend' : 'friends')) : '',
+    showFriends && fc ? link(stat(nf, nf === 1 ? 'follower' : 'followers')) : '',
     own ? stat(activeItems(uid0).length, activeItems(uid0).length === 1 ? 'item' : 'items') : ''].join('');
   // Fits go to Friends only by default, so a tile only gets an icon when it's set wider or narrower than that.
   const audMark = p => own && p.audience !== 'friends' ? `<span class="aud" title="${AUD[p.audience].label}">${ic(AUD[p.audience].icon)}</span>` : '';
-  return `<div class="ph2"><div class="phead">${av(u, 'xl')}<div class="pmain"><h1>${esc(u.name)}</h1><div class="pstats">${stats}</div></div></div>
-  <p class="phandle mut">@${esc(u.handle)}${!isMeProfile && follow(uid0, ME) && !areFriends(ME, uid0) ? ' \u00b7 Follows you' : ''}</p>${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
+  return `<div class="ph2"><div class="phead">${av(u, 'xl')}<div class="pmain"><h1>${esc(u.name)}</h1>${!isMeProfile && areFriends(ME, uid0) ? `<span class="friendtag">${ic('check', 'sm')}Your friend</span>` : ''}<div class="pstats">${stats}</div></div></div>
+  <p class="phandle mut">@${esc(u.handle)}${!isMeProfile && follow(uid0, ME) && !follow(ME, uid0) ? ' \u00b7 Follows you' : ''}</p>${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
   ${u.tiktok || u.instagram ? `<p class="psocial">${u.tiktok ? `<a href="https://www.tiktok.com/@${encodeURIComponent(u.tiktok)}" target="_blank" rel="noopener noreferrer">TikTok @${esc(u.tiktok)}</a>` : ''}${u.instagram ? `<a href="https://www.instagram.com/${encodeURIComponent(u.instagram)}/" target="_blank" rel="noopener noreferrer">Instagram @${esc(u.instagram)}</a>` : ''}</p>` : ''}
   ${action ? `<div class="pact">${action}</div>` : ''}
   ${brandCard}</div>
   ${tabs.length ? `<div class="ptabs" role="tablist" aria-label="Profile section">${tabs.map(([k, l, i]) => `<button role="tab" data-act="ptab" data-v="${k}" aria-selected="${tab === k}" aria-label="${l}">${ic(i)}</button>`).join('')}</div>` : '<div class="ptabs solo"></div>'}
   ${tab === 'outfits' ? (posts.length ? `<div class="pgrid">${posts.map(p => `<a class="tile" href="#fit-${p.id}" aria-label="Fit from ${fmtDay(p.date)}${own ? ', ' + AUD[p.audience].label : ''}">${postImg(p)}${audMark(p)}</a>`).join('')}</div>`
-      : `<div class="empty" style="margin-top:12px"><h3>${own ? 'No fits yet' : 'No shared fits'}</h3><p>${own ? 'Post your first fit check to start your diary.' : areFriends(ME, uid0) ? 'They haven\u2019t shared anything yet.' : follow(ME, uid0) ? 'You\u2019re following them. Fits they set to Everyone show up here and in your feed.' : 'Become friends to see fits they share with friends.'}</p></div>`)
+      : `<div class="empty" style="margin-top:12px"><h3>${own ? 'No fits yet' : 'No shared fits'}</h3><p>${own ? 'Post your first fit check to start your diary.' : areFriends(ME, uid0) ? 'They haven\u2019t shared anything yet.' : follow(ME, uid0) ? 'Fits they set to Everyone show up here and in your feed. If they follow you back, you\u2019ll see their Friends-only fits too.' : 'Follow them to see their public fits in your feed. If you follow each other, you\u2019re friends.'}</p></div>`)
     : tab === 'calendar' ? calendarHtml() : savedHtml()}`;
 }
 function calendarHtml() {
@@ -1393,30 +1396,27 @@ function savedHtml() {
 /* --- People --- */
 V.people = () => {
   const q = ui.pq.trim().toLowerCase();
-  const incoming = pendingIn(), sent = S.friendships.filter(f => f.status === 'pending' && f.a === ME);
   const fr = friendIds(ME).map(user);
-  const others = S.users.filter(u => u.id !== ME && !friendship(ME, u.id));
+  const others = S.users.filter(u => u.id !== ME && !follow(ME, u.id) && !follow(u.id, ME) && !blocked(ME, u.id));
   const results = q ? S.users.filter(u => u.id !== ME && (u.name + ' ' + u.handle).toLowerCase().includes(q)) : null;
   const row = (u, act) => `<div class="li" style="cursor:default"><a class="who" href="#user-${u.id}" style="text-decoration:none;flex:1">${av(u)}<span><b>${esc(u.name)}</b><small>@${esc(u.handle)}</small></span></a>${act}</div>`;
-  const actFor = u => { const f = friendship(ME, u.id); if (!f) return `<button class="btn sm lime" data-act="add-friend" data-id="${u.id}">Add</button>`; if (f.status === 'accepted') return '<span class="pill">Friends</span>'; if (f.a === ME) return `<button class="btn sm" data-act="cancel-req" data-id="${f.id}">Cancel request</button>`; return `<button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button>`; };
+  const actFor = u => followBtn(u);
   const fids = friendIds(ME).map(user), t = today();
   const posted = fids.map(u => ({u, p:S.posts.filter(x => x.authorId === u.id && x.date === t && canViewOutfit(ME, x)).sort((a, b) => b.at.localeCompare(a.at))[0]}));
   posted.sort((a, b) => (b.p ? 1 : 0) - (a.p ? 1 : 0));
   if (CLOUD) loadSuggested();
-  const may = CLOUD ? (ui.sugPeople || []).filter(x => !friendship(ME, x.id)) : [];
-  return `<h1>Friends</h1><p class="mut">Who you share fits with.${CLOUD ? ' Search by name or @username to add someone.' : ' Everyone here is a fictional demo account.'}</p>
+  const may = CLOUD ? (ui.sugPeople || []).filter(x => !follow(ME, x.id)) : [];
+  return `<h1>Friends</h1><p class="mut">Follow people to see their public fits. When you follow each other, you\u2019re friends and see each other\u2019s Friends-only fits too.${CLOUD ? '' : ' Everyone here is a fictional demo account.'}</p>
   <div style="margin-top:14px">${inviteCard(false)}</div>
   ${CLOUD && ui.inviteCode ? `<p class="xs mut" style="margin-top:6px">Your link: <span class="mono">${esc(inviteUrl(ui.inviteCode).replace(/^https?:\/\//, ''))}</span> <button class="linkbtn" data-act="invite-reset">Reset link</button></p>` : ''}
   ${fids.length ? `<section class="sec"><header><h2>Wearing today</h2><span class="small mut">${posted.filter(x => x.p).length} of ${fids.length} posted</span></header>
   <div class="chips wt">${posted.map(({u, p}) => p ? `<a class="wtile" href="#fit-${p.id}">${postImg(p)}<span>${esc(u.name)}</span></a>` : `<a class="wtile none" href="#user-${u.id}"><div>Not yet</div><span>${esc(u.name)}</span></a>`).join('')}</div></section>` : ''}
   <div class="search" style="margin-top:16px">${ic('search', 'sm')}<label class="sr" for="pq">Search people</label><input id="pq" type="search" data-on="pq" value="${esc(ui.pq)}" placeholder="Search by name or @username"></div>
   ${results ? `<section class="sec"><h2>Results</h2><div class="list" style="margin-top:6px">${results.length ? results.map(u => row(u, actFor(u))).join('') : '<p class="mut small" style="padding:10px 0">No one matches that search.</p>'}</div></section>` : ''}
-  ${incoming.length ? `<section class="sec"><h2>Requests</h2><div class="list" style="margin-top:6px">${incoming.map(f => row(user(f.a), `<button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button>`)).join('')}</div></section>` : ''}
-  ${sent.length ? `<section class="sec"><h2>Sent</h2><div class="list" style="margin-top:6px">${sent.map(f => row(user(f.b), `<button class="btn sm" data-act="cancel-req" data-id="${f.id}">Cancel</button>`)).join('')}</div></section>` : ''}
-  <section class="sec"><h2>Friends (${fr.length})</h2><div class="list" style="margin-top:6px">${fr.length ? fr.map(u => row(u, `<button class="btn sm ghost" data-act="unfriend" data-id="${u.id}">Remove</button>`)).join('') : '<div class="empty"><h3>No friends yet</h3><p>Add someone below to start a friends feed.</p></div>'}</div></section>
+  <section class="sec"><h2>Friends (${fr.length})</h2><div class="list" style="margin-top:6px">${fr.length ? fr.map(u => row(u, followBtn(u))).join('') : '<div class="empty"><h3>No friends yet</h3><p>Follow someone. When they follow you back, you\u2019re friends.</p></div>'}</div></section>
   ${followersHtml(row)}
   ${may.length ? `<section class="sec"><h2>People you may know</h2><div class="list" style="margin-top:6px">${may.map(x => { const u = user(x.id); return `<div class="li" style="cursor:default"><a class="who" href="#user-${u.id}" style="text-decoration:none;flex:1">${av(u)}<span><b>${esc(u.name)}</b><small>@${esc(u.handle)} \u00b7 ${plural(x.mutual, 'mutual friend')}</small></span></a>${actFor(u)}</div>`; }).join('')}</div></section>` : ''}
-  ${!CLOUD && others.filter(u => !friendship(ME, u.id)).length ? `<section class="sec"><h2>People you might know</h2><div class="list" style="margin-top:6px">${others.map(u => row(u, actFor(u))).join('')}</div></section>` : ''}`;
+  ${!CLOUD && others.length ? `<section class="sec"><h2>People you might know</h2><div class="list" style="margin-top:6px">${others.map(u => row(u, actFor(u))).join('')}</div></section>` : ''}`;
 };
 
 // Followers and Following, under Friends. Followers only see your fits set to Everyone.
@@ -1424,16 +1424,15 @@ function followersHtml(row) {
   const ers = followerIds(ME).filter(id => !areFriends(ME, id)).map(user), ing = followingIds(ME).filter(id => !areFriends(ME, id)).map(user);
   const off = !canFollow(me());
   if (!ers.length && !ing.length && !off) return '';
-  const back = u => { const f = friendship(ME, u.id); return !f && u.allowRequests ? `<button class="btn sm lime" data-act="add-friend" data-id="${u.id}">Add friend</button>` : ''; };
   return `${ers.length || off ? `<section class="sec"><h2>Followers (${ers.length})</h2>
-    <p class="small mut" style="margin-top:4px">${off ? 'New follows are off in Settings. People already following you stay until you remove them.' : 'They see your fits set to Everyone in their feed, never Friends only or Just me. Add one as a friend any time.'}</p>
-    ${ers.length ? `<div class="list" style="margin-top:6px">${ers.map(u => row(u, `${back(u)}<button class="btn sm ghost" data-act="remove-follower" data-id="${u.id}">Remove</button>`)).join('')}</div>` : ''}</section>` : ''}
-  ${ing.length ? `<section class="sec"><h2>Following (${ing.length})</h2><p class="small mut" style="margin-top:4px">Their fits set to Everyone show up in your feed.</p>
-    <div class="list" style="margin-top:6px">${ing.map(u => row(u, `<button class="btn sm ghost" data-act="unfollow" data-id="${u.id}">Unfollow</button>`)).join('')}</div></section>` : ''}`;
+    <p class="small mut" style="margin-top:4px">${off ? 'New followers are off in Settings. People already following you stay until you remove them.' : 'They see your fits set to Everyone. Follow back to be friends.'}</p>
+    ${ers.length ? `<div class="list" style="margin-top:6px">${ers.map(u => row(u, `${followBtn(u)}<button class="btn sm ghost" data-act="remove-follower" data-id="${u.id}" aria-label="Remove ${esc(u.name)} as a follower">Remove</button>`)).join('')}</div>` : ''}</section>` : ''}
+  ${ing.length ? `<section class="sec"><h2>Following (${ing.length})</h2><p class="small mut" style="margin-top:4px">You see their fits set to Everyone. If they follow you back, you\u2019re friends.</p>
+    <div class="list" style="margin-top:6px">${ing.map(u => row(u, followBtn(u))).join('')}</div></section>` : ''}`;
 }
 // Follower counts. Your own come from your follows; other people's from the server (it knows them all).
-function followCounts(id, own) {
-  const local = {followers: followerIds(id).length, following: followingIds(id).length};
+function followCounts(id) {
+  const local = {friends: friendIds(id).length, followers: followerIds(id).length, following: followingIds(id).length};
   if (!CLOUD || id === ME) return local;
   ui.fcounts ||= {};
   const c = ui.fcounts[id];
@@ -1450,7 +1449,7 @@ V.activity = () => {
   return `<div class="row between"><h1>Activity</h1><div class="row">${ns.some(n => !n.read) ? '<button class="btn sm" data-act="read-all">Mark all read</button>' : ''}${ns.length ? '<button class="btn sm ghost" data-act="clear-notifs">Clear all</button>' : ''}</div></div>
   ${ns.length ? `<div style="margin-top:12px">${ns.map(n => { const u = n.userId ? user(n.userId) : null; const href = n.postId ? '#fit-' + n.postId : n.type === 'reward' ? '#premium' : n.type === 'request' ? '#people' : n.userId ? '#user-' + n.userId : '#post';
     return `<div class="notif ${n.read ? '' : 'unread'}">${u ? av(u, 'sm') : `<span class="av sm" style="background:var(--lime)">${ic('sun', 'sm')}</span>`}<div class="tx"><a href="${href}" data-act="notif-open" data-id="${n.id}" style="text-decoration:none">${u ? `<b>${esc(u.name)}</b> ` : ''}${esc(n.text)}</a><div class="xs mut">${rel(n.at)}</div></div><button class="btn sm ghost" data-act="notif-toggle" data-id="${n.id}">${n.read ? 'Mark unread' : 'Mark read'}</button></div>`; }).join('')}</div>`
-    : '<div class="empty" style="margin-top:14px"><h3>All clear</h3><p>Likes, comments and friend requests will show up here.</p></div>'}
+    : '<div class="empty" style="margin-top:14px"><h3>All clear</h3><p>Likes, comments and new followers will show up here.</p></div>'}
   <p class="demo" style="margin-top:16px">${CLOUD ? 'Activity shows here when you open Friday Looks. Push notifications aren\u2019t on yet.' : 'Notifications here are local demo data. No push notifications are sent.'}</p>`;
 };
 
@@ -1474,8 +1473,8 @@ V.settings = () => {
   <section class="sec">${reminderCard()}</section>
   <section class="sec card pad stack"><h2>Profile and sharing</h2>
     ${sw('shareWear', 'Show top brands by wears', 'Off by default')}${sw('shareOwned', 'Show top brands by items owned', 'Off by default')}
-    ${sw('showFriends', 'Show my friend and follower counts on my profile')}${sw('allowRequests', 'Allow friend requests')}
-    <label class="sw"><input type="checkbox" data-on="set" data-k="allowFollow" ${canFollow(u) ? 'checked' : ''}><span>Let people follow me<span class="xs mut" style="display:block;font-weight:400">People who aren\u2019t your friends can follow you to see fits you set to Everyone in their feed. Friends only and Just me fits stay hidden from them.</span></span></label>
+    ${sw('showFriends', 'Show my friend and follower counts on my profile')}
+    <label class="sw"><input type="checkbox" data-on="set" data-k="allowFollow" ${canFollow(u) ? 'checked' : ''}><span>Let people follow me<span class="xs mut" style="display:block;font-weight:400">Followers see fits you set to Everyone. Follow someone back and you\u2019re friends. When this is off, only people you follow can follow you.</span></span></label>
     ${sw('featureOk', 'Feature my fits in Top Fits', 'Every Friday the 5 most-liked fits set to Everyone may be reposted by FridayLooks on TikTok, Instagram and Discord, with your @handle. Off by default. Fits set to Friends or Just me are never used.')}
     <p class="small mut">Closet insights, prices and private fits are always private.</p></section>
   <section class="sec card pad stack"><h2>AI and lookups</h2>
@@ -1562,44 +1561,33 @@ document.addEventListener('click', e => {
 A.save = el => { const id = el.dataset.id, i = S.saved.indexOf(id); if (i >= 0) { S.saved.splice(i, 1); toast('Removed from saved'); } else { S.saved.push(id); toast('Saved to your profile'); } save(); render(); if (i < 0) window.FLFeel?.pop('save', id); };
 A['del-comment'] = el => { S.comments = S.comments.filter(c => c.id !== el.dataset.id); save(); render(); toast('Comment deleted'); };
 
-/* friends */
-A.accept = el => { const f = S.friendships.find(x => x.id === el.dataset.id); if (!f) return; f.status = 'accepted'; f.at = new Date().toISOString(); S.notifications.forEach(n => { if (n.type === 'request' && n.userId === f.a) n.read = true; }); save(); render(); toast(`You and ${user(f.a).name} are now friends`); };
-A.decline = el => { const f = S.friendships.find(x => x.id === el.dataset.id); if (!f) return; S.friendships = S.friendships.filter(x => x !== f); save(); render(); toast('Request declined'); };
-A['add-friend'] = el => {
-  const id = el.dataset.id; if (friendship(ME, id)) return;
-  S.friendships.push({id:uid('f'), a:ME, b:id, status:'pending', by:ME, at:new Date().toISOString()});
-  // Sending a request also follows them, so their public fits show up even if they don't add you back.
-  const also = !follow(ME, id) && canFollow(user(id));
-  if (also) addFollow(id);
-  save(); render(); toast(also ? `Request sent to ${user(id).name}. You\u2019re following them meanwhile` : `Request sent to ${user(id).name}`);
-};
+/* follows */
 function addFollow(id) {
   S.follows ||= [];
   if (id === ME || follow(ME, id)) return;
   S.follows.push({id:uid('fo'), follower:ME, followee:id, at:new Date().toISOString()});
-  if (ui.fcounts?.[id]?.v) ui.fcounts[id].v.followers++;
+  if (ui.fcounts?.[id]?.v) { ui.fcounts[id].v.followers++; if (follow(id, ME)) ui.fcounts[id].v.friends++; }
+  S.notifications.forEach(n => { if (n.type === 'follow' && n.userId === id) n.read = true; });
 }
 A.follow = el => {
-  const u = user(el.dataset.id); if (!canFollow(u)) return;
-  addFollow(u.id); save(); render(); toast(`Following ${u.name}. Fits they set to Everyone will show up in your feed`);
+  const u = user(el.dataset.id), back = !!follow(u.id, ME); if (!back && !canFollow(u)) return;
+  addFollow(u.id); save(); render();
+  toast(back ? `You and ${u.name} are friends now` : `Following ${u.name}. If they follow you back, you\u2019re friends`);
 };
-A.unfollow = el => {
+A.unfollow = async el => {
   const u = user(el.dataset.id), f = follow(ME, u.id); if (!f) return;
+  const fr = areFriends(ME, u.id);
+  if (fr && !await confirmBox({title:`Unfollow ${u.name}?`, text:`You won\u2019t be friends anymore, so you\u2019ll stop seeing each other\u2019s Friends-only fits. They aren\u2019t notified.`, ok:'Unfollow', danger:true})) return;
   S.follows = S.follows.filter(x => x !== f);
-  if (ui.fcounts?.[u.id]?.v) ui.fcounts[u.id].v.followers = Math.max(0, ui.fcounts[u.id].v.followers - 1);
+  if (ui.fcounts?.[u.id]?.v) { ui.fcounts[u.id].v.followers = Math.max(0, ui.fcounts[u.id].v.followers - 1); if (fr) ui.fcounts[u.id].v.friends = Math.max(0, ui.fcounts[u.id].v.friends - 1); }
   save(); render(); toast(`Unfollowed ${u.name}`);
 };
 A['remove-follower'] = async el => {
   const u = user(el.dataset.id), f = follow(u.id, ME); if (!f) return;
-  if (!await confirmBox({title:`Remove ${u.name} as a follower?`, text:`Your fits set to Everyone stop showing up in ${u.name}\u2019s feed. They aren\u2019t notified, and they could follow you again unless you turn off follows in Settings.`, ok:'Remove follower', danger:true})) return;
+  if (!await confirmBox({title:`Remove ${u.name} as a follower?`, text:`They stop seeing your fits in their feed. They aren\u2019t notified, and they could follow you again unless you turn off new followers in Settings.`, ok:'Remove follower', danger:true})) return;
   S.follows = S.follows.filter(x => x !== f); save(); render(); toast(`Removed ${u.name} as a follower`);
 };
-A['cancel-req'] = el => { S.friendships = S.friendships.filter(x => x.id !== el.dataset.id); save(); render(); toast('Request canceled'); };
-A.unfriend = async el => {
-  const u = user(el.dataset.id);
-  if (!await confirmBox({title:`Remove ${u.name}?`, text:`${u.name} won\u2019t see your friends-only fits anymore, and you won\u2019t see theirs. They aren\u2019t notified.`, ok:'Remove friend', danger:true})) return;
-  S.friendships = S.friendships.filter(f => f !== friendship(ME, u.id)); save(); render(); toast(`Removed ${u.name}`);
-};
+A['dismiss-follower'] = el => { S.notifications.forEach(n => { if (n.type === 'follow' && n.userId === el.dataset.id) n.read = true; }); save(); render(); };
 
 /* posting: the camera */
 const CAM = {el:null, stream:null, facing:(() => { try { return localStorage.getItem('fl-cam-facing') || 'environment'; } catch (e) { return 'environment'; } })(), menu:false, busy:false, err:''};
@@ -3197,7 +3185,16 @@ async function startCloud() {
 async function start(d) {
   if (CLOUD) return startCloud();
   S = load() || d?.S || seed();
-  S.hiddenAds ??= []; S.adLikes ??= []; S.premium ??= false; S.follows ??= [];
+  S.hiddenAds ??= []; S.adLikes ??= []; S.premium ??= false;
+  // Demo data saved before follows replaced friend requests: friends follow each other, a request becomes a follow.
+  if (!S.follows) {
+    S.follows = [];
+    S.friendships.filter(f => f.status !== 'blocked').forEach(f => {
+      S.follows.push({id:uid('fo'), follower:f.a, followee:f.b, at:f.at});
+      if (f.status === 'accepted') S.follows.push({id:uid('fo'), follower:f.b, followee:f.a, at:f.at});
+    });
+    S.friendships = S.friendships.filter(f => f.status === 'blocked');
+  }
   save();
   $('#brandlist').innerHTML = BRANDS.map(b => `<option value="${esc(b)}">`).join('');
   await hydrateIdb();
