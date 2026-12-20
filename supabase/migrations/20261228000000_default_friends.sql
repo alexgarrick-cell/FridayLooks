@@ -1,9 +1,9 @@
--- Friday Looks: new accounts post fits to Everyone by default.
+-- Friday Looks: new accounts post fits to Friends only by default.
 -- Run after 20261227000000_avatars_referrals.sql (SQL Editor > New query > paste > Run). Running it again is safe.
 --
 -- Before this, new accounts started on "Just me", so a new person's first fits were hidden from
--- their friends unless they changed it. Now new accounts start on Everyone (public); Friends only
--- and Just me are still a tap away in Settings, the camera and on each fit.
+-- their friends unless they changed it. Now new accounts start on Friends only; Everyone and
+-- Just me are still a tap away in Settings, the camera and on each fit.
 -- Existing accounts and fits keep the setting they have.
 
 -- New account: create a profile and private state.
@@ -24,7 +24,7 @@ begin
   insert into profiles (id, data) values (new.id, jsonb_build_object(
     'id', new.id, 'name', left(nm, 30), 'handle', h, 'bio', '',
     'color', colors[1 + floor(random() * 8)::int],
-    'defaultAudience', 'public', 'shareWear', false, 'shareOwned', false,
+    'defaultAudience', 'friends', 'shareWear', false, 'shareOwned', false,
     'showFriends', true, 'allowRequests', true, 'reminderOn', false, 'reminderTime', '08:00',
     'aiSuggest', true, 'productLookup', true, 'onboarded', false))
   on conflict (id) do nothing;
