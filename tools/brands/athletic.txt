@@ -1,0 +1,359 @@
+# Athletic, running, training, team sports, yoga, golf, tennis, cycling, swim
+# One brand per line. Optional other names after " | " (typing them finds the brand).
+Nike
+Jordan | Jordan Brand | Air Jordan
+Nike ACG
+Nike SB
+adidas
+adidas Originals
+adidas by Stella McCartney
+Y-3
+Puma
+Reebok
+Reebok Classics
+New Balance
+Asics
+Asics SportStyle
+Onitsuka Tiger
+Saucony
+Brooks | Brooks Running
+Hoka | Hoka One One
+On | On Running | On Cloud
+Mizuno
+Under Armour | UA
+Fila
+Champion
+Kappa
+Umbro
+Le Coq Sportif
+Diadora
+Lotto
+Ellesse
+Sergio Tacchini
+Hummel
+Salomon
+Altra
+Karhu
+K-Swiss
+Skechers
+Lululemon | lulu
+Alo Yoga | Alo
+Vuori
+Gymshark
+Outdoor Voices
+Fabletics
+Beyond Yoga
+Sweaty Betty
+Girlfriend Collective
+Set Active
+Athleta
+All in Motion
+Old Navy Active
+Tracksmith
+Satisfy
+Bandit Running
+Janji
+District Vision
+Ciele
+Soar Running
+Norda
+Nnormal
+Rhone
+Ten Thousand
+Lacoste Sport
+Russell Athletic | Russell
+Starter
+Majestic
+Mitchell & Ness
+Fanatics
+'47 | 47 Brand
+Jordan Craig
+2XU
+CW-X
+Zensah
+Feetures
+Balega
+Thorlo
+Injinji
+Swiftwick
+Saysky
+Rabbit
+Path Projects
+Oiselle
+Nathan
+Amphipod
+Inov-8
+Topo Athletic
+Newton Running
+Xero Shoes
+Vivobarefoot
+Craft
+Odlo
+Ronhill
+More Mile
+Kalenji
+Decathlon
+Domyos
+Quechua
+Kipsta
+Artengo
+Btwin
+Tribord
+Wedze
+Forclaz
+Simond
+Van Rysel
+Energetics
+Crivit
+Avia
+RBX
+Danskin
+Marika
+C9 Champion
+Tek Gear
+Xersion
+Kyodan
+90 Degree by Reflex
+Yogalicious
+Zella
+Gaiam
+Manduka
+Lolë | Lole
+Lorna Jane
+P.E Nation
+Varley
+Year of Ours
+Splits59
+Koral
+Terez
+Electric & Rose
+Strut-This
+Sincerely Jules
+Spiritual Gangster
+Free People Movement | FP Movement
+Ivivva
+Glyder
+Vooray
+Buffbunny
+Alphalete
+Youngla | YoungLA
+Darc Sport
+Raskol Apparel
+Born Primitive
+NOBULL | No Bull
+Rogue Fitness
+TYR
+Speedo
+Arena
+Funkita
+Funky Trunks
+Dolfin
+Jolyn
+Maru
+Zoggs
+Aqua Sphere
+Huub
+Orca
+Zone3
+Roka
+Blueseventy
+Castelli
+Rapha
+Pearl Izumi
+Assos
+Sportful
+Santini
+Giro
+POC
+Specialized
+Trek
+Velocio
+Pas Normal Studios | PNS
+MAAP
+Attaquer
+Café du Cycliste
+Le Col
+Endura
+Gore Wear | Gore
+Fox Racing | Fox
+Troy Lee Designs
+Dakine
+100%
+Leatt
+7mesh
+Ornot
+Shimano
+Bontrager
+Sidi
+Northwave
+Fizik
+Lake Cycling
+DMT
+Kask
+FootJoy
+Callaway
+TaylorMade
+Titleist
+Under Armour Golf
+J.Lindeberg
+Malbon Golf | Malbon
+Eastside Golf
+Peter Millar
+Greyson
+Holderness & Bourne
+Linksoul
+Travis Mathew
+G/Fore | G Fore
+Galvin Green
+Ping
+Cobra Golf
+Sunice
+Abacus Sportswear
+Bad Birdie
+Sunday Swagger
+Swannies
+Primo Golf
+Ralph Lauren RLX | RLX
+Chervo
+Wilson
+Babolat
+Head
+Yonex
+Prince
+Tecnifibre
+Dunlop
+Slazenger
+Erke
+Li-Ning
+Anta
+361 Degrees | 361°
+Peak
+Xtep
+Qiaodan
+Joma
+Kelme
+Uhlsport
+Jako
+Erima
+Errea
+Macron
+Mitre
+Admiral
+Castore
+Select Sport
+Penalty
+Topper
+Olympikus
+Athletico
+Canterbury
+Gilbert
+Kooga
+BLK
+Rhino Rugby
+ISC
+Burley Sekem
+Spalding
+Rawlings
+Easton
+Marucci
+Franklin Sports
+Louisville Slugger
+Riddell
+Schutt
+Bauer
+CCM
+Warrior
+True Hockey
+Sherwood
+Champro
+Augusta Sportswear
+Holloway
+Badger Sport
+Teamwork Athletic
+Alleson Athletic
+A4
+Sport-Tek
+Port Authority
+District Made
+New Era
+American Needle
+Zephyr
+Top of the World
+Legacy Athletic
+Imperial Headwear
+Richardson
+Flexfit
+Otto Cap
+Yupoong
+Pacific Headwear
+Bombas
+Stance
+Darn Tough
+Smartwool
+Point6
+Farm to Feet
+Wigwam
+Fox River
+Sockwell
+Bearpaw
+Everlast
+Venum
+Hayabusa
+Title Boxing
+Cleto Reyes
+Winning
+Rival Boxing
+Ringside
+Tatami Fightwear
+Shoyoroll
+Fuji Sports
+Bad Boy
+Tapout
+Sanabul
+Elite Sports
+Hylete
+Mack Weldon
+Public Rec
+Myles Apparel
+Western Rise
+Olivers Apparel
+Ryderwear
+Echt
+Vanquish Fitness
+Gymreapers
+Gym King
+Montirex
+Alala
+Bandier
+Wolven
+Zyia Active | Zyia
+Yummie
+Spanx Active
+Halara
+CRZ Yoga
+Baleaf
+Colorfulkoala
+Dragon Fit
+Ododos
+Sunzel
+TSLA
+Icyzone
+IUGA
+New Balance Made in USA | NB Made in USA
+Salomon Sportstyle | Salomon Advanced
+Arc'teryx Veilance | Veilance
+Arc'teryx System_A | System_A
+adidas Terrex | Terrex
+Kiprun
+Ultimate Direction
+Raidlight
+Compressport
+CEP
+Oofos
+Kane Footwear
+Body Glove
+Under Armour Curry | Curry Brand
+Way of Wade
+And1 | AND1
+Starbury
+Rigorer

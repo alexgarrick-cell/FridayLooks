@@ -389,6 +389,7 @@ async function findClothes(p) {
     // Imports also list the new pieces other imported photos found, so the same hoodie in ten photos becomes one piece.
     if (imp) closet.push(...importNew().map(s => ({id:s.id, category:s.category, brand:s.brand || '', name:s.name || '', color:s.color || ''})));
     const r = await CLOUD.ai('detect', {image, width:ph.w, height:ph.h, closet, postId:p.id, ...(imp ? {import:true} : {})});
+    await canonAi(...(r.items || []));
     const tagged = new Set(tagsOf(p.id).map(t => t.itemId).filter(Boolean)), seen = new Set();
     const out = [];
     for (const f of r.items || []) {
@@ -492,6 +493,7 @@ async function snapPhoto(pre, camera) {
     try {
       const closet = activeItems(ME).map(i => ({id:i.id, category:i.category, brand:noBrand(i.brand) ? '' : i.brand, name:i.name, color:i.color}));
       found = await CLOUD.ai('item', {image:await blobB64(ph.blob), width:ph.w, height:ph.h, closet});
+      await canonAi(found);
       if (!alive()) return;
       if (found && !found.found) { x.note = 'The AI didn\u2019t spot a piece of clothing in this photo. Fill in the details below.'; found = null; }
     } catch (e) {
@@ -3040,11 +3042,57 @@ async function start(d) {
   render();
   window.claude?.hot?.snapshot?.(() => ({S}));
 }
-/* ---------- brand autocomplete (js/brands.js) ---------- */
+/* ---------- brand autocomplete (data/brands.txt) ----------
+   Thousands of brands, so the list isn't part of the app's start-up: it is fetched once
+   (about 25 KB over the wire) the first time a Brand field is used, or a few seconds after
+   the app opens, and the service worker keeps a copy for offline use. Until it arrives
+   the short BRANDS list above answers. Line 1 of the file is "#top=N": the first N brands
+   are the common ones and rank first. Other names follow a brand after "|" (typing
+   "lulu" finds Lululemon, "TNF" The North Face). Edit tools/brands/*.txt, then run
+   node tools/build-brands.mjs to rebuild the file. */
 const fold = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-let brandIdx = null;
+const brandWords = b => b.split(/[\s&+.\-/]+/).map(fold).filter(Boolean);
+let brandIdx = null, brandKeys = null, brandLoad = null;
+function brandIndex(lines, top) {
+  const seen = new Set(), idx = [], keys = new Map();
+  lines.forEach((line, i) => {
+    const [b, ...alts] = line.split('|'), k = fold(b);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    const e = {b, k, r:i < top ? 25 - 2 * i / top : 0, w:brandWords(b).slice(1), a:alts.map(fold).filter(a => a && a !== k)};
+    idx.push(e); keys.set(k, e); e.a.forEach(a => { if (!keys.has(a)) keys.set(a, e); });
+  });
+  brandIdx = idx; brandKeys = keys;
+}
+function loadBrands() {
+  return brandLoad ||= fetch('data/brands.txt').then(r => r.ok ? r.text() : Promise.reject(new Error('brands ' + r.status))).then(t => {
+    const lines = t.split('\n').filter(Boolean), m = /^#top=(\d+)/.exec(lines[0] || '');
+    if (m) lines.shift();
+    brandIndex([...BRANDS, ...lines], BRANDS.length + (m ? +m[1] : 0));
+    const inp = document.activeElement;
+    if (inp?.matches?.('[data-brand-ac]')) brandList(inp);
+  }).catch(e => { console.warn('Friday Looks brand list', e); brandLoad = null; });
+}
+setTimeout(() => (window.requestIdleCallback || setTimeout)(() => loadBrands()), 4000);
+/* The brand's usual spelling for a name the AI read or guessed ("ADIDAS" becomes
+   "adidas", "Levis" becomes "Levi's", "TNF" becomes "The North Face"). A guess that
+   starts with a known brand, like "Nike Air Force 1", becomes that brand. Anything not
+   on the list is kept as the AI wrote it. */
+function canonBrand(name) {
+  const t = (name || '').trim();
+  if (!t || !brandKeys) return t;
+  const hit = brandKeys.get(fold(t));
+  if (hit) return hit.b;
+  const w = t.split(/\s+/);
+  for (let n = w.length - 1; n >= 1; n--) { const e = brandKeys.get(fold(w.slice(0, n).join(' '))); if (e) return e.b; }
+  return t;
+}
+async function canonAi(...found) {
+  await loadBrands();
+  for (const f of found) if (f) { if (f.brand) f.brand = canonBrand(f.brand); if (f.brandGuess) f.brandGuess = canonBrand(f.brandGuess); }
+}
 function brandMatches(q) {
-  if (!brandIdx) { const seen = new Set(); brandIdx = [...BRANDS, ...(window.FL_BRANDS || [])].filter(b => { const k = fold(b); if (!k || seen.has(k)) return false; seen.add(k); return true; }).map(b => ({b, k:fold(b), w:fold(b.split(/[\s&+.\-/]+/).slice(1).join(' ')) ? b.split(/[\s&+.\-/]+/).map(fold) : [fold(b)]})); }
+  if (!brandIdx) brandIndex(BRANDS, BRANDS.length);
   // brands already in your closet come first, most used first
   const mine = new Map();
   (S?.items || []).forEach(i => { if (i.ownerId === ME && i.brand && !noBrand(i.brand)) { const k = fold(i.brand); const m = mine.get(k) || {b:i.brand.trim(), n:0}; m.n++; mine.set(k, m); } });
@@ -3053,10 +3101,15 @@ function brandMatches(q) {
   const scored = new Map();
   const add = (b, key, score) => { const prev = scored.get(key); if (!prev || prev.score < score) scored.set(key, {b, score}); };
   mine.forEach((m, key) => { if (key.startsWith(k)) add(m.b, key, 300 + m.n); else if (key.includes(k)) add(m.b, key, 150 + m.n); });
+  // Typed start of the name, then of another name, then of a later word, then anywhere
+  // (3+ letters). A common brand found by another name or a later word still beats a
+  // rare brand's name ("nort" shows The North Face before Northwave); shorter names win ties.
   for (const e of brandIdx) {
-    if (e.k.startsWith(k)) add(e.b, e.k, 100 - e.k.length / 100);
-    else if (e.w.some(w => w.startsWith(k))) add(e.b, e.k, 60 - e.k.length / 100);
-    else if (k.length >= 3 && e.k.includes(k)) add(e.b, e.k, 30 - e.k.length / 100);
+    const bonus = e.r - e.k.length / 100;
+    if (e.k.startsWith(k)) add(e.b, e.k, 100 + bonus);
+    else if (e.a.some(a => a.startsWith(k))) add(e.b, e.k, 80 + bonus);
+    else if (e.w.some(w => w.startsWith(k))) add(e.b, e.k, 60 + bonus);
+    else if (k.length >= 3 && e.k.includes(k)) add(e.b, e.k, 30 + bonus);
   }
   return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 7).map(x => ({b:x.b, mine:mine.has(fold(x.b))}));
 }
@@ -3076,7 +3129,7 @@ function brandPick(inp, v) {
   brandList(inp, false);
 }
 document.addEventListener('input', e => { if (e.target.matches?.('[data-brand-ac]')) brandList(e.target); });
-document.addEventListener('focusin', e => { if (e.target.matches?.('[data-brand-ac]')) brandList(e.target); });
+document.addEventListener('focusin', e => { if (e.target.matches?.('[data-brand-ac]')) { loadBrands(); brandList(e.target); } });
 document.addEventListener('focusout', e => { if (e.target.matches?.('[data-brand-ac]')) setTimeout(() => { if (document.activeElement !== e.target) brandList(e.target, false); }, 150); });
 document.addEventListener('pointerdown', e => {
   const o = e.target.closest?.('.bac-o'); if (!o) return;
