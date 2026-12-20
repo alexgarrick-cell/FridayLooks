@@ -23,6 +23,13 @@ const FORMSPREE_ID = '';
     if (r.status === 429) throw Object.assign(new Error('busy'), {busy: true}); // too many tries (see fl_signup_guard)
     if (!r.ok && r.status !== 409) throw new Error(r.status);
   };
+  // Ask the mail function to send "You're on the list" (it sends once, only to someone who just joined).
+  const confirmMail = email => fetch(`${sb.supabaseUrl}/functions/v1/mail`, {
+    method: 'POST',
+    headers: {apikey: sb.supabaseAnonKey, Authorization: `Bearer ${sb.supabaseAnonKey}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'joined', email}),
+    keepalive: true
+  }).catch(() => {});
   const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
   document.querySelectorAll('form[data-form]').forEach(form => {
@@ -46,6 +53,7 @@ const FORMSPREE_ID = '';
       try {
         if (sb) {
           await toSupabase(data);
+          if (form.dataset.form === 'waitlist') confirmMail(String(data.get('email')).trim());
         } else if (endpoint) {
           const r = await fetch(endpoint, {method: 'POST', body: data, headers: {Accept: 'application/json'}});
           if (!r.ok) throw new Error(r.status);

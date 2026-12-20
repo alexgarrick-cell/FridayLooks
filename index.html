@@ -85,7 +85,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
  <div class="wrap">
   <a class="wm" href="#top" aria-label="Friday Looks home"><svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 72V28h30M28 50h20" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square"/><path d="M78 56v22H56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><circle cx="64" cy="64" r="6" fill="currentColor"/></svg>fridaylooks</a>
   <nav aria-label="Sections"><a href="#setup">No setup</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="brands.html">For brands</a></nav>
-  <a class="btn dark" href="app.html#today">Open web app</a>
+  <a class="btn dark" href="#join">Join the list</a>
  </div>
 </header>
 
@@ -96,12 +96,13 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
    <p class="eyebrow">Every day is a fit check.</p>
    <h1><span>Post your fit.</span><span>Your closet <mark>builds itself.</mark></span></h1>
    <p class="lede">Snap the outfit pic you were taking anyway. Friday Looks finds every piece and adds it to your closet.<span class="more"> No photographing clothes one by one, and every wear gets counted.</span></p>
-   <div class="ctas">
-    <a class="btn lime" href="app.html#today"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Post your first fit</a>
-    <a class="btn ghost" href="#how">See how it works</a>
-   </div>
+   <form class="wl top" id="join" data-form="waitlist" data-ok="You’re on the list! We just sent you a confirmation email." novalidate><label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label><input type="hidden" name="source" value="Homepage top">
+    <label for="wl-top">Friday Looks is letting people in a few at a time. Join the waiting list and we’ll email you when it’s your turn.</label>
+    <div class="wlrow"><input id="wl-top" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn lime" type="submit">Join the waiting list</button></div>
+    <p class="fstatus" role="status" aria-live="polite"></p>
+   </form>
    <p class="fine"><span>Free</span><span>No setup</span><span>Private by default</span><span class="wb">Works in your browser</span></p>
-   <p class="appsoon"><a href="#waitlist">iPhone and Android apps are coming. Get them first →</a></p>
+   <p class="appsoon"><a href="app.html#today">Already invited? Open the web app →</a> <a href="#how">See how it works</a></p>
   </div>
   <div class="demo" aria-label="Example: one outfit photo becomes three closet pieces" role="img">
    <div class="shot">
@@ -460,7 +461,7 @@ mark{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 0/100% 100%
   <p class="sub">Friday Looks is invite-only while a small group tests it. Make an account to ask for a spot, and you can start the moment you’re let in. Got an invite link from a friend? Open it and you’re in right away.</p>
   <div class="ctas" style="justify-content:center"><a class="btn dark" href="app.html?join">Request access<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
   <p class="alt" style="margin-top:40px">Just want to hear when the iPhone and Android apps launch? Leave your email for one message, no spam. See our <a href="privacy.html">privacy policy</a>.</p>
-  <form class="wl big" data-form="waitlist" data-ok="Got it. One email when the phone apps launch." novalidate><label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label><input type="hidden" name="source" value="Homepage bottom">
+  <form class="wl big" data-form="waitlist" data-ok="You’re on the list! We just sent you a confirmation email." novalidate><label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label><input type="hidden" name="source" value="Homepage bottom">
    <label class="vh" for="wl-bottom">Email address</label>
    <div class="wlrow"><input id="wl-bottom" type="email" name="email" placeholder="you@email.com" autocomplete="email" required><button class="btn" type="submit">Email me at launch</button></div>
    <p class="fstatus" role="status" aria-live="polite"></p>
@@ -630,6 +631,9 @@ body{font-family:var(--fl-font)}
 .appsoon{margin-top:22px;font-size:15px}
 .appsoon a{color:var(--mut);text-decoration:none;border-bottom:1px solid #333;padding-bottom:2px}
 .appsoon a:hover{color:var(--ink)}
+.appsoon a+a{margin-left:18px}
+.wl.top{margin-top:26px}
+.wl.top label{font-size:15px;line-height:1.45;max-width:46ch}
 .demo{--hp:0;position:relative;width:min(100%,520px);margin:0 auto;padding:0 0 64px}
 .demo .shot{position:relative;width:64%;aspect-ratio:3/4;border-radius:28px;overflow:hidden;background:#111;box-shadow:0 0 0 1px #222,0 40px 80px -30px rgba(255,255,255,.12);transform:rotate(calc(-2deg + var(--hp)*2deg));animation:rise .9s cubic-bezier(.16,1,.3,1) both}
 .demo .shot img{width:100%;height:100%;object-fit:cover}
