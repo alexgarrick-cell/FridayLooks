@@ -250,10 +250,16 @@ Friday Looks posts news to the Friday Looks Discord server as it happens, one ch
 
 The webhook addresses are kept in `app_keys` 'discord', which the API never returns. Emails in messages are shortened (al•••@gmail.com), people's own words can't ping anyone or post links, and each channel gets at most 30 messages an hour (the 30th says it's pausing). Leave a channel empty to turn it off.
 
+## 4k. Followers
+
+People can follow someone without being friends. Following shows that person's fits set to Everyone in the follower's Friends feed; Friends only and Just me fits stay hidden. Sending a friend request also follows (so if it's never accepted, the person still sees public fits). Settings > "Let people follow me" turns new follows off, and Friends > Followers lets anyone remove a follower.
+
+1. Run `supabase/migrations/20270104000000_followers.sql` in the SQL Editor. No function needs redeploying.
+
 ## 5. Things to know
 
 - **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.
-- **Who sees what:** fits are Just me, Friends or Public. Friends-only fits, their photos, tags and comments are only readable by accepted friends. Private tags and private closet items are never sent to anyone else. Notifications are written by the database, so nobody can fake one.
+- **Who sees what:** fits are Just me, Friends or Public. Followers see only Public ones. Friends-only fits, their photos, tags and comments are only readable by accepted friends. Private tags and private closet items are never sent to anyone else. Notifications are written by the database, so nobody can fake one.
 - **Deleting an account** (Settings > Delete my account) removes the person's photos and every row they own.
 - **Free plan limits:** 500 MB database, 1 GB photo storage, 500,000 function calls a month. Free projects pause after a week with no activity. Upgrade to Pro before launch to avoid that.
 - **Demo mode:** `app.html?demo` runs the original sample-data demo in the browser, with no account.
