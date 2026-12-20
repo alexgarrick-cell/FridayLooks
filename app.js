@@ -733,6 +733,7 @@ function render() {
   main.dataset.v = r.v;
   const old = loadedImgs(main);
   main.innerHTML = view(r);
+  window.FLSplash?.done();
   keepImgs(main, old);
   window.FLFeel?.screen(main, changed, prevV, r.v);
   const tab = tabFor(r.v), n = unread();
@@ -2662,6 +2663,7 @@ const oauthButtons = () => PROVIDERS.length ? `<div class="stack oauth">${PROVID
 const hasPassword = () => { const ids = CLOUD.identities; return !ids.length || ids.some(i => i.provider === 'email'); };
 function renderAuth() {
   document.body.dataset.auth = 'out';
+  window.FLSplash?.done();
   ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
   const m = AU.mode, f = (id, label, type, extra = '') => `<label class="f">${label}<input id="au-${id}" name="${id}" type="${type}" ${extra}></label>`;
   const titles = {in:'Sign in', up:'Create your account', forgot:'Reset your password', reset:'Choose a new password', check:'Check your email', code:'Enter your code'};
@@ -2774,6 +2776,7 @@ async function enter(u) {
   catch (e) {
     console.error(e);
     $('#main').innerHTML = `<div class="empty"><h3>Couldn\u2019t load your closet</h3><p>${esc(e.message || 'Check your connection.')}</p><button class="btn" data-act="reload">Try again</button></div>`;
+    window.FLSplash?.done();
     ME = null; return;
   }
   ui = freshUi(); lastHash = null;
@@ -2832,6 +2835,7 @@ document.addEventListener('visibilitychange', () => { if (WAIT && document.visib
 function renderWaiting() {
   const w = WAIT; if (!w) return;
   document.body.dataset.auth = 'out';
+  window.FLSplash?.done();
   ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
   const first = (CLOUD.name || '').split(' ')[0], f = w.invitedBy, no = w.status === 'declined';
   $('#main').innerHTML = `<section class="authbox stack waitbox" aria-labelledby="wait-title">

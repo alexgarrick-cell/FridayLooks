@@ -31,8 +31,27 @@ img{display:block;max-width:100%}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script src="js/splash.js"></script>
+<style>
+/* Opening logo (js/splash.js). Black like the home-screen launch colour, the mark draws in about half a second. */
+#splash{position:fixed;inset:0;z-index:1000;background:#000;display:grid;place-items:center;pointer-events:none;animation:sp-out .25s ease 3s forwards}
+#splash svg{width:96px;height:96px;overflow:visible;animation:sp-in .55s cubic-bezier(.2,.8,.2,1) both}
+#splash path{fill:none;stroke:#fff;stroke-linecap:square;animation:sp-draw .26s cubic-bezier(.4,0,.2,1) both}
+#splash .a{stroke-width:9;stroke-dasharray:74 200;stroke-dashoffset:74}
+#splash .b{stroke-width:9;stroke-dasharray:20 200;stroke-dashoffset:20;animation-delay:.14s;animation-duration:.16s}
+#splash .c{stroke-width:7;stroke-dasharray:44 200;stroke-dashoffset:44;animation-delay:.18s;animation-duration:.22s}
+#splash circle{fill:#fff;transform-box:fill-box;transform-origin:center;animation:sp-dot .24s cubic-bezier(.3,1.6,.5,1) .34s both}
+#splash.out{animation:sp-out .22s ease forwards}
+.fl-nosplash #splash{display:none}
+@keyframes sp-in{from{transform:scale(.9)}}
+@keyframes sp-draw{0%{opacity:0}1%{opacity:1}to{opacity:1;stroke-dashoffset:0}}
+@keyframes sp-dot{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes sp-out{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){#splash{display:none}}
+</style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100"><path class="a" d="M28 72V28h30"/><path class="b" d="M28 50h20"/><path class="c" d="M78 56v22H56"/><circle cx="64" cy="64" r="6"/></svg></div>
 <style>
 .app{min-height:100dvh}
 .wm{font-weight:900;font-size:24px;letter-spacing:-.06em;text-decoration:none;display:inline-flex;align-items:baseline;gap:1px}
