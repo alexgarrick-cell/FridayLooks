@@ -204,6 +204,20 @@ restrictive rule that only approved accounts pass (`fl_approved()`), people stil
 "people you may know", and the `ai` and `pro` functions refuse them (so waiting accounts can't spend AI credit).
 No email goes out when you approve someone yet (that needs custom SMTP, section 4d); tell testers yourself.
 
+## 4h. Trending feed and Friday Top Fits
+
+The Feed has two tabs. **Friends** is the same as before, with up to 3 trending fits from people you're not friends with at the top. **Trending** shows every fit set to Everyone from the last 14 days, ranked by likes and how new they are, so a fit that collects likes climbs and reaches more people. Fits with 3 or more likes (top 10) get a Trending badge. Only approved accounts can see any of it (invite-only rules).
+
+**Top Fits** goes to Discord every Friday: the week's 5 most-liked fits as 9:16 slides (cover, one slide per fit with the photo, rank, name, TikTok / Instagram handle and like count, closing slide), plus a TikTok description and an Instagram caption that tag each person by their handle on that app. A fit only counts when it's set to Everyone and its owner turned on **Settings > Feature my fits** (off by default). People can add their TikTok and Instagram usernames in Edit profile.
+
+To turn it on:
+1. Run `supabase/migrations/20270101000000_top_fits.sql` in the SQL Editor.
+2. Redeploy the `pro` function (it gained the `topfits` action).
+3. In Discord: channel settings > Integrations > Webhooks > New Webhook > Copy Webhook URL. Add it on GitHub as the repository secret `DISCORD_WEBHOOK_URL`. (`SUPABASE_DB_URL` from the backups is also needed; it's already there.)
+4. Optional: repository variables `TOP_FITS_HOUR` (0 to 23, default 10) and `TOP_FITS_TZ` (default America/Los_Angeles).
+
+Test it any time from GitHub: Actions > Top Fits > Run workflow. GitHub turns off scheduled workflows in a repo with no commits for 60 days; re-enable it on the Actions tab if that happens.
+
 ## 5. Things to know
 
 - **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.

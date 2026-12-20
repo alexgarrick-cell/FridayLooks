@@ -1,0 +1,68 @@
+# Weekly Top Fits: every Friday, the week's 5 most-liked fits become ready-to-post 9:16 slides
+# (scripts/top-fits) and go to the FridayLooks Discord with a TikTok description and an Instagram caption.
+#
+# Needs:
+#   DISCORD_WEBHOOK_URL  repository secret: Discord > channel settings > Integrations > Webhooks > Copy Webhook URL
+#   SUPABASE_DB_URL      repository secret the nightly backup already uses (to read the key in app_keys 'topfits')
+#   the migration supabase/migrations/20270101000000_top_fits.sql run live, and the `pro` function redeployed
+# Optional repository variables (Settings > Secrets and variables > Actions > Variables):
+#   TOP_FITS_HOUR        hour on Friday to send it, 0 to 23 (default 10, so 10 AM)
+#   TOP_FITS_TZ          time zone for that hour (default America/Los_Angeles, so daylight saving is handled)
+# "Run workflow" on the Actions tab sends it right away, whatever the day.
+name: Top Fits
+on:
+  schedule:
+    - cron: "7 * * * 5,6" # hourly on Friday and Saturday UTC; the job only goes on at the chosen local hour on Friday
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Days back to count"
+        default: "7"
+permissions:
+  contents: read
+concurrency: top-fits
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      TOP_FITS_HOUR: ${{ vars.TOP_FITS_HOUR || '10' }}
+      TOP_FITS_TZ: ${{ vars.TOP_FITS_TZ || 'America/Los_Angeles' }}
+      DAYS: ${{ inputs.days || '7' }}
+    steps:
+      - name: Is it time?
+        id: when
+        run: |
+          day=$(TZ="$TOP_FITS_TZ" date +%u); hour=$(TZ="$TOP_FITS_TZ" date +%-H)
+          go=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then go=true
+          elif [ "$day" = "5" ] && [ "$hour" = "$((10#$TOP_FITS_HOUR))" ]; then go=true; fi
+          if [ -z "$DB_URL" ] || [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            [ "$go" = true ] && echo "::notice::Top Fits is off: add the SUPABASE_DB_URL and DISCORD_WEBHOOK_URL repository secrets."
+            go=false
+          fi
+          echo "Local time in $TOP_FITS_TZ: day $day, hour $hour. Sending: $go"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.when.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.when.outputs.go == 'true'
+        with:
+          node-version: 22
+      - name: Read the key
+        if: steps.when.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          key=$(psql "$DB_URL" -Atc "select value->>'key' from public.app_keys where name = 'topfits'")
+          [ -n "$key" ] || { echo "::error::No 'topfits' key: run supabase/migrations/20270101000000_top_fits.sql first."; exit 1; }
+          echo "::add-mask::$key"
+          echo "TOPFITS_KEY=$key" >> "$GITHUB_ENV"
+      - name: Build the slides and send them
+        if: steps.when.outputs.go == 'true'
+        working-directory: scripts/top-fits
+        run: |
+          npm ci --no-audit --no-fund
+          OUT_DIR="$RUNNER_TEMP/top-fits" node top-fits.mjs

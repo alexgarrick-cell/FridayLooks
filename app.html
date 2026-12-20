@@ -31,8 +31,27 @@ img{display:block;max-width:100%}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script src="js/splash.js"></script>
+<style>
+/* Opening logo (js/splash.js). Black like the home-screen launch colour, the mark draws in about half a second. */
+#splash{position:fixed;inset:0;z-index:1000;background:#000;display:grid;place-items:center;pointer-events:none;animation:sp-out .25s ease 3s forwards}
+#splash svg{width:96px;height:96px;overflow:visible;animation:sp-in .55s cubic-bezier(.2,.8,.2,1) both}
+#splash path{fill:none;stroke:#fff;stroke-linecap:square;animation:sp-draw .26s cubic-bezier(.4,0,.2,1) both}
+#splash .a{stroke-width:9;stroke-dasharray:74 200;stroke-dashoffset:74}
+#splash .b{stroke-width:9;stroke-dasharray:20 200;stroke-dashoffset:20;animation-delay:.14s;animation-duration:.16s}
+#splash .c{stroke-width:7;stroke-dasharray:44 200;stroke-dashoffset:44;animation-delay:.18s;animation-duration:.22s}
+#splash circle{fill:#fff;transform-box:fill-box;transform-origin:center;animation:sp-dot .24s cubic-bezier(.3,1.6,.5,1) .34s both}
+#splash.out{animation:sp-out .22s ease forwards}
+.fl-nosplash #splash{display:none}
+@keyframes sp-in{from{transform:scale(.9)}}
+@keyframes sp-draw{0%{opacity:0}1%{opacity:1}to{opacity:1;stroke-dashoffset:0}}
+@keyframes sp-dot{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes sp-out{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){#splash{display:none}}
+</style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100"><path class="a" d="M28 72V28h30"/><path class="b" d="M28 50h20"/><path class="c" d="M78 56v22H56"/><circle cx="64" cy="64" r="6"/></svg></div>
 <style>
 .app{min-height:100dvh}
 .wm{font-weight:900;font-size:24px;letter-spacing:-.06em;text-decoration:none;display:inline-flex;align-items:baseline;gap:1px}
@@ -730,6 +749,25 @@ body.camon{overflow:hidden}
 .topbrands ol{list-style:none;margin:8px 0 0;padding:0;display:flex;gap:18px;flex-wrap:wrap;counter-reset:b;font-weight:700;font-size:16px}
 .topbrands li{counter-increment:b;white-space:nowrap}
 .topbrands li::before{content:counter(b);color:var(--mut);font-weight:600;margin-right:6px}
+/* Feed: Friends / Trending */
+.feedtabs{margin:18px 0 4px;max-width:420px}
+.feedtabs button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.feedtabs button svg{width:15px;height:15px}
+.post>header .trendb+.seefit{margin-left:0}
+.trendb{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-size:12px;font-weight:650;padding:4px 9px;border-radius:999px;background:var(--fl-surface-2);color:var(--fl-ink)}
+.trendb svg{width:13px;height:13px;color:var(--fl-like)}
+.acts .likes{font-size:13px;font-weight:600;color:var(--fl-mut);margin:0 4px 0 -4px;min-width:0}
+.trendstrip{margin:0 0 18px}
+.trendstrip h2{display:inline-flex;align-items:center;gap:6px;font-size:17px}
+.trendstrip h2 svg{width:16px;height:16px;color:var(--fl-like)}
+.trendstrip .grid{margin-top:8px}
+.linkish{background:none;border:0;color:var(--fl-mut);font:inherit;font-size:13px;cursor:pointer;padding:6px 0}
+.featnudge{display:flex;gap:12px;align-items:center;padding:14px 16px;margin-bottom:14px}
+.featnudge>svg{width:20px;height:20px;flex:none;color:var(--fl-like)}
+.featnudge>span{display:grid;gap:2px;flex:1}.featnudge small{font-size:13px}
+.psocial{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:14px}
+.psocial a{color:var(--fl-ink);font-weight:600;text-decoration:none}
+.atin{display:flex;align-items:center;gap:6px}.atin>span{color:var(--fl-mut);font-weight:600}.atin input{flex:1}
 </style>
 </body>
 </html>

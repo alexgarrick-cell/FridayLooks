@@ -67,6 +67,7 @@ const P = {
   bell:'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',
   heart:'M12 20s-7.5-4.5-9-9.5C2 7 4.5 4 7.6 4c2 0 3.4 1.1 4.4 2.6C13 5.1 14.4 4 16.4 4 19.5 4 22 7 21 10.5 19.5 15.5 12 20 12 20z',
   chat:'M4 5h16v11H9l-5 4z',
+  flame:'M12 21c-3.9 0-7-2.6-7-6.4 0-3 1.9-5 3.6-6.6.2 1.9 1.2 3.1 2.4 3.5.2-3 1.4-5.6 3.6-7.5.4 3 4.4 5.4 4.4 10.6 0 3.8-3.1 6.4-7 6.4z',
   save:'M6 3h12v18l-6-4.5L6 21z',
   tag:'M3 12V4h8l10 10-8 8zM7.5 8.5h.01',
   lock:'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
@@ -114,7 +115,7 @@ const imgCache = new Map();
 function freshUi() {
   return {closetTab:'items', cq:'', ccat:'', cbrand:'', ccolor:'', csort:'recent', showArch:false, period:'all', brandMode:'wears',
     dfilter:'All', dq:'', ptab:'outfits', viewAs:'me', calMonth:null, calDay:null, showTags:true, fitAs:'me',
-    draft:null, haul:[], haulForm:{}, haulEdit:null, pq:''};
+    draft:null, haul:[], haulForm:{}, haulEdit:null, pq:'', feedTab:localStorage.getItem('fl-feed-tab') === 'all' ? 'all' : 'friends'};
 }
 function save() {
   if (CLOUD) { if (ME) CLOUD.queue(S); return; }
@@ -734,6 +735,7 @@ function render() {
   main.dataset.v = r.v;
   const old = loadedImgs(main);
   main.innerHTML = view(r);
+  window.FLSplash?.done();
   keepImgs(main, old);
   window.FLFeel?.screen(main, changed, prevV, r.v);
   const tab = tabFor(r.v), n = unread();
@@ -808,10 +810,48 @@ V.today = () => {
   </section>
   ${req.map(f => { const r = user(f.a); return `<div class="card req">${av(r)}<div style="flex:1"><b>${esc(r.name)}</b> <span class="mut small">wants to be friends</span></div><button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button><button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept</button></div>`; }).join('')}
   ${getStarted()}
-  <section class="sec">
+  <div class="seg feedtabs" role="group" aria-label="Which fits to show"><button data-act="feed-tab" data-v="friends" aria-pressed="${ui.feedTab !== 'all'}">Friends</button><button data-act="feed-tab" data-v="all" aria-pressed="${ui.feedTab === 'all'}">${ic('flame', 'sm')}Trending</button></div>
+  ${ui.feedTab === 'all' ? everyoneFeed() : `<section class="sec">
+  ${trendingStrip()}
   ${feed.length === 0 ? firstFeed(friendIds(ME).length > 0) : feedByDay(feed, feedAds()) + `<p class="demo" style="justify-content:center;margin-top:-4px">That\u2019s everything your friends shared. No endless scroll.</p>`}
-  </section>`;
+  </section>`}`;
 };
+
+/* --- Trending: fits set to Everyone, from anyone you can see, ranked by likes and how new they are.
+   A fit with more likes climbs, so it reaches more people, and every fit slowly sinks as it ages.
+   Invite-only: the database only shows these to approved accounts. --- */
+const TREND_DAYS = 14;  // how far back the Trending tab looks
+const TREND_MIN = 3;    // likes (not counting your own) before a fit gets the Trending badge
+const TREND_TOP = 10;   // at most this many badges at once
+function likeCounts() {
+  const n = new Map(), byId = new Map(S.posts.map(p => [p.id, p]));
+  S.reactions.forEach(r => { const p = byId.get(r.postId); if (p && r.userId !== p.authorId) n.set(r.postId, (n.get(r.postId) || 0) + 1); });
+  return n;
+}
+function trending() {
+  const n = likeCounts(), cut = Date.now() - TREND_DAYS * 864e5;
+  const score = p => ((n.get(p.id) || 0) + 1) / Math.pow(Math.max(0, (Date.now() - Date.parse(p.at)) / 36e5) + 2, 1.3);
+  const list = S.posts.filter(p => p.audience === 'public' && canViewOutfit(ME, p) && Date.parse(p.at) >= cut)
+    .map(p => ({p, likes: n.get(p.id) || 0, score: score(p)}))
+    .sort((a, b) => b.score - a.score || b.p.at.localeCompare(a.p.at));
+  const hot = new Set(list.filter(x => x.likes >= TREND_MIN).slice(0, TREND_TOP).map(x => x.p.id));
+  return list.map(x => ({...x, hot: hot.has(x.p.id)}));
+}
+function everyoneFeed() {
+  const list = trending(), u = me();
+  const nudge = !u.featureOk && S.posts.some(p => p.authorId === ME && p.audience === 'public')
+    ? `<div class="card featnudge">${ic('flame', 'sm')}<span><b>Top Fits drops every Friday</b><small class="mut">The week\u2019s 5 most-liked fits set to Everyone get reposted by FridayLooks. Want yours in it?</small></span><button class="btn sm lime" data-act="feature-on">Feature me</button></div>` : '';
+  if (!list.length) return `<section class="sec">${nudge}<div class="empty"><h3>Nothing trending yet</h3><p>Fits set to Everyone show up here for everyone on FridayLooks. The ones with the most likes rise to the top.</p></div></section>`;
+  return `<section class="sec">${nudge}<div class="feedgrid">${list.map(x => postCard(x.p, x)).join('')}</div>
+  <p class="demo" style="justify-content:center;margin-top:-4px">That\u2019s every public fit from the last ${TREND_DAYS} days.</p></section>`;
+}
+// On the Friends tab: up to 3 trending fits from people you don't follow yet, so popular fits reach more people.
+function trendingStrip() {
+  const hot = trending().filter(x => x.hot && x.p.authorId !== ME && !areFriends(ME, x.p.authorId)).slice(0, 3);
+  if (!hot.length) return '';
+  return `<section class="trendstrip" aria-label="Trending on FridayLooks"><header class="row between"><h2>${ic('flame', 'sm')}Trending</h2><button class="small linkish" data-act="feed-tab" data-v="all">See all</button></header>
+    <div class="grid g3">${hot.map(x => { const a = user(x.p.authorId); return `<a class="tile" href="#fit-${x.p.id}" aria-label="${esc(a.name)}\u2019s fit, ${plural(x.likes, 'like')}">${postImg(x.p)}<div class="cap"><span class="pill">${esc(a.name)}</span><span class="pill">${ic('heart')}${x.likes}</span></div></a>`; }).join('')}</div></section>`;
+}
 // On the Feed: what the AI is doing with one of today's fits, so you can come back to confirm it.
 function aiNudge(p) {
   const st = aiState.get(p.id), n = S.suggestions.filter(s => s.postId === p.id).length;
@@ -825,14 +865,14 @@ const fmtTime = t => { const [h, m] = (t || '08:00').split(':').map(Number); con
 function dayLabel(d) { const n = dayDiff(today(), d); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n < 7 ? parseYmd(d).toLocaleDateString('en-US', {weekday:'long'}) : fmtDay(d, {weekday:'short', month:'short', day:'numeric'}); }
 // Sponsored fits slot in after every third friend post, never more often.
 function feedByDay(list, ads = []) { let last = '', k = 0; return '<div class="feedgrid">' + list.map((p, i) => { const l = dayLabel(p.date), h = l !== last ? `<h2 class="day">${l}</h2>` : ''; last = l; const ad = i % 3 === 2 && ads[k] ? adCard(ads[k++]) : ''; return h + postCard(p) + ad; }).join('') + '</div>'; }
-function postCard(p) {
+function postCard(p, tr = null) {
   const a = user(p.authorId), liked = S.reactions.some(r => r.postId === p.id && r.userId === ME), saved = S.saved.includes(p.id);
   const vt = visibleTags(ME, p), tg = vt.length, shopN = vt.filter(tagShop).length, cms = S.comments.filter(c => c.postId === p.id);
   return `<article class="card post" aria-label="${esc(a.name)}\u2019s fit">
-    <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a><a class="btn sm seefit" href="#fit-${p.id}">See fit</a></header>
+    <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a>${tr?.hot ? `<span class="trendb">${ic('flame', 'sm')}Trending</span>` : ''}<a class="btn sm seefit" href="#fit-${p.id}">See fit</a></header>
     ${isMine(p) ? `<a class="photo" href="#fit-${p.id}">${postImg(p)}</a>` : `<div class="photo" data-like="${p.id}">${postImg(p)}</div>`}
     <div class="acts">
-      <button class="ib heart" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'}">${ic('heart')}</button>
+      <button class="ib heart" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'}">${ic('heart')}</button>${tr ? `<span class="likes">${tr.likes ? plural(tr.likes, 'like') : ''}</span>` : ''}
       <a class="ib" href="#fit-${p.id}" aria-label="Comments (${cms.length})">${ic('chat')}</a>
       <button class="ib" data-act="save" data-id="${p.id}" aria-pressed="${saved}" aria-label="${saved ? 'Remove from saved' : 'Save fit'}">${ic('save')}</button>
       ${tg ? `<a class="tagc" href="#fit-${p.id}">${ic(shopN ? 'bag' : 'tag', 'sm')}${shopN ? `Shop ${plural(shopN, 'item')}` : plural(tg, 'item')}</a>` : ''}
@@ -1254,6 +1294,7 @@ function profileHtml(uid0, viewer) {
   const audMark = p => own && p.audience !== 'friends' ? `<span class="aud" title="${AUD[p.audience].label}">${ic(AUD[p.audience].icon)}</span>` : '';
   return `<div class="ph2"><div class="phead">${av(u, 'xl')}<div class="pmain"><h1>${esc(u.name)}</h1><div class="pstats">${stats}</div></div></div>
   <p class="phandle mut">@${esc(u.handle)}</p>${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
+  ${u.tiktok || u.instagram ? `<p class="psocial">${u.tiktok ? `<a href="https://www.tiktok.com/@${encodeURIComponent(u.tiktok)}" target="_blank" rel="noopener noreferrer">TikTok @${esc(u.tiktok)}</a>` : ''}${u.instagram ? `<a href="https://www.instagram.com/${encodeURIComponent(u.instagram)}/" target="_blank" rel="noopener noreferrer">Instagram @${esc(u.instagram)}</a>` : ''}</p>` : ''}
   ${action ? `<div class="pact">${action}</div>` : ''}
   ${brandCard}</div>
   ${tabs.length ? `<div class="ptabs" role="tablist" aria-label="Profile section">${tabs.map(([k, l, i]) => `<button role="tab" data-act="ptab" data-v="${k}" aria-selected="${tab === k}" aria-label="${l}">${ic(i)}</button>`).join('')}</div>` : '<div class="ptabs solo"></div>'}
@@ -1340,6 +1381,7 @@ V.settings = () => {
   <section class="sec card pad stack"><h2>Profile and sharing</h2>
     ${sw('shareWear', 'Show top brands by wears', 'Off by default')}${sw('shareOwned', 'Show top brands by items owned', 'Off by default')}
     ${sw('showFriends', 'Show my friend count on my profile')}${sw('allowRequests', 'Allow friend requests')}
+    ${sw('featureOk', 'Feature my fits in Top Fits', 'Every Friday the 5 most-liked fits set to Everyone may be reposted by FridayLooks on TikTok, Instagram and Discord, with your @handle. Off by default. Fits set to Friends or Just me are never used.')}
     <p class="small mut">Closet insights, prices and private fits are always private.</p></section>
   <section class="sec card pad stack"><h2>AI and lookups</h2>
     ${CLOUD ? sw('aiSuggest', 'Find my clothes with AI', 'When you post a fit, the photo is sent to Claude (by Anthropic) to spot each piece and match it to your closet. Nothing is added until you confirm. Off means you tag by hand.')
@@ -1664,6 +1706,8 @@ A['own-this'] = async el => {
 
 /* closet */
 A.ctab = el => { ui.closetTab = el.dataset.v; go('#closet'); render(); };
+A['feed-tab'] = el => { ui.feedTab = el.dataset.v === 'all' ? 'all' : 'friends'; try { localStorage.setItem('fl-feed-tab', ui.feedTab); } catch (e) { /* private mode */ } render(); };
+A['feature-on'] = () => { me().featureOk = true; save(); render(); toast('You\u2019re in. If one of your Everyone fits makes the weekly top 5, FridayLooks may repost it with your @handle. Turn it off any time in Settings.'); };
 A['clear-filters'] = () => { Object.assign(ui, {cq:'', ccat:'', cbrand:'', ccolor:''}); render(); };
 A.period = el => { ui.period = el.dataset.v; render(); };
 A['brand-mode'] = el => { ui.brandMode = el.dataset.v; render(); };
@@ -1789,8 +1833,15 @@ A['more-view'] = el => { closeSheet(true); ui.viewAs = el.dataset.v; render(); w
 A.cal = el => { const b = ui.calMonth ? parseYmd(ui.calMonth) : new Date(); b.setDate(1); b.setMonth(b.getMonth() + Number(el.dataset.v)); ui.calMonth = ymd(b); ui.calDay = null; render(); };
 A['cal-day'] = el => { ui.calDay = el.dataset.v; render(); };
 A['inspo-del'] = el => { S.inspo = S.inspo.filter(x => x.id !== el.dataset.id); save(); render(); };
+// TikTok / Instagram username from what was typed: "@name", "name" or a profile link. '' when empty, null when not valid.
+function socialHandle(v) {
+  let t = String(v || '').trim();
+  if (!t) return '';
+  t = t.replace(/^https?:\/\/(www\.)?(tiktok\.com|instagram\.com)\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '').replace(/^@/, '').toLowerCase();
+  return /^[a-z0-9._]{2,30}$/.test(t) ? t : null;
+}
 A['edit-profile'] = () => {
-  const u = me(); let st = {name:u.name, handle:u.handle, bio:u.bio, color:avColor(u), avatar:u.avatar || null, err:{}};
+  const u = me(); let st = {name:u.name, handle:u.handle, bio:u.bio, tiktok:u.tiktok || '', instagram:u.instagram || '', color:avColor(u), avatar:u.avatar || null, err:{}};
   const colors = AV_COLORS;
   const draw = () => setSheet(`
     <div class="row ep-pic">${av({id:u.id, name:st.name || '?', color:st.color, avatar:st.avatar}, 'lg')}<div class="stack" style="gap:8px">
@@ -1799,7 +1850,9 @@ A['edit-profile'] = () => {
       ${st.picErr ? `<span class="err">${esc(st.picErr)}</span>` : ''}</div></div>
     <label class="f">Display name<input id="ep-name" type="text" data-on="ep" data-k="name" value="${esc(st.name)}" maxlength="30" required>${st.err.name ? `<span class="err">${st.err.name}</span>` : ''}</label>
     <label class="f">Username <small>3 to 20 letters, numbers, dots or underscores</small><input id="ep-handle" type="text" data-on="ep" data-k="handle" value="${esc(st.handle)}" maxlength="20" autocapitalize="off">${st.err.handle ? `<span class="err">${st.err.handle}</span>` : ''}</label>
-    <label class="f">Bio <small>Optional</small><textarea id="ep-bio" data-on="ep" data-k="bio" maxlength="120">${esc(st.bio)}</textarea></label>`, `<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="ep-save">Save</button>`);
+    <label class="f">Bio <small>Optional</small><textarea id="ep-bio" data-on="ep" data-k="bio" maxlength="120">${esc(st.bio)}</textarea></label>
+    <label class="f">TikTok <small>Optional. If your fit makes Top Fits, we tag you here</small><span class="atin"><span aria-hidden="true">@</span><input id="ep-tiktok" type="text" data-on="ep" data-k="tiktok" value="${esc(st.tiktok)}" maxlength="60" autocapitalize="off" autocomplete="off" placeholder="yourname"></span>${st.err.tiktok ? `<span class="err">${st.err.tiktok}</span>` : ''}</label>
+    <label class="f">Instagram <small>Optional</small><span class="atin"><span aria-hidden="true">@</span><input id="ep-instagram" type="text" data-on="ep" data-k="instagram" value="${esc(st.instagram)}" maxlength="60" autocapitalize="off" autocomplete="off" placeholder="yourname"></span>${st.err.instagram ? `<span class="err">${st.err.instagram}</span>` : ''}</label>`, `<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="ep-save">Save</button>`);
   const e = sheet({title:'Edit profile', body:''}); e.render = draw; draw();
   H.ep = el => { st[el.dataset.k] = el.value; };
   A['ep-color'] = el => { st.color = el.dataset.v; draw(); };
@@ -1820,9 +1873,14 @@ A['edit-profile'] = () => {
     const h = st.handle.trim().toLowerCase();
     if (!/^[a-z0-9._]{3,20}$/.test(h)) st.err.handle = 'Use 3 to 20 letters, numbers, dots or underscores.';
     else if (S.users.some(x => x.id !== ME && x.handle === h) || (CLOUD && h !== u.handle && await CLOUD.handleTaken(h).catch(() => false))) st.err.handle = 'That username is taken.';
+    const tt = socialHandle(st.tiktok), ig = socialHandle(st.instagram);
+    if (tt === null) st.err.tiktok = 'Use your TikTok username: letters, numbers, dots or underscores.';
+    if (ig === null) st.err.instagram = 'Use your Instagram username: letters, numbers, dots or underscores.';
     if (Object.keys(st.err).length) return draw();
     const old = u.avatar;
     Object.assign(u, {name:st.name.trim(), handle:h, bio:st.bio.trim(), color:st.color});
+    if (tt) u.tiktok = tt; else delete u.tiktok;
+    if (ig) u.instagram = ig; else delete u.instagram;
     if (st.avatar) u.avatar = st.avatar; else delete u.avatar;
     if (old && old !== u.avatar) forget(old);
     added.forEach(r => r !== u.avatar && forget(r));
@@ -2607,6 +2665,7 @@ const oauthButtons = () => PROVIDERS.length ? `<div class="stack oauth">${PROVID
 const hasPassword = () => { const ids = CLOUD.identities; return !ids.length || ids.some(i => i.provider === 'email'); };
 function renderAuth() {
   document.body.dataset.auth = 'out';
+  window.FLSplash?.done();
   ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
   const m = AU.mode, f = (id, label, type, extra = '') => `<label class="f">${label}<input id="au-${id}" name="${id}" type="${type}" ${extra}></label>`;
   const titles = {in:'Sign in', up:'Create your account', forgot:'Reset your password', reset:'Choose a new password', check:'Check your email', code:'Enter your code'};
@@ -2719,6 +2778,7 @@ async function enter(u) {
   catch (e) {
     console.error(e);
     $('#main').innerHTML = `<div class="empty"><h3>Couldn\u2019t load your closet</h3><p>${esc(e.message || 'Check your connection.')}</p><button class="btn" data-act="reload">Try again</button></div>`;
+    window.FLSplash?.done();
     ME = null; return;
   }
   ui = freshUi(); lastHash = null;
@@ -2777,6 +2837,7 @@ document.addEventListener('visibilitychange', () => { if (WAIT && document.visib
 function renderWaiting() {
   const w = WAIT; if (!w) return;
   document.body.dataset.auth = 'out';
+  window.FLSplash?.done();
   ['#tabs', '#railLinks', '#topIcons', '#side'].forEach(q => { const el = $(q); if (el) el.innerHTML = ''; });
   const first = (CLOUD.name || '').split(' ')[0], f = w.invitedBy, no = w.status === 'declined';
   $('#main').innerHTML = `<section class="authbox stack waitbox" aria-labelledby="wait-title">
