@@ -517,6 +517,15 @@ async function dropScan(db: any, uid: string, postId: string) {
 // Keeps the work going after the app disconnects (Supabase Edge Runtime), so the answer still gets saved.
 const keepAlive = (p: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil?.(p.catch(() => {}));
 
+// Invite-only (20261231000000_invite_only.sql): people still on the waiting list can't use AI.
+// Before that migration runs there's no access table, so everyone counts as approved.
+async function approved(uid: string) {
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const { data, error } = await db.from("access").select("status").eq("user_id", uid).maybeSingle();
+  if (error) return error.code === "PGRST205" || error.code === "42P01"; // table not made yet
+  return data?.status === "approved";
+}
+
 // Removes the person's photos, then the account. Every table row goes with it (on delete cascade).
 async function deleteAccount(id: string) {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -551,6 +560,7 @@ Deno.serve(async (req) => {
     if (!user) return reply({ error: "Sign in to use AI features." }, 401);
     const body = await req.json().catch(() => ({}));
     if (body.action === "delete_account") return reply(await deleteAccount(user.id));
+    if (!(await approved(user.id))) return reply({ error: "Your account is still waiting to be approved.", code: "waiting" }, 403);
     const run = ({ detect, item: itemPhoto, outfits, plan, pack, style, pairs } as Record<string, (c: Anthropic, b: any) => Promise<any>>)[body.action];
     if (!run) return reply({ error: "Unknown action." }, 400);
     const key = Deno.env.get("ANTHROPIC_API_KEY");

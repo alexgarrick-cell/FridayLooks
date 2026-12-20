@@ -181,6 +181,29 @@ pg_restore -d "$NEW_DB_URL" --no-owner --data-only --schema=auth backup.dump    
 spend limit and email alerts in the Claude Console (Settings > Limits); Supabase Authentication > Rate Limits
 kept low; and Authentication > Attack Protection > CAPTCHA (Cloudflare Turnstile) once you have a Cloudflare account.
 
+## 4g. Invite-only (beta testers)
+
+**Turn it on.** SQL Editor > New query > paste `supabase/migrations/20261231000000_invite_only.sql` > Run, then
+redeploy the `ai` and `pro` functions from main. Every account that exists when it runs is let in; nobody already
+using the app is locked out.
+
+**What people see.** Anyone can still make an account (web or home-screen app). Until you approve it they get a
+"You're on the list" screen, where they can leave a note (their Instagram, who told them about it). The screen
+opens the app by itself when you let them in. Turned-away accounts see "Not this time" and can delete their account.
+
+**Approving.** Back office > Users. "Waiting to get in" at the top lists everyone waiting, oldest first, with who
+invited them and their note: Approve, Decline, or Approve all. The Access column lets you approve a turned-away
+account or remove someone's access later (their fits and closet are kept). The Users tab shows how many are waiting.
+
+**Friends' invite links.** The "Friends' invite links skip the list" switch starts on: a link from an approved person
+lets the new account straight in (and they're friends right away). Strangers without a link still wait. Turn it off
+and everyone waits; approving someone who came from a friend's link then makes them friends right then.
+
+**How it's enforced.** In the database, not just the screens: every app table and the photo bucket has a
+restrictive rule that only approved accounts pass (`fl_approved()`), people still waiting don't appear in search or
+"people you may know", and the `ai` and `pro` functions refuse them (so waiting accounts can't spend AI credit).
+No email goes out when you approve someone yet (that needs custom SMTP, section 4d); tell testers yourself.
+
 ## 5. Things to know
 
 - **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.

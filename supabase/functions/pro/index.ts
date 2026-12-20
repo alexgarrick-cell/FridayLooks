@@ -416,6 +416,11 @@ Deno.serve(async (req) => {
     const { data: { user } } = await supa.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
     if (!user) return reply({ error: "Sign in first." }, 401);
     const db = admin();
+    // Invite-only (20261231000000_invite_only.sql): nothing here for people still on the waiting list.
+    // Before that migration runs there's no access table, so everyone counts as approved.
+    const acc = await db.from("access").select("status").eq("user_id", user.id).maybeSingle();
+    const ok = acc.error ? acc.error.code === "PGRST205" || acc.error.code === "42P01" : acc.data?.status === "approved";
+    if (!ok) return reply({ error: "Your account is still waiting to be approved.", code: "waiting" }, 403);
     switch (body.action) {
       case "status": return reply(await status(db, user, body));
       case "checkout": return reply(await checkout(db, user, body));
