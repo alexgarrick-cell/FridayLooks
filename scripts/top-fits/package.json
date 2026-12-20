@@ -1,0 +1,9 @@
+{
+  "name": "fridaylooks-top-fits",
+  "private": true,
+  "type": "module",
+  "description": "Builds the weekly Top Fits slides and sends them to Discord. Run by .github/workflows/top-fits.yml.",
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

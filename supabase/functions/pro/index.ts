@@ -13,6 +13,9 @@
 //   POST /functions/v1/pro/webhook          Stripe events (checked with STRIPE_WEBHOOK_SECRET)
 //   POST /functions/v1/pro {action: "remind"}  sends the morning reminders that are due (run by cron every 15 minutes,
 //                                            with the x-remind-key header from app_keys 'remind')
+//   POST /functions/v1/pro {action: "topfits", days?}  the week's most-liked fits for the Friday Top Fits slides
+//                                            (run by .github/workflows/top-fits.yml with the x-topfits-key header from
+//                                            app_keys 'topfits', see 20270101000000_top_fits.sql). Photo links last 1 hour.
 //
 // Secrets (Supabase > Edge Functions > Secrets): STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET.
 // Until STRIPE_SECRET_KEY is set, payments are off and everyone gets Pro (early access).
@@ -369,14 +372,42 @@ function pushHostOk(endpoint: string) {
 // The reminder job (pg_cron, see the security migration) sends the key kept in app_keys 'remind'.
 // Before that migration runs there is no key, and the job is let through as before.
 async function remindAllowed(req: Request) {
-  const { data } = await admin().from("app_keys").select("value").eq("name", "remind").maybeSingle();
+  return await keyAllowed(req, "remind", true);
+}
+// Compares the header x-<name>-key with app_keys <name>. A missing key lets the call through only when open is true.
+async function keyAllowed(req: Request, name: string, open = false) {
+  const { data } = await admin().from("app_keys").select("value").eq("name", name).maybeSingle();
   const key = data?.value?.key;
-  if (!key) return true;
-  const got = req.headers.get("x-remind-key") || "";
+  if (!key) return open;
+  const got = req.headers.get(`x-${name}-key`) || "";
   if (got.length !== key.length) return false;
   let diff = 0;
   for (let i = 0; i < key.length; i++) diff |= key.charCodeAt(i) ^ got.charCodeAt(i);
   return diff === 0;
+}
+
+// Weekly Top Fits: fits set to Everyone, from people who opted in, posted in the last `days` days (default 7).
+async function topFits(body: any) {
+  const db = admin();
+  const days = Math.min(Math.max(Number(body.days) || 7, 1), 31);
+  const until = new Date(), since = new Date(until.getTime() - days * 864e5);
+  const { data, error } = await db.rpc("fl_top_fits", { since: since.toISOString(), until: until.toISOString(), n: 5 });
+  if (error) throw error;
+  const rows = (data || []) as any[];
+  const paths = rows.map((r) => String(r.img || "")).filter((s) => s.startsWith("sb:")).map((s) => s.slice(3));
+  const urls = new Map<string, string>();
+  if (paths.length) {
+    const { data: signed } = await db.storage.from("photos").createSignedUrls(paths, 3600);
+    (signed || []).forEach((s) => s.signedUrl && s.path && urls.set(s.path, s.signedUrl));
+  }
+  return {
+    since: since.toISOString(), until: until.toISOString(),
+    fits: rows.map((r) => ({
+      rank: r.rank, postId: r.post_id, likes: r.likes, name: r.name || "", handle: r.handle || "", caption: r.caption || "",
+      tiktok: r.tiktok || "", instagram: r.instagram || "",
+      postedAt: r.posted_at, photo: urls.get(String(r.img || "").slice(3)) || "",
+    })).filter((f) => f.photo),
+  };
 }
 
 async function pushOn(db: SupabaseClient, user: { id: string }, body: any) {
@@ -410,6 +441,10 @@ Deno.serve(async (req) => {
     if (body.action === "remind") {
       if (!(await remindAllowed(req))) return reply({ error: "Not allowed." }, 403);
       return reply(await remind());
+    }
+    if (body.action === "topfits") {
+      if (!(await keyAllowed(req, "topfits"))) return reply({ error: "Not allowed." }, 403);
+      return reply(await topFits(body));
     }
     const auth = req.headers.get("Authorization") || "";
     const supa = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), { global: { headers: { Authorization: auth } } });
