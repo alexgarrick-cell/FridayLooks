@@ -195,7 +195,25 @@ async function gate() {
     return true;
   } catch { return false; }
 }
+/* ---------- emails sent for you (supabase/functions/mail) ---------- */
+// MAIL.on: true once the mail function answers with RESEND_API_KEY set. Until then Invite opens your own email app.
+const MAIL = {on:false};
+const INVITED_KEY = 'fl-invited';
+const invited = () => { try { return JSON.parse(localStorage.getItem(INVITED_KEY) || '{}'); } catch { return {}; } };
+async function mailApi(body) {
+  try {
+    const {data, error} = await sbc.functions.invoke('mail', {body});
+    if (!error) return {ok:true, data};
+    let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch {}
+    return {ok:false, msg};
+  } catch (e) { return {ok:false, msg:e.message}; }
+}
+async function loadMail() { const r = await mailApi({action:'status'}); MAIL.on = !!(r.ok && r.data?.configured); render(); }
+// After an approval: tell them by email. Returns true if it went out.
+const mailApproved = async id => !DEMO && MAIL.on && (await mailApi({action:'approved', user_id:id})).ok;
+
 async function loadLive() {
+  loadMail();
   const [sg, st, ac] = await Promise.all([sbc.rpc('fl_admin_signups'), sbc.rpc('fl_admin_stats'), sbc.rpc('fl_admin_access')]);
   if (ac.error) LIVE.accessErr = ac.error.code === 'PGRST202' ? 'missing' : ac.error.message;
   else LIVE.access = {skip:!!ac.data?.invites_skip, rows:new Map((ac.data?.rows || []).map(r => [r.id, r]))};
@@ -501,7 +519,13 @@ V.activity = () => {
 const INVITE_MAIL = 'Hi! Friday Looks is open to a few early testers and I\u2019d love for you to try it. Make an account here and I\u2019ll let you in: https://fridaylooks.com/app.html?join';
 function wlAccount(email) {
   const u = (stats()?.users || []).find(x => String(x.email || '').toLowerCase() === String(email || '').toLowerCase());
-  if (!u) return `<span class="row" style="gap:6px;flex-wrap:nowrap"><span class="mut xs">No account yet</span><a class="btn sm" href="mailto:${esc(email)}?subject=${encodeURIComponent('You\u2019re invited to Friday Looks')}&body=${encodeURIComponent(INVITE_MAIL)}">${ic('mail')}Invite</a></span>`;
+  if (!u) {
+    const sent = invited()[String(email).toLowerCase()];
+    const btn = MAIL.on && !DEMO
+      ? `<button class="btn sm" data-act="invite" data-email="${esc(email)}">${ic('mail')}${sent ? 'Invite again' : 'Invite'}</button>`
+      : `<a class="btn sm" href="mailto:${esc(email)}?subject=${encodeURIComponent('You\u2019re invited to Friday Looks')}&body=${encodeURIComponent(INVITE_MAIL)}">${ic('mail')}Invite</a>`;
+    return `<span class="row" style="gap:6px;flex-wrap:nowrap"><span class="mut xs">${sent ? `Invited ${fmtD(sent)}` : 'No account yet'}</span>${btn}</span>`;
+  }
   return accessCell(u);
 }
 V.waitlist = () => {
@@ -741,15 +765,26 @@ ACT['acc-set'] = async b => {
   const id = b.dataset.id, v = b.dataset.v, prev = accOf({id}).status;
   if (v === 'declined' && prev === 'approved' && !await ask(`Remove ${nameOf(id)}\u2019s access?`, 'They won\u2019t be able to open the app until you approve them again. Their fits and closet are kept.', 'Remove access', true)) return;
   b.disabled = true;
-  if (await setAccess(id, v)) toast(v === 'approved' ? `${nameOf(id)} is in` : prev === 'approved' ? `${nameOf(id)}\u2019s access removed` : `${nameOf(id)} declined`);
+  if (await setAccess(id, v)) {
+    render();
+    if (v === 'approved' && prev !== 'approved') toast(await mailApproved(id) ? `${nameOf(id)} is in. We emailed them.` : `${nameOf(id)} is in`);
+    else toast(v === 'approved' ? `${nameOf(id)} is in` : prev === 'approved' ? `${nameOf(id)}\u2019s access removed` : `${nameOf(id)} declined`);
+  }
   render();
+};
+ACT.invite = async b => {
+  const email = b.dataset.email; b.disabled = true;
+  const r = await mailApi({action:'invite', email});
+  if (!r.ok) { b.disabled = false; toast(`Couldn\u2019t send: ${r.msg}`); return; }
+  const m = invited(); m[email.toLowerCase()] = new Date().toISOString(); try { localStorage.setItem(INVITED_KEY, JSON.stringify(m)); } catch {}
+  render(); toast(`Invite sent to ${email}`);
 };
 ACT['acc-all'] = async b => {
   const list = waiting();
   if (!await ask(`Let all ${list.length} people in?`, 'Each of them can open the app right away. People who came from a friend\u2019s invite link become friends with them.', 'Approve all')) return;
   b.disabled = true;
-  let ok = 0; for (const u of list) if (await setAccess(u.id, 'approved')) ok++;
-  toast(`${plural(ok, 'person', 'people')} let in`); render();
+  let ok = 0, mailed = 0; for (const u of list) if (await setAccess(u.id, 'approved')) { ok++; if (await mailApproved(u.id)) mailed++; }
+  toast(`${plural(ok, 'person', 'people')} let in${mailed ? `, ${mailed} emailed` : ''}`); render();
 };
 ACT['acc-skip'] = async () => {
   const a = access(); if (!a) return;

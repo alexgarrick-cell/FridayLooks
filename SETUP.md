@@ -89,10 +89,12 @@ Without step 1, profile photos only show to their owner and nobody earns invite 
 
 Sign-up confirmations and password resets go out through Resend instead of Supabase's test sender, which only allows a few emails an hour.
 
-1. **Resend** (resend.com, free: 3,000 emails a month, 100 a day): add the domain `fridaylooks.com`, then add the DNS records it shows in **Namecheap > Domain List > fridaylooks.com > Advanced DNS** (an MX and a TXT on the `send` host, and a TXT on `resend._domainkey`). Wait for Resend to say **Verified**.
+1. **Resend** (resend.com, free: 3,000 emails a month, 100 a day): add the domain `fridaylooks.com`, then add the DNS records it shows in **Namecheap > Domain List > fridaylooks.com > Advanced DNS** (Resend lists them: a TXT on `resend._domainkey`, CNAMEs on `send` and `rsend`, and a TXT on `_dmarc`. Its **Go to Namecheap** button can add them for you). Wait for Resend to say **Verified**.
 2. In Resend, create an API key with **Sending access** for fridaylooks.com.
 3. **Supabase > Authentication > Emails > SMTP Settings:** turn on custom SMTP. Sender email `hello@fridaylooks.com`, sender name `Friday Looks`, host `smtp.resend.com`, port `465`, username `resend`, password = the Resend API key.
 4. **Authentication > Rate Limits:** raise "Rate limit for sending emails" (for example to 100 an hour).
+5. **Back office emails:** deploy the `mail` function (`supabase/functions/mail/index.ts`, Verify JWT off) and add the secret `RESEND_API_KEY` (the same key works) under **Edge Functions > Secrets**. Then Approve on Users emails the person "You're in", and Invite on Launch emails sends the invite from hello@fridaylooks.com. Without it, Invite opens your own email app instead.
+6. **Getting replies:** emails go out from hello@fridaylooks.com and replies go back there. In **Namecheap > fridaylooks.com > Redirect Email**, forward `hello` to your own inbox (free). That sets the domain's Mail Settings to Email Forwarding, which doesn't touch Resend's records.
 
 ## 4e. Password change, Sign in with Apple and Google
 
