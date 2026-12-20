@@ -2950,6 +2950,8 @@ async function startCloud() {
   }
   $('#brandlist').innerHTML = BRANDS.map(b => `<option value="${esc(b)}">`).join('');
   captureInvite();
+  // app.html?join (the homepage's Request access button) opens on Create account.
+  { const q = new URLSearchParams(location.search); if (q.has('join')) { if (AU.mode === 'in') AU.mode = 'up'; q.delete('join'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } }
   CLOUD.auth.providers().then(p => { PROVIDERS = p; if (!PROVIDERS.length) return; if (document.body.dataset.auth === 'out' && !AU.busy) renderAuth(); else if (ME && S && route().v === 'settings' && !stack.length) render(); });
   let warned = false, urlErr = '';
   CLOUD.onError(e => { console.warn(e); if (!warned) { warned = true; toast('Some changes haven\u2019t saved yet. Retrying\u2026', true); setTimeout(() => { warned = false; }, 20000); } });
