@@ -62,6 +62,17 @@ The homepage waitlist and the For brands form save to the `signups` table. Visit
    ```
 3. Open `admin.html` and sign in with your app account. Waitlist and Brand leads now list real signups, and lead status changes are saved. The other back office pages are still demo data.
 
+## 4c-2. Camera roll imports and friend invites
+
+Importing old outfit photos (Closet > Import old fits) scans each photo like a fit, but counts it on its own: imports don't use the 3 daily fit scans. The free plan gets 60 imported photos in total; Pro has no total. Invite links (Friends page) make whoever opens them your friend in one tap, and People you may know suggests friends of friends.
+
+1. **Database:** SQL Editor > New query: paste `supabase/migrations/20261226000000_import_invites.sql` and press **Run**.
+2. **Functions:** redeploy `ai` and `pro` with the new `supabase/functions/ai/index.ts` and `supabase/functions/pro/index.ts` (Verify JWT stays off for both).
+
+Optional secrets: `FREE_IMPORTS` (free plan total, default 60) and `IMPORTS_PER_DAY` (fair-use cap for everyone, default 200).
+
+Without step 1, invite links and suggestions don't work (the Friends page says the link isn't ready), and imports count as normal fit scans. Without step 2, imports count as normal fit scans.
+
 ## 4d. Sending email from fridaylooks.com
 
 Sign-up confirmations and password resets go out through Resend instead of Supabase's test sender, which only allows a few emails an hour.

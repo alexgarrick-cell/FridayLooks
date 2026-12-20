@@ -38,7 +38,7 @@ const C = {
   suggestions:   {table: 'suggestions',   ins: () => true, upd: () => true, del: () => true}
 };
 const ORDER = ['users', 'friendships', 'items', 'posts', 'tags', 'reactions', 'comments', 'notifications', 'suggestions'];
-const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit', 'planner', 'trips', 'styleDna'];
+const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit', 'planner', 'trips', 'styleDna', 'gsHidden'];
 const keyOf = (c, r) => (C[c].key ? C[c].key(r) : r.id);
 const privOf = S => JSON.stringify(Object.fromEntries(PRIV.map(k => [k, S[k] ?? null])));
 
@@ -88,7 +88,7 @@ async function load() {
     users.push(mine);
   }
   S.users = users;
-  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null, todayFit: null, planner: null, trips: [], styleDna: null}, priv[0]?.data || {});
+  Object.assign(S, {saved: [], inspo: [], remDismissed: '', hiddenAds: [], adLikes: [], premium: false, weatherLoc: null, aiIdeas: null, todayFit: null, planner: null, trips: [], styleDna: null, gsHidden: false}, priv[0]?.data || {});
   return S; // call adopt(S) once this copy becomes the app's state
 }
 async function handleTaken(h) {
@@ -193,6 +193,24 @@ async function searchPeople(q) {
   return rows.map(r => r.data);
 }
 
+/* ---------- invite links and people you may know (see 20261226000000_import_invites.sql) ---------- */
+async function rpc(name, args = {}) {
+  const {data, error} = await sb.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+const invites = {
+  mine: reset => rpc('fl_my_invite', {reset: !!reset}),   // your invite code (reset: a new one, old links stop working)
+  preview: code => rpc('fl_invite_preview', {c: code}),     // {name, handle, color} of who sent it, or null. Works signed out.
+  use: code => rpc('fl_use_invite', {c: code}),             // {ok, why, friend, already}
+  // The code saved at sign-up (so a confirmation link opened in another browser still connects you).
+  get saved() { return user?.user_metadata?.invite || ''; },
+  clearSaved: () => sb.auth.updateUser({data: {invite: null}}).catch(() => {})
+};
+async function suggestedPeople() {
+  return (await rpc('fl_suggested_friends')).map(r => ({user: r.data, mutual: r.mutual}));
+}
+
 /* ---------- AI and Pro (Edge Functions `ai` and `pro`) ---------- */
 // Errors carry the server's message, plus code ('pro', 'scans', 'daily'...) and HTTP status.
 async function invoke(fn, action, body) {
@@ -266,7 +284,7 @@ function setUser(u) { user = u; me = u?.id || null; snap = new Map(); privSnap =
 window.FLCloud = {
   auth, setUser, get me() { return me; }, get email() { return user?.email || ''; },
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
-  upload, sign, remove, searchPeople, ai, pro, forecast, typical, places,
+  upload, sign, remove, searchPeople, suggestedPeople, invites, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),
   onError: fn => { onError = fn; }
 };
