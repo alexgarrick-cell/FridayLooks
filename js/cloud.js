@@ -29,6 +29,8 @@ const postMine = (S, id) => S.posts.some(p => p.id === id && p.authorId === me);
 const C = {
   users:         {table: 'profiles',      ins: () => false, upd: r => r.id === me, del: () => false},
   friendships:   {table: 'friendships',   ins: own('a'), upd: r => r.a === me || r.b === me, del: r => r.a === me || r.b === me},
+  // Followers (20270104000000_followers.sql): you add your own follows; either side can remove one.
+  follows:       {table: 'follows',       ins: own('follower'), upd: () => false, del: r => r.follower === me || r.followee === me},
   items:         {table: 'items',         ins: own('ownerId'), upd: own('ownerId'), del: own('ownerId')},
   posts:         {table: 'posts',         ins: own('authorId'), upd: own('authorId'), del: own('authorId')},
   tags:          {table: 'tags',          ins: (r, S) => postMine(S, r.postId), upd: (r, S) => postMine(S, r.postId), del: (r, S) => postMine(S, r.postId)},
@@ -37,7 +39,7 @@ const C = {
   notifications: {table: 'notifications', ins: r => r.type === 'reminder', upd: () => true, del: () => true},
   suggestions:   {table: 'suggestions',   ins: () => true, upd: () => true, del: () => true}
 };
-const ORDER = ['users', 'friendships', 'items', 'posts', 'tags', 'reactions', 'comments', 'notifications', 'suggestions'];
+const ORDER = ['users', 'friendships', 'follows', 'items', 'posts', 'tags', 'reactions', 'comments', 'notifications', 'suggestions'];
 const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit', 'planner', 'trips', 'styleDna', 'gsHidden'];
 const keyOf = (c, r) => (C[c].key ? C[c].key(r) : r.id);
 const privOf = S => JSON.stringify(Object.fromEntries(PRIV.map(k => [k, S[k] ?? null])));
@@ -56,21 +58,24 @@ async function all(q) {
 /* ---------- load ---------- */
 async function load() {
   const t = name => sb.from(name).select('id,data');
-  const [friendships, items, posts, tags, reactions, comments, notifications, suggestions, priv] = await Promise.all([
+  const [friendships, items, posts, tags, reactions, comments, notifications, suggestions, priv, follows] = await Promise.all([
     all(t('friendships')), all(t('items')),
     all(t('posts').order('created_at', {ascending: false}).limit(2000)),
     all(t('tags')), all(t('reactions')),
     all(t('comments').order('created_at', {ascending: true}).limit(5000)),
     all(t('notifications').order('created_at', {ascending: false}).limit(200)),
     all(t('suggestions')),
-    all(sb.from('private_state').select('data').eq('id', me))
+    all(sb.from('private_state').select('data').eq('id', me)),
+    // Empty until the followers migration runs.
+    sb.from('follows').select('id,data').limit(5000).then(r => r.data || [], () => [])
   ]);
   const d = rows => rows.map(r => r.data);
   const S = {v: 1, friendships: d(friendships), items: d(items), posts: d(posts), tags: d(tags), reactions: d(reactions),
-    comments: d(comments), notifications: d(notifications), suggestions: d(suggestions)};
+    comments: d(comments), notifications: d(notifications), suggestions: d(suggestions), follows: d(follows)};
   // Profiles for everyone this person can see something from.
   const ids = new Set([me]);
   S.friendships.forEach(f => { ids.add(f.a); ids.add(f.b); });
+  S.follows.forEach(f => { ids.add(f.follower); ids.add(f.followee); });
   S.posts.forEach(p => ids.add(p.authorId));
   S.comments.forEach(c => ids.add(c.userId));
   S.reactions.forEach(r => ids.add(r.userId));
@@ -347,6 +352,8 @@ window.FLCloud = {
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
   upload, sign, remove, searchPeople, suggestedPeople, invites, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),
+  // {followers, following} for a profile, or null when they hide their counts (or before the migration runs).
+  followCounts: id => rpc('fl_follow_counts', {uid: id}).catch(() => null),
   report: (postId, reason, note) => rpc('fl_report', {pid: postId, why: reason, extra: note || null}),
   askReview: postId => rpc('fl_ask_review', {pid: postId}),
   isAdmin: () => rpc('fl_is_admin').then(v => v === true, () => false), // shows the Back office link in Settings

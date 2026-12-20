@@ -250,10 +250,16 @@ Friday Looks posts news to the Friday Looks Discord server as it happens, one ch
 
 The webhook addresses are kept in `app_keys` 'discord', which the API never returns. Emails in messages are shortened (al•••@gmail.com), people's own words can't ping anyone or post links, and each channel gets at most 30 messages an hour (the 30th says it's pausing). Leave a channel empty to turn it off.
 
+## 4k. Follows (friends are people who follow each other)
+
+There are no friend requests. Everyone has one button, Follow. Following someone shows you their fits set to Everyone in your feed. When two people follow each other they're friends and see each other's Friends-only fits too. Unfollowing a friend, or removing them as a follower, ends the friendship. Settings > "Let people follow me" turns off new followers (following back is still allowed). Invite links make the two people follow each other.
+
+1. Run `supabase/migrations/20270104000000_followers.sql` in the SQL Editor. It turns every existing friendship into two follows and every waiting request into a follow, so nobody loses a friend. No function needs redeploying.
+
 ## 5. Things to know
 
 - **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.
-- **Who sees what:** fits are Just me, Friends or Public. Friends-only fits, their photos, tags and comments are only readable by accepted friends. Private tags and private closet items are never sent to anyone else. Notifications are written by the database, so nobody can fake one.
+- **Who sees what:** fits are Just me, Friends or Public. Friends are people who follow each other; followers who aren't friends see only Public fits. Friends-only fits, their photos, tags and comments are only readable by accepted friends. Private tags and private closet items are never sent to anyone else. Notifications are written by the database, so nobody can fake one.
 - **Deleting an account** (Settings > Delete my account) removes the person's photos and every row they own.
 - **Free plan limits:** 500 MB database, 1 GB photo storage, 500,000 function calls a month. Free projects pause after a week with no activity. Upgrade to Pro before launch to avoid that.
 - **Demo mode:** `app.html?demo` runs the original sample-data demo in the browser, with no account.
