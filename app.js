@@ -823,8 +823,8 @@ function postCard(p) {
   const a = user(p.authorId), liked = S.reactions.some(r => r.postId === p.id && r.userId === ME), saved = S.saved.includes(p.id);
   const vt = visibleTags(ME, p), tg = vt.length, shopN = vt.filter(tagShop).length, cms = S.comments.filter(c => c.postId === p.id);
   return `<article class="card post" aria-label="${esc(a.name)}\u2019s fit">
-    <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a></header>
-    <a class="photo" href="#fit-${p.id}"${isMine(p) ? '' : ` data-like="${p.id}"`}>${postImg(p)}</a>
+    <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a><a class="btn sm seefit" href="#fit-${p.id}">See fit</a></header>
+    ${isMine(p) ? `<a class="photo" href="#fit-${p.id}">${postImg(p)}</a>` : `<div class="photo" data-like="${p.id}">${postImg(p)}</div>`}
     <div class="acts">
       <button class="ib heart" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'}">${ic('heart')}</button>
       <a class="ib" href="#fit-${p.id}" aria-label="Comments (${cms.length})">${ic('chat')}</a>
@@ -1380,7 +1380,7 @@ A.like = el => {
   save(); render(); if (i < 0) window.FLFeel?.pop('like', id);
 };
 // Double-tap a friend's photo to like it: a heart pops up where you tapped and floats away.
-// In the feed one tap still opens the fit, just after a short wait to see if a second tap comes.
+// A single tap on the photo does nothing; "See fit" at the top of the card opens it.
 // A double tap only ever likes, never unlikes, like other photo apps.
 let tap = null;
 document.addEventListener('click', e => {
