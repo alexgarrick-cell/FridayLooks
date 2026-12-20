@@ -1316,8 +1316,10 @@ V.activity = () => {
 };
 
 /* --- Settings --- */
+let IS_ADMIN = null; // Back office link, only for people in the admins table
 V.settings = () => {
   const u = me();
+  if (CLOUD && IS_ADMIN === null && CLOUD.isAdmin) { IS_ADMIN = false; CLOUD.isAdmin().then(v => { IS_ADMIN = v; if (v && route().v === 'settings') render(); }); }
   const sw = (k, label, hint = '') => `<label class="sw"><input type="checkbox" data-on="set" data-k="${k}" ${u[k] ? 'checked' : ''}><span>${label}${hint ? `<span class="xs mut" style="display:block;font-weight:400">${hint}</span>` : ''}</span></label>`;
   return `<h1>Settings</h1>
   <section class="sec card pad stack"><h2>Where your fits post</h2><p class="small mut">Every fit you snap posts here right away. To post one somewhere else, tap the button in the camera\u2019s corner, or change it on the fit afterwards. Fits you already posted keep their audience.</p>
@@ -1340,6 +1342,7 @@ V.settings = () => {
     <p class="small">Signed in as <b>${esc(CLOUD.email)}</b></p>
     ${signInMethods()}
     <div class="row"><button class="btn sm" data-act="sign-out">${ic('out', 'sm')}Sign out</button><button class="btn sm" data-act="change-pw">${hasPassword() ? 'Change password' : 'Set a password'}</button><button class="btn sm" data-act="export">${ic('copy', 'sm')}Copy my data</button></div>
+    ${IS_ADMIN ? `<a class="btn sm" href="admin.html" style="justify-self:start">${ic('spark', 'sm')}Back office</a>` : ''}
     <button class="btn sm bad" data-act="delete-account" style="justify-self:start">${ic('trash', 'sm')}Delete my account</button>
   </section>
   <section class="sec stack small mut"><h2 style="color:var(--ink)">About</h2>
