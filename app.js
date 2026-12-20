@@ -1235,10 +1235,13 @@ function profileHtml(uid0, viewer) {
     else if (f.status === 'pending') action = `<button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept request</button><button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button>`;
     else if (f.status === 'accepted') action = `<span class="btn sm static">${ic('check', 'sm')}Friends</span><button class="btn sm" data-act="unfriend" data-id="${uid0}">Remove friend</button>`;
   }
-  // Your own brand stats live in Closet > Insights. Here they only show as other people see them.
-  const showW = !own && u.shareWear, showO = !own && u.shareOwned;
-  const bw = showW ? brandRank(uid0, 'wears', 'all', viewer) : null, bo = showO ? brandRank(uid0, 'owned', 'all', viewer) : null;
-  const bcard = (title, r) => `<div class="bc"><h3><span>${title}</span></h3>${r && r.rows.length ? `<ol>${r.rows.slice(0, 3).map(x => `<li>${esc(x.brand)}</li>`).join('')}</ol>` : '<p class="small mut" style="margin-top:6px">Nothing shared yet.</p>'}</div>`;
+  // One simple "Top brands" card: by wears when that's shared (or it's you), else by items owned.
+  const mode = own || u.shareWear ? 'wears' : u.shareOwned ? 'owned' : null;
+  const shared = mode === 'wears' ? u.shareWear : u.shareOwned;
+  let br = mode ? brandRank(uid0, mode, 'all', own ? uid0 : viewer) : null;
+  if (own && !(br && br.rows.length)) br = brandRank(uid0, 'owned', 'all', uid0);
+  const top = br && br.rows.length ? br.rows.slice(0, 3) : [];
+  const brandCard = top.length ? `<a class="topbrands" ${own && isMeProfile ? 'href="#insights"' : ''}><span class="tbh">Top brands${own ? (shared ? '' : ` ${ic('lock')}`) : ''}</span><ol>${top.map(x => `<li>${esc(x.brand)}</li>`).join('')}</ol></a>` : '';
   const tabs = own ? [['outfits','Outfits','grid'],['calendar','Calendar','cal'],['saved','Saved','save']] : [];
   const tab = own ? ui.ptab : 'outfits';
   const stat = (n, l) => `<span><b>${n}</b>${l}</span>`;
@@ -1248,7 +1251,7 @@ function profileHtml(uid0, viewer) {
   return `<div class="ph2"><div class="phead">${av(u, 'xl')}<div class="pmain"><h1>${esc(u.name)}</h1><div class="pstats">${stats}</div></div></div>
   <p class="phandle mut">@${esc(u.handle)}</p>${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
   ${action ? `<div class="pact">${action}</div>` : ''}
-  ${showW || showO ? `<div class="brandcards">${showW ? bcard('Most worn', bw) : ''}${showO ? bcard('Most owned', bo) : ''}</div>` : ''}</div>
+  ${brandCard}</div>
   ${tabs.length ? `<div class="ptabs" role="tablist" aria-label="Profile section">${tabs.map(([k, l, i]) => `<button role="tab" data-act="ptab" data-v="${k}" aria-selected="${tab === k}" aria-label="${l}">${ic(i)}</button>`).join('')}</div>` : '<div class="ptabs solo"></div>'}
   ${tab === 'outfits' ? (posts.length ? `<div class="pgrid">${posts.map(p => `<a class="tile" href="#fit-${p.id}" aria-label="Fit from ${fmtDay(p.date)}${own ? ', ' + AUD[p.audience].label : ''}">${postImg(p)}${audMark(p)}</a>`).join('')}</div>`
       : `<div class="empty" style="margin-top:12px"><h3>${own ? 'No fits yet' : 'No shared fits'}</h3><p>${own ? 'Post your first fit check to start your diary.' : areFriends(ME, uid0) ? 'They haven\u2019t shared anything yet.' : 'Become friends to see fits they share with friends.'}</p></div>`)

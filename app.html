@@ -720,6 +720,12 @@ body.camon{overflow:hidden}
 .pgrid .aud{position:absolute;top:6px;right:6px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .pgrid .aud svg{width:16px;height:16px;stroke-width:2}
 @media(min-width:900px){.ptabs{margin-left:0;margin-right:0}.pgrid{margin:4px 0 0;gap:4px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.pgrid .tile{border-radius:6px}.pact{max-width:520px}}
+.topbrands{display:block;margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--fl-surface-2);text-decoration:none;color:inherit}
+.topbrands .tbh{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.topbrands .tbh svg{width:13px;height:13px}
+.topbrands ol{list-style:none;margin:8px 0 0;padding:0;display:flex;gap:18px;flex-wrap:wrap;counter-reset:b;font-weight:700;font-size:16px}
+.topbrands li{counter-increment:b;white-space:nowrap}
+.topbrands li::before{content:counter(b);color:var(--mut);font-weight:600;margin-right:6px}
 </style>
 </body>
 </html>
