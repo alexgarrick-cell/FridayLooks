@@ -1,7 +1,7 @@
 // Friday Looks Pro: Stripe payments and morning push reminders. Runs on Supabase Edge Functions.
 //
 // POST /functions/v1/pro with the signed-in user's token and a JSON body:
-//   {action: "status", session_id?}        the caller's plan, today's scans and the push key.
+//   {action: "status", session_id?}        the caller's plan, today's scans, camera roll imports used and the push key.
 //                                            session_id (from Stripe's return link) syncs that checkout right away.
 //   {action: "checkout", plan, return_url}  a Stripe Checkout link for Pro ("month" or "year")
 //   {action: "portal", return_url}          a Stripe customer portal link (change card, switch plan, cancel)
@@ -243,6 +243,9 @@ async function status(db: SupabaseClient, user: { id: string }, body: any) {
   }
   const { data: use } = await db.from("ai_usage").select("scans").eq("user_id", user.id).eq("day", new Date().toISOString().slice(0, 10)).maybeSingle();
   const pro = !configured() || isPro(row);
+  // Camera roll imports used so far (all time). Missing column (older database): 0.
+  const { data: imps } = await db.from("ai_usage").select("imports").eq("user_id", user.id);
+  const importsUsed = (imps || []).reduce((n: number, r: any) => n + (Number(r.imports) || 0), 0);
   let vapidKey = "";
   try { vapidKey = (await vapidKeys(db)).publicKey; } catch { /* reminders not set up yet */ }
   const { count } = await db.from("push_subs").select("endpoint", { count: "exact", head: true }).eq("user_id", user.id);
@@ -250,7 +253,7 @@ async function status(db: SupabaseClient, user: { id: string }, body: any) {
     configured: configured(), pro, early: !configured(),
     status: row?.status || "none", plan: row?.plan || null, periodEnd: row?.period_end || null, trialEnd: row?.trial_end || null,
     cancelAtPeriodEnd: !!row?.cancel_at_period_end, trialUsed: !!row?.trial_used, comped: !!row?.comped, hasBilling: !!row?.customer_id,
-    scansToday: use?.scans || 0, scanLimit: pro ? null : freeScans(), vapidKey, pushCount: count || 0,
+    scansToday: use?.scans || 0, scanLimit: pro ? null : freeScans(), importsUsed, importLimit: pro ? null : Number(Deno.env.get("FREE_IMPORTS")) || 60, vapidKey, pushCount: count || 0,
     prices: { month: PRICES.month.cents / 100, year: PRICES.year.cents / 100 }, trialDays: TRIAL_DAYS,
   };
 }
