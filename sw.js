@@ -7,7 +7,7 @@
      on first use and served from the device after that.
    - Everything else, including Supabase (accounts, data, photos) and the weather, goes
      straight to the network and is never stored here. */
-const VERSION = 'fl-2027-01-03';
+const VERSION = 'fl-2027-01-03b';
 const SHELL = 'fl-shell-' + VERSION, ASSETS = 'fl-assets-v1';
 const PRECACHE = ['app.html', 'app.js', 'css/fl.css', 'js/feel.js', 'js/splash.js', 'js/config.js', 'js/cloud.js', 'js/cutout.js', 'js/mode-note.js', 'js/vendor/supabase-2.120.1.js', 'data/brands.txt',
   'manifest.webmanifest', 'favicon.svg', 'favicon-32.png', 'icon-192.png', 'apple-touch-icon-180.png'];

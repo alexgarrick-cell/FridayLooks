@@ -617,12 +617,10 @@ function sheet({title, body, foot = '', small = false, onClose}) {
 }
 function setSheet(body, foot) {
   const e = stack[stack.length - 1]; if (!e) return;
-  const ae = document.activeElement, id = ae && ae.id, pos = ae && ae.selectionStart;
   const sb = e.wrap.querySelector('.sb'), top = sb.scrollTop;
-  sb.innerHTML = body; window.FLFeel?.prep(sb);
-  const sf = e.wrap.querySelector('.sf'); sf.innerHTML = foot || ''; sf.hidden = !foot;
+  setHtml(sb, body); window.FLFeel?.prep(sb);
+  const sf = e.wrap.querySelector('.sf'); setHtml(sf, foot || ''); sf.hidden = !foot;
   sb.scrollTop = top;
-  if (id) { const n = document.getElementById(id); if (n) { n.focus(); try { if (pos != null) n.setSelectionRange(pos, pos); } catch (x) {} } }
 }
 function closeSheet(silent) {
   const e = stack.pop(); if (!e) return;
@@ -724,6 +722,36 @@ function route() {
 }
 const tabFor = v => ({fit:'', tag:'post', item:'closet', haul:'closet', import:'closet', insights:'closet', user:'people', discover:'', activity:'', settings:'profile', premium:'premium', shop:'', trip:'trips'}[v] ?? v);
 let lastHash = null;
+/* Puts new HTML into root without taking away the field you are typing in. Swapping the
+   whole screen on every keystroke (search, filters) used to replace the focused input
+   with a copy, which closes the phone keyboard after each letter. When the focused
+   field is still in the new HTML (same id), everything around it is swapped and the
+   field itself stays, keeping focus, keyboard, cursor and typed text. Otherwise it
+   falls back to a plain swap and puts focus back on the same id if it can. */
+function setHtml(root, html) {
+  const live = document.activeElement;
+  const keep = live && live !== root && live.id && root.contains(live) && /^(INPUT|TEXTAREA)$/.test(live.tagName);
+  if (!keep) { root.innerHTML = html; return; }
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  const twin = tpl.content.getElementById(live.id);
+  const path = (n, top) => { const p = []; for (; n && n !== top; n = n.parentNode) p.unshift(n); return p; };
+  const po = path(live, root), pn = twin ? path(twin, tpl.content) : [];
+  if (!twin || po.length !== pn.length || po.some((n, i) => n.tagName !== pn[i].tagName)) {
+    const pos = live.selectionStart;
+    root.innerHTML = html;
+    const n = document.getElementById(live.id);
+    if (n) { n.focus({preventScroll:true}); try { if (pos != null) n.setSelectionRange(pos, pos); } catch (x) {} }
+    return;
+  }
+  po.forEach((o, d) => {
+    const n = pn[d], parO = d ? po[d - 1] : root, parN = d ? pn[d - 1] : tpl.content;
+    [...parO.childNodes].forEach(c => { if (c !== o) c.remove(); });
+    const kids = [...parN.childNodes], at = kids.indexOf(n);
+    o.before(...kids.slice(0, at)); o.after(...kids.slice(at + 1));
+    [...o.attributes].forEach(a => { if (!n.hasAttribute(a.name)) o.removeAttribute(a.name); });
+    [...n.attributes].forEach(a => { if (!(o === live && a.name === 'value') && o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); });
+  });
+}
 function render() {
   if (CLOUD && !ME) return renderAuth();
   if (CLOUD && WAIT) return renderWaiting();
@@ -734,7 +762,7 @@ function render() {
   const main = $('#main'), prevV = main.dataset.v;
   main.dataset.v = r.v;
   const old = loadedImgs(main);
-  main.innerHTML = view(r);
+  setHtml(main, view(r));
   window.FLSplash?.done();
   keepImgs(main, old);
   window.FLFeel?.screen(main, changed, prevV, r.v);
@@ -1098,7 +1126,7 @@ V.closet = () => {
     if (ui.ccat && (ui.ccat.startsWith('g:') ? GROUP[i.category] !== ui.ccat.slice(2) : i.category !== ui.ccat)) return false;
     if (ui.cbrand && (noBrand(i.brand) ? 'No brand / vintage' : i.brand.trim()) !== ui.cbrand) return false;
     if (ui.ccolor && i.color !== ui.ccolor) return false;
-    if (ui.cq && !(i.name + ' ' + i.brand + ' ' + i.category + ' ' + i.color).toLowerCase().includes(ui.cq.toLowerCase())) return false;
+    if (ui.cq && !fold(i.name + ' ' + i.brand + ' ' + i.category + ' ' + i.color).includes(fold(ui.cq))) return false;
     return true;
   });
   const sorters = {recent:(a, b) => b.createdAt.localeCompare(a.createdAt), last:(a, b) => (W.last.get(b.id) || '').localeCompare(W.last.get(a.id) || ''), most:(a, b) => (W.count.get(b.id) || 0) - (W.count.get(a.id) || 0), least:(a, b) => (W.count.get(a.id) || 0) - (W.count.get(b.id) || 0), az:(a, b) => itemTitle(a).localeCompare(itemTitle(b))};
@@ -1107,7 +1135,7 @@ V.closet = () => {
   const filtered = ui.cq || ui.ccat || ui.cbrand || ui.ccolor;
   return head + (fav && !filtered ? `<div style="margin-top:16px">${completeLookHtml(fav, `Goes with your most worn piece: ${esc(itemTitle(fav))}`)}</div>` : '') + `
   <div class="stack" style="margin-top:14px">
-    <div class="search">${ic('search', 'sm')}<label class="sr" for="cq">Search your closet</label><input id="cq" type="search" data-on="cq" value="${esc(ui.cq)}" placeholder="Search brand, category or item"></div>
+    <div class="search">${ic('search', 'sm')}<label class="sr" for="cq">Search your closet</label><input id="cq" type="search" data-on="cq" data-search-ac="closet" value="${esc(ui.cq)}" placeholder="Search brand, category or item" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cq-list"><span class="bac" id="cq-list" role="listbox" hidden></span></div>
     <div class="filters">
       <label><span class="sr">Category</span><select id="ccat" data-on="cfilter" data-k="ccat"><option value="">All categories</option>${['Tops','Bottoms','Outerwear','Shoes','Accessories'].map(g => `<option value="g:${g}" ${ui.ccat === 'g:' + g ? 'selected' : ''}>${g} (all)</option>`).join('')}${CATS.map(c => `<option ${ui.ccat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
       <label><span class="sr">Brand</span><select id="cbrand" data-on="cfilter" data-k="cbrand"><option value="">All brands</option>${brands.map(b => `<option ${ui.cbrand === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
@@ -1948,7 +1976,7 @@ H.pq = el => {
     const q = ui.pq; if (q.trim().length < 2) return;
     const found = await CLOUD.searchPeople(q).catch(() => []);
     found.forEach(u => { if (!S.users.some(x => x.id === u.id)) S.users.push(u); });
-    if (ui.pq === q && found.length) { render(); const i = $('#pq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    if (ui.pq === q && found.length) render();
   }, 300);
 };
 H.set = el => { me()[el.dataset.k] = el.checked; save(); render(); };
@@ -3113,14 +3141,25 @@ function brandMatches(q) {
   }
   return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 7).map(x => ({b:x.b, mine:mine.has(fold(x.b))}));
 }
+/* Suggestions for the Closet search: brands, categories, colors and item names from
+   your own closet that start with (or contain) what you've typed. */
+function closetMatches(q) {
+  const k = fold(q); if (!k) return [];
+  const seen = new Map();
+  const add = (v, tag) => { v = (v || '').trim(); const key = fold(v); if (!key || noBrand(v) && tag === 'Brand') return; const m = seen.get(key + tag); if (m) m.n++; else seen.set(key + tag, {b:v, tag, key, n:1}); };
+  activeItems(ME).forEach(i => { add(i.brand, 'Brand'); add(i.category, 'Category'); add(i.color, 'Color'); add(i.name, 'Item'); });
+  const score = m => m.key.startsWith(k) ? 3 : brandWords(m.b).some(w => w.startsWith(k)) ? 2 : m.key.includes(k) ? 1 : 0;
+  return [...seen.values()].map(m => ({...m, s:score(m)})).filter(m => m.s).sort((a, b) => b.s - a.s || b.n - a.n || a.b.length - b.b.length).slice(0, 6);
+}
+const AC = '[data-brand-ac],[data-search-ac]';
 function brandList(inp, show = true) {
   const box = document.getElementById(inp.getAttribute('aria-controls'));
   if (!box) return;
-  const list = show ? brandMatches(inp.value) : [];
+  const list = !show ? [] : inp.dataset.searchAc ? closetMatches(inp.value) : brandMatches(inp.value);
   const exact = list.length === 1 && list[0].b.toLowerCase() === inp.value.trim().toLowerCase();
   if (!list.length || exact) { box.hidden = true; box.innerHTML = ''; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); return; }
   const q = inp.value.trim(), hi = b => { const i = q ? b.toLowerCase().indexOf(q.toLowerCase()) : -1; return i < 0 ? esc(b) : esc(b.slice(0, i)) + '<b>' + esc(b.slice(i, i + q.length)) + '</b>' + esc(b.slice(i + q.length)); };
-  box.innerHTML = (q ? '' : '<span class="bac-h">In your closet</span>') + list.map((m, i) => `<span class="bac-o" role="option" id="${box.id}-${i}" data-v="${esc(m.b)}" aria-selected="false"><span>${hi(m.b)}</span>${m.mine && q ? '<small>in your closet</small>' : ''}</span>`).join('');
+  box.innerHTML = (q ? '' : '<span class="bac-h">In your closet</span>') + list.map((m, i) => `<span class="bac-o" role="option" id="${box.id}-${i}" data-v="${esc(m.b)}" aria-selected="false"><span>${hi(m.b)}</span>${m.tag ? `<small>${m.tag}</small>` : m.mine && q ? '<small>in your closet</small>' : ''}</span>`).join('');
   box.hidden = false; inp.setAttribute('aria-expanded', 'true');
 }
 function brandPick(inp, v) {
@@ -3128,18 +3167,18 @@ function brandPick(inp, v) {
   inp.dispatchEvent(new Event('input', {bubbles:true}));
   brandList(inp, false);
 }
-document.addEventListener('input', e => { if (e.target.matches?.('[data-brand-ac]')) brandList(e.target); });
-document.addEventListener('focusin', e => { if (e.target.matches?.('[data-brand-ac]')) { loadBrands(); brandList(e.target); } });
-document.addEventListener('focusout', e => { if (e.target.matches?.('[data-brand-ac]')) setTimeout(() => { if (document.activeElement !== e.target) brandList(e.target, false); }, 150); });
+document.addEventListener('input', e => { if (e.target.matches?.(AC)) brandList(e.target); });
+document.addEventListener('focusin', e => { if (e.target.matches?.(AC)) { if (e.target.dataset.brandAc != null) loadBrands(); brandList(e.target); } });
+document.addEventListener('focusout', e => { if (e.target.matches?.(AC)) setTimeout(() => { if (document.activeElement !== e.target) brandList(e.target, false); }, 150); });
 document.addEventListener('pointerdown', e => {
   const o = e.target.closest?.('.bac-o'); if (!o) return;
   e.preventDefault(); // keep the keyboard open
-  const inp = o.closest('.bacwrap').querySelector('input');
+  const inp = o.closest('.bacwrap,.search').querySelector('input');
   brandPick(inp, o.dataset.v); inp.focus();
 });
 document.addEventListener('click', e => { if (e.target.closest?.('.bac')) e.preventDefault(); }, true);
 document.addEventListener('keydown', e => {
-  const inp = e.target; if (!inp.matches?.('[data-brand-ac]')) return;
+  const inp = e.target; if (!inp.matches?.(AC)) return;
   const box = document.getElementById(inp.getAttribute('aria-controls')); if (!box || box.hidden) return;
   const opts = [...box.querySelectorAll('.bac-o')], cur = opts.findIndex(o => o.getAttribute('aria-selected') === 'true');
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
