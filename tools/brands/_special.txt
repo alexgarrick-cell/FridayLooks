@@ -1,0 +1,5 @@
+# Not brands, but handy picks for the Brand field
+Vintage / no brand | No brand | Vintage
+Thrifted | Thrift
+Handmade | Homemade
+Unknown

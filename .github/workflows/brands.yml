@@ -1,0 +1,19 @@
+# Checks that data/brands.txt was rebuilt after a brand list in tools/brands/ changed,
+# and that the lists have no unreadable lines or names over the Brand field's 40 characters.
+name: Brand list
+on:
+  push:
+    paths: ['tools/brands/**', 'tools/build-brands.mjs', 'data/brands.txt']
+  pull_request:
+    paths: ['tools/brands/**', 'tools/build-brands.mjs', 'data/brands.txt']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/build-brands.mjs --check
