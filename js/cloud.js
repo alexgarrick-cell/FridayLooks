@@ -296,6 +296,29 @@ const auth = {
   checkPassword: password => sb.auth.signInWithPassword({email: user?.email || '', password}),
   changePassword: async password => { const r = await sb.auth.updateUser({password}); if (r.data?.user) user = r.data.user; return r; },
   refreshUser: () => refreshUser(),
+  // Two-step sign-in with an authenticator app (TOTP). Admins who turn it on must use it for the back office.
+  mfa: {
+    // true when this account has an authenticator app but this session hasn't passed the code yet
+    needsCode: async () => {
+      const {data, error} = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      return !error && data?.nextLevel === 'aal2' && data?.currentLevel !== 'aal2';
+    },
+    factor: async () => ((await sb.auth.mfa.listFactors()).data?.totp || []).find(f => f.status === 'verified') || null,
+    // Starts setup: {id, qr (an SVG image), secret}. Half-finished setups from before are cleared first.
+    enroll: async () => {
+      const all = (await sb.auth.mfa.listFactors()).data?.all || [];
+      for (const f of all) if (f.status !== 'verified') await sb.auth.mfa.unenroll({factorId: f.id});
+      const {data, error} = await sb.auth.mfa.enroll({factorType: 'totp', friendlyName: 'Authenticator app ' + Date.now().toString(36)});
+      if (error) throw error;
+      return {id: data.id, qr: data.totp.qr_code, secret: data.totp.secret};
+    },
+    verify: async (factorId, code) => {
+      if (!factorId) factorId = (((await sb.auth.mfa.listFactors()).data?.totp || []).find(f => f.status === 'verified') || {}).id;
+      const {error} = await sb.auth.mfa.challengeAndVerify({factorId, code});
+      if (error) throw error;
+    },
+    unenroll: async factorId => { const {error} = await sb.auth.mfa.unenroll({factorId}); if (error) throw error; }
+  },
   onChange: fn => sb.auth.onAuthStateChange((ev, s) => fn(ev, s))
 };
 async function refreshUser() { const {data} = await sb.auth.getUser(); if (data?.user && data.user.id === me) user = data.user; return user; }
@@ -308,6 +331,8 @@ window.FLCloud = {
   upload, sign, remove, searchPeople, suggestedPeople, invites, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),
   isAdmin: () => rpc('fl_is_admin').then(v => v === true, () => false), // shows the Back office link in Settings
+  // {admin, mfa, aal}: is this person in admins, and is two-step sign-in on. null before the security migration.
+  adminCheck: () => rpc('fl_admin_check').catch(() => null),
   onError: fn => { onError = fn; }
 };
 })();

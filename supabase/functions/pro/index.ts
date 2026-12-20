@@ -11,7 +11,8 @@
 //   {action: "push_test"}                   sends a test reminder to the caller's browsers
 // Without a user token:
 //   POST /functions/v1/pro/webhook          Stripe events (checked with STRIPE_WEBHOOK_SECRET)
-//   POST /functions/v1/pro {action: "remind"}  sends the morning reminders that are due (run by cron every 15 minutes)
+//   POST /functions/v1/pro {action: "remind"}  sends the morning reminders that are due (run by cron every 15 minutes,
+//                                            with the x-remind-key header from app_keys 'remind')
 //
 // Secrets (Supabase > Edge Functions > Secrets): STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET.
 // Until STRIPE_SECRET_KEY is set, payments are off and everyone gets Pro (early access).
@@ -191,6 +192,7 @@ async function vapidKeys(db: SupabaseClient) {
   return (vapid = v);
 }
 async function push(db: SupabaseClient, sub: { endpoint: string; keys: any }, payload: Record<string, unknown>) {
+  if (!pushHostOk(sub.endpoint)) return false;
   const k = await vapidKeys(db);
   const d = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(payload), {
     vapidDetails: { subject: env("VAPID_SUBJECT") || "https://fridaylooks.com", publicKey: k.publicKey, privateKey: k.privateKey },
@@ -354,9 +356,32 @@ async function portal(db: SupabaseClient, user: { id: string }, body: any) {
   }
 }
 
+// Only the browsers' own push services, so the function can't be used to send requests anywhere else.
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/,
+  /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/, /^android\.googleapis\.com$/];
+function pushHostOk(endpoint: string) {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && !u.port && PUSH_HOSTS.some((h) => h.test(u.hostname));
+  } catch { return false; }
+}
+
+// The reminder job (pg_cron, see the security migration) sends the key kept in app_keys 'remind'.
+// Before that migration runs there is no key, and the job is let through as before.
+async function remindAllowed(req: Request) {
+  const { data } = await admin().from("app_keys").select("value").eq("name", "remind").maybeSingle();
+  const key = data?.value?.key;
+  if (!key) return true;
+  const got = req.headers.get("x-remind-key") || "";
+  if (got.length !== key.length) return false;
+  let diff = 0;
+  for (let i = 0; i < key.length; i++) diff |= key.charCodeAt(i) ^ got.charCodeAt(i);
+  return diff === 0;
+}
+
 async function pushOn(db: SupabaseClient, user: { id: string }, body: any) {
   const sub = body.sub || {}, endpoint = String(sub.endpoint || "");
-  if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !sub.keys?.p256dh || !sub.keys?.auth) throw fail("That browser subscription isn't valid.");
+  if (!pushHostOk(endpoint) || endpoint.length > 1000 || !sub.keys?.p256dh || !sub.keys?.auth) throw fail("That browser subscription isn't valid.");
   let tz = String(body.tz || "UTC").slice(0, 60);
   try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { tz = "UTC"; }
   const { error } = await db.from("push_subs").upsert({
@@ -382,7 +407,10 @@ Deno.serve(async (req) => {
   try {
     if (new URL(req.url).pathname.endsWith("/webhook")) return await webhook(req);
     const body = await req.json().catch(() => ({}));
-    if (body.action === "remind") return reply(await remind());
+    if (body.action === "remind") {
+      if (!(await remindAllowed(req))) return reply({ error: "Not allowed." }, 403);
+      return reply(await remind());
+    }
     const auth = req.headers.get("Authorization") || "";
     const supa = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), { global: { headers: { Authorization: auth } } });
     const { data: { user } } = await supa.auth.getUser(auth.replace(/^Bearer\s+/i, ""));

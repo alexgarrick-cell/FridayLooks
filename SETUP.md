@@ -134,6 +134,53 @@ connected creates a separate account with no admin rights. Connect it in the app
 5. **The Apple secret expires after at most 6 months.** Make a new one from the same .p8 before then, or Apple
    sign-in stops working. Put a reminder in your calendar.
 
+## 4f. Security (December 2026 audit)
+
+**Database fixes.** SQL Editor > New query > paste `supabase/migrations/20261230000000_security.sql` > Run.
+Then redeploy the `ai` and `pro` functions from main. It closes four gaps: reading someone else's photo by
+pointing your own fit at it, reading someone's closet item by tagging it on your own fit, a blocked person
+undoing the block, and moving a comment onto a fit you can't see. It also adds:
+
+- **Waitlist and brand forms:** a hidden field that only bots fill in, and at most 5 sends per visitor (by IP)
+  per 10 minutes and 300 per hour in total.
+- **AI spending guard** in the `ai` function: `AI_PER_MINUTE` calls per person a minute (default 20) and
+  `AI_APP_DAILY_LIMIT` calls a day for the whole app (default 1500). Change them in Edge Function secrets.
+- **Two-step sign-in for admins:** Settings > Account > Two-step sign-in (shown to admins only). Once it's on,
+  signing in asks for a code from an authenticator app, and the back office only opens after the code.
+  Needs Authentication > Multi-Factor > TOTP turned on in Supabase (it is by default).
+- **Reminder job key:** the morning reminder cron job now sends a secret key (kept in `app_keys`), so nobody
+  else can trigger it. The migration updates the job itself.
+
+**Content Security Policy.** Every page has a CSP `<meta>` tag that only allows scripts from this site (and the
+cut-out library from jsDelivr in the app), and only talks to Supabase, Open-Meteo and the model files. Inline
+`<script>` blocks are blocked, so page scripts live in `js/`. When you add a new outside service, add its address
+to the CSP line at the top of the page that uses it. GitHub Pages can't send security headers, so
+clickjacking protection (`frame-ancestors`) needs a proxy like Cloudflare in front of the site.
+
+**Leaked-secret scan.** `.github/workflows/secret-scan.yml` runs gitleaks on every push and pull request and fails
+if a key or password was committed. The public Supabase anon key in `js/config.js` is the one allowed exception
+(`.gitleaks.toml`). If it ever fails: rotate the leaked key first, then remove it from the code.
+
+**Backups.** `.github/workflows/backup.yml` dumps the database every night (accounts, app tables and the photo
+list; not the photo files), encrypts it and keeps it 30 days under the repo's Actions tab. To turn it on, add two
+repository secrets (GitHub > Settings > Secrets and variables > Actions):
+`SUPABASE_DB_URL` (Supabase > Connect > Session pooler string, with the database password) and
+`BACKUP_PASSPHRASE` (a long random passphrase; keep a copy, the backups can't be opened without it).
+Run it once by hand from Actions > Nightly backup > Run workflow. GitHub pauses scheduled jobs in a repo with no
+commits for 60 days; it emails you first, and one click turns it back on.
+
+To restore: download the artifact, then
+```
+gpg -d fridaylooks-YYYY-MM-DD.dump.gpg > backup.dump
+pg_restore --list backup.dump              # see what's inside
+pg_restore -d "$NEW_DB_URL" --no-owner --schema=public backup.dump                   # app tables
+pg_restore -d "$NEW_DB_URL" --no-owner --data-only --schema=auth backup.dump          # accounts
+```
+
+**Also worth doing in the consoles:** two-step login on GitHub, Supabase, Stripe, Namecheap and Resend; a monthly
+spend limit and email alerts in the Claude Console (Settings > Limits); Supabase Authentication > Rate Limits
+kept low; and Authentication > Attack Protection > CAPTCHA (Cloudflare Turnstile) once you have a Cloudflare account.
+
 ## 5. Things to know
 
 - **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.

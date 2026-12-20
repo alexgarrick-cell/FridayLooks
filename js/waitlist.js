@@ -20,6 +20,7 @@ const FORMSPREE_ID = '';
       body: JSON.stringify({form: data.get('form') === 'brand-inquiry' ? 'brand' : 'waitlist', email: String(data.get('email')).trim(), data: extra})
     });
     // 409: this email is already on the waitlist, which is fine.
+    if (r.status === 429) throw Object.assign(new Error('busy'), {busy: true}); // too many tries (see fl_signup_guard)
     if (!r.ok && r.status !== 409) throw new Error(r.status);
   };
   const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
@@ -34,6 +35,10 @@ const FORMSPREE_ID = '';
       const email = form.querySelector('input[type=email]');
       if (!emailOk(email.value.trim())) { say('Please enter a valid email address.', 'err'); email.focus(); return; }
       const data = new FormData(form);
+      // Hidden from people (see .hp): only bots fill it in. They're told it worked and nothing is sent.
+      const trap = form.querySelector('input[name=website]');
+      if (trap && trap.value) { form.classList.add('done'); say(form.dataset.ok || 'You’re on the list. We’ll email you when it’s ready.', 'ok'); form.reset(); return; }
+      data.delete('website');
       data.set('form', form.dataset.form);
       data.set('page', location.pathname);
       btn.disabled = true;
@@ -53,8 +58,8 @@ const FORMSPREE_ID = '';
         form.classList.add('done');
         say(form.dataset.ok || 'You’re on the list. We’ll email you when it’s ready.', 'ok');
         form.reset();
-      } catch {
-        say('That didn’t go through. Please try again in a moment.', 'err');
+      } catch (err) {
+        say(err && err.busy ? 'Too many tries from here. Please wait a few minutes and try again.' : 'That didn’t go through. Please try again in a moment.', 'err');
       } finally {
         btn.disabled = false;
       }

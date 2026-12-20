@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; manifest-src 'self'; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; media-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' https://iurehfludtufjugnqptm.supabase.co wss://iurehfludtufjugnqptm.supabase.co https://api.open-meteo.com https://archive-api.open-meteo.com https://geocoding-api.open-meteo.com https://cdn.jsdelivr.net https://storage.googleapis.com; img-src 'self' data: blob: https://iurehfludtufjugnqptm.supabase.co; worker-src 'self' blob:">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
@@ -366,7 +368,7 @@ body.busy,body.busy *{cursor:progress}
 <script src="js/config.js"></script>
 <script src="js/vendor/supabase-2.120.1.js"></script>
 <script src="js/cloud.js"></script>
-<script>if (window.FLCloud) document.getElementById('modeNote').textContent = 'Early access.';</script>
+<script src="js/mode-note.js"></script>
 <script src="js/brands.js"></script>
 <script src="js/cutout.js"></script>
 <script src="app.js"></script>

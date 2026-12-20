@@ -1,0 +1,65 @@
+# Nightly database backup. Supabase's free plan keeps no backups you can download, so this
+# saves one every night: accounts (auth), every app table (public) and the photo list (storage),
+# encrypted, as a workflow artifact kept for 30 days. Photos themselves are not included.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions > New repository secret):
+#   SUPABASE_DB_URL     Supabase > Connect > "Session pooler" connection string, with the database
+#                       password filled in (postgresql://postgres.iurehfludtufjugnqptm:PASSWORD@...:5432/postgres)
+#   BACKUP_PASSPHRASE   a long random passphrase. Keep a copy somewhere safe: without it the
+#                       backups can't be opened. The repo is public, so backups are always encrypted.
+# Until both are set the job skips itself. Restoring is described in SETUP.md ("Backups").
+name: Nightly backup
+on:
+  schedule:
+    - cron: "17 9 * * *" # 09:17 UTC every day (1:17 AM Pacific)
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      PG_MAJOR: "17"
+    steps:
+      - name: Check the secrets are set
+        id: ready
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::notice::Backups are off: add the SUPABASE_DB_URL and BACKUP_PASSPHRASE repository secrets to turn them on."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install pg_dump ${{ env.PG_MAJOR }}
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-$PG_MAJOR"
+      - name: Dump and encrypt
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          PGDUMP="/usr/lib/postgresql/$PG_MAJOR/bin/pg_dump"
+          NAME="fridaylooks-$(date -u +%Y-%m-%d)"
+          "$PGDUMP" "$DB_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=auth --schema=storage --file="$NAME.dump"
+          "/usr/lib/postgresql/$PG_MAJOR/bin/pg_restore" --list "$NAME.dump" | grep -c "TABLE DATA" | xargs -I{} echo "Tables with data: {}"
+          printf '%s' "$PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "$NAME.dump.gpg" "$NAME.dump"
+          rm "$NAME.dump"
+          ls -l "$NAME.dump.gpg"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+      - name: Keep for 30 days
+        if: steps.ready.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
