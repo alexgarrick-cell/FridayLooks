@@ -695,6 +695,31 @@ body.camon{overflow:hidden}
 .gs-dot{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line)}
 .gs li.ok .gs-dot{background:var(--lime);border-color:transparent;color:var(--on-lime)}
 .gs li.ok b{text-decoration:line-through;color:var(--mut)}
+/* Profile, Instagram-style: photo + stats, one row of buttons, icon tabs, edge-to-edge grid */
+.phead{display:flex;align-items:center;gap:20px}
+.av.xl{width:88px;height:88px;font-size:34px}
+.pmain{flex:1;min-width:0}
+.pmain h1{font-size:19px;line-height:1.2;margin:0 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pstats{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;max-width:300px}
+.pstats span{display:flex;flex-direction:column;font-size:13px;color:var(--mut);line-height:1.25}
+.pstats b{font-size:17px;color:var(--ink);font-weight:700}
+.phandle{font-size:14px;margin-top:10px}
+.pbio{margin-top:4px;font-size:14px}
+.pact{display:flex;gap:8px;margin-top:14px}
+.pact .btn{flex:1;min-height:34px;border-radius:10px;background:var(--fl-surface-2);border-color:transparent;font-size:14px;padding:0 10px}
+.pact .btn.sq{flex:0 0 40px;padding:0}
+.pact .btn.sq svg{stroke-width:3.2}
+.pact .btn.lime{background:var(--lime);color:var(--on-lime)}
+.pact .static{cursor:default}
+.ptabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:18px -16px 0;border-bottom:1px solid var(--line)}
+.ptabs.solo{border-bottom:0;margin-top:8px}
+.ptabs button{background:none;border:0;padding:12px 0 10px;color:var(--mut);cursor:pointer;display:flex;justify-content:center;border-bottom:2px solid transparent;margin-bottom:-1px}
+.ptabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin:2px -16px 0}
+.pgrid .tile{border-radius:0;aspect-ratio:3/4}
+.pgrid .aud{position:absolute;top:6px;right:6px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.pgrid .aud svg{width:16px;height:16px;stroke-width:2}
+@media(min-width:900px){.ptabs{margin-left:0;margin-right:0}.pgrid{margin:4px 0 0;gap:4px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.pgrid .tile{border-radius:6px}.pact{max-width:520px}}
 </style>
 </body>
 </html>

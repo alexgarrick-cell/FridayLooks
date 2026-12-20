@@ -83,6 +83,8 @@ const P = {
   check:'M5 12.5l4.5 4.5L19 7.5',
   trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  more:'M5 12h.01M12 12h.01M19 12h.01',
+  grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-2 1.2L14.8 21h-4l-.3-2.4a7 7 0 0 1-2-1.2l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-2.4L4.6 9.9l2-3.4 1.9.7a7 7 0 0 1 2-1.2L10.8 3h4l.3 2.4a7 7 0 0 1 2 1.2l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 2.4z',
   cal:'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
   eye:'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
@@ -111,7 +113,7 @@ let S, ui = freshUi();
 const imgCache = new Map();
 function freshUi() {
   return {closetTab:'items', cq:'', ccat:'', cbrand:'', ccolor:'', csort:'recent', showArch:false, period:'all', brandMode:'wears',
-    dfilter:'All', dq:'', ptab:'outfits', paud:'all', viewAs:'me', calMonth:null, calDay:null, showTags:true, fitAs:'me',
+    dfilter:'All', dq:'', ptab:'outfits', viewAs:'me', calMonth:null, calDay:null, showTags:true, fitAs:'me',
     draft:null, haul:[], haulForm:{}, haulEdit:null, pq:''};
 }
 function save() {
@@ -1220,32 +1222,36 @@ V.profile = () => {
 V.user = ({id}) => id === ME ? V.profile() : (S.users.some(u => u.id === id) ? profileHtml(id, ME) : notFound());
 function profileHtml(uid0, viewer) {
   const u = user(uid0), own = viewer === uid0, isMeProfile = uid0 === ME;
-  const posts = S.posts.filter(p => p.authorId === uid0 && canViewOutfit(viewer, p) && (!own || ui.paud === 'all' || p.audience === ui.paud)).sort((a, b) => b.at.localeCompare(a.at));
+  const posts = S.posts.filter(p => p.authorId === uid0 && canViewOutfit(viewer, p)).sort((a, b) => b.at.localeCompare(a.at));
   const fcount = friendIds(uid0).length;
-  const showFriends = own || (u.showFriends && (viewer !== ANON || u.showFriends));
+  const showFriends = own || u.showFriends;
   const f = friendship(ME, uid0);
+  if (isMeProfile && own && CLOUD && !ui.inviteCode && !ui.inviteAsk) { ui.inviteAsk = true; myInvite().catch(() => { ui.inviteAsk = false; }); }
   let action = '';
-  if (isMeProfile && own) action = `<button class="btn sm" data-act="edit-profile">${ic('edit', 'sm')}Edit profile</button><a class="btn sm" href="#settings">${ic('gear', 'sm')}Settings</a>`;
+  if (isMeProfile && own) action = `<button class="btn sm" data-act="edit-profile">Edit profile</button><button class="btn sm" data-act="invite-share">Share profile</button><button class="btn sm sq" data-act="profile-more" aria-label="More options">${ic('more', 'sm')}</button>`;
   else if (!isMeProfile) {
     if (!f) action = u.allowRequests ? `<button class="btn sm lime" data-act="add-friend" data-id="${uid0}">${ic('plus', 'sm')}Add friend</button>` : `<span class="small mut">Not accepting requests</span>`;
     else if (f.status === 'pending' && f.a === ME) action = `<button class="btn sm" data-act="cancel-req" data-id="${f.id}">Requested · Cancel</button>`;
     else if (f.status === 'pending') action = `<button class="btn sm lime" data-act="accept" data-id="${f.id}">Accept request</button><button class="btn sm" data-act="decline" data-id="${f.id}">Decline</button>`;
-    else if (f.status === 'accepted') action = `<span class="pill">${ic('check')}Friends</span><button class="btn sm ghost" data-act="unfriend" data-id="${uid0}">Remove friend</button>`;
+    else if (f.status === 'accepted') action = `<span class="btn sm static">${ic('check', 'sm')}Friends</span><button class="btn sm" data-act="unfriend" data-id="${uid0}">Remove friend</button>`;
   }
-  const showW = own || u.shareWear, showO = own || u.shareOwned;
-  const bw = showW ? brandRank(uid0, 'wears', 'all', own ? uid0 : viewer) : null, bo = showO ? brandRank(uid0, 'owned', 'all', own ? uid0 : viewer) : null;
-  const bcard = (title, r, on) => `<div class="bc"><h3><span>${title}</span>${own ? `<span>${on ? 'On profile' : 'Only you'}</span>` : ''}</h3>${r && r.rows.length ? `<ol>${r.rows.slice(0, 3).map(x => `<li>${esc(x.brand)}</li>`).join('')}</ol>` : '<p class="small mut" style="margin-top:6px">Nothing shared yet.</p>'}</div>`;
-  const tabs = own ? [['outfits','Outfits'],['calendar','Calendar'],['saved','Saved']] : [['outfits','Outfits']];
+  // Your own brand stats live in Closet > Insights. Here they only show as other people see them.
+  const showW = !own && u.shareWear, showO = !own && u.shareOwned;
+  const bw = showW ? brandRank(uid0, 'wears', 'all', viewer) : null, bo = showO ? brandRank(uid0, 'owned', 'all', viewer) : null;
+  const bcard = (title, r) => `<div class="bc"><h3><span>${title}</span></h3>${r && r.rows.length ? `<ol>${r.rows.slice(0, 3).map(x => `<li>${esc(x.brand)}</li>`).join('')}</ol>` : '<p class="small mut" style="margin-top:6px">Nothing shared yet.</p>'}</div>`;
+  const tabs = own ? [['outfits','Outfits','grid'],['calendar','Calendar','cal'],['saved','Saved','save']] : [];
   const tab = own ? ui.ptab : 'outfits';
-  return `<div class="prof">${av(u, 'lg')}<div><h1 style="font-size:28px">${esc(u.name)}</h1><p class="mut">@${esc(u.handle)}</p>${u.bio ? `<p style="margin-top:6px">${esc(u.bio)}</p>` : ''}</div></div>
-  <p class="small mut" style="margin-top:12px">${plural(S.posts.filter(p => p.authorId === uid0 && canViewOutfit(viewer, p)).length, 'fit')}${own ? ' logged' : ' shared'}${showFriends && (own || u.showFriends) ? ` · ${plural(fcount, 'friend')}` : ''}</p>
-  <div class="row" style="margin-top:12px">${action}</div>
-  ${isMeProfile && own && ui.viewAs === 'me' ? `<div style="margin-top:14px"><p class="small" style="font-weight:600;margin-bottom:6px">View your profile as</p><div class="seg" role="group" aria-label="View profile as"><button data-act="view-as" data-v="me" aria-pressed="true">Just me</button><button data-act="view-as" data-v="friend" aria-pressed="false">A friend</button><button data-act="view-as" data-v="public" aria-pressed="false">Public</button></div></div>` : ''}
-  ${showW || showO ? `<div class="brandcards">${showW ? bcard('Most worn', bw, u.shareWear) : ''}${showO ? bcard('Most owned', bo, u.shareOwned) : ''}</div>${own && isMeProfile && ui.viewAs === 'me' ? '<p class="xs mut" style="margin-top:6px">Change what others see in Closet → Insights.</p>' : ''}` : ''}
-  ${tabs.length > 1 ? `<div class="seg" role="group" aria-label="Profile section" style="margin-top:20px">${tabs.map(([k, l]) => `<button data-act="ptab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>` : '<div style="margin-top:20px"></div>'}
-  ${tab === 'outfits' ? `${own ? `<div class="chips" style="margin-top:12px" role="group" aria-label="Filter by audience">${[['all','All'],['public','Everyone'],['friends','Friends only'],['private','Just me']].map(([k, l]) => `<button class="chip" data-act="paud" data-v="${k}" aria-pressed="${ui.paud === k}">${l}</button>`).join('')}</div>` : ''}
-    ${posts.length ? `<div class="grid g3" style="margin-top:10px">${posts.map(p => `<a class="tile" href="#fit-${p.id}" aria-label="Fit from ${fmtDay(p.date)}">${postImg(p)}<div class="cap"><span class="pill">${fmtDay(p.date)}</span>${own ? `<span class="pill">${ic(AUD[p.audience].icon)}${AUD[p.audience].label}</span>` : ''}</div></a>`).join('')}</div>`
-      : `<div class="empty" style="margin-top:12px"><h3>${own ? 'No fits here' : 'No shared fits'}</h3><p>${own ? (ui.paud === 'all' ? 'Post your first fit check to start your diary.' : 'No fits with this audience.') : areFriends(ME, uid0) ? 'They haven\u2019t shared anything yet.' : 'Become friends to see fits they share with friends.'}</p></div>`}`
+  const stat = (n, l) => `<span><b>${n}</b>${l}</span>`;
+  const stats = [stat(posts.length, posts.length === 1 ? 'fit' : 'fits'), showFriends ? stat(fcount, fcount === 1 ? 'friend' : 'friends') : '', own ? stat(activeItems(uid0).length, activeItems(uid0).length === 1 ? 'item' : 'items') : ''].join('');
+  // Fits go to Friends only by default, so a tile only gets an icon when it's set wider or narrower than that.
+  const audMark = p => own && p.audience !== 'friends' ? `<span class="aud" title="${AUD[p.audience].label}">${ic(AUD[p.audience].icon)}</span>` : '';
+  return `<div class="ph2"><div class="phead">${av(u, 'xl')}<div class="pmain"><h1>${esc(u.name)}</h1><div class="pstats">${stats}</div></div></div>
+  <p class="phandle mut">@${esc(u.handle)}</p>${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
+  ${action ? `<div class="pact">${action}</div>` : ''}
+  ${showW || showO ? `<div class="brandcards">${showW ? bcard('Most worn', bw) : ''}${showO ? bcard('Most owned', bo) : ''}</div>` : ''}</div>
+  ${tabs.length ? `<div class="ptabs" role="tablist" aria-label="Profile section">${tabs.map(([k, l, i]) => `<button role="tab" data-act="ptab" data-v="${k}" aria-selected="${tab === k}" aria-label="${l}">${ic(i)}</button>`).join('')}</div>` : '<div class="ptabs solo"></div>'}
+  ${tab === 'outfits' ? (posts.length ? `<div class="pgrid">${posts.map(p => `<a class="tile" href="#fit-${p.id}" aria-label="Fit from ${fmtDay(p.date)}${own ? ', ' + AUD[p.audience].label : ''}">${postImg(p)}${audMark(p)}</a>`).join('')}</div>`
+      : `<div class="empty" style="margin-top:12px"><h3>${own ? 'No fits yet' : 'No shared fits'}</h3><p>${own ? 'Post your first fit check to start your diary.' : areFriends(ME, uid0) ? 'They haven\u2019t shared anything yet.' : 'Become friends to see fits they share with friends.'}</p></div>`)
     : tab === 'calendar' ? calendarHtml() : savedHtml()}`;
 }
 function calendarHtml() {
@@ -1751,7 +1757,16 @@ A.dfilter = el => { ui.dfilter = el.dataset.v; render(); };
 A['clear-discover'] = () => { ui.dq = ''; ui.dfilter = 'All'; render(); };
 A['view-as'] = el => { ui.viewAs = el.dataset.v; render(); };
 A.ptab = el => { ui.ptab = el.dataset.v; render(); };
-A.paud = el => { ui.paud = el.dataset.v; render(); };
+A['profile-more'] = () => {
+  const row = (act, v, icon, t, sub) => `<button class="li" data-act="${act}" ${v ? `data-v="${v}"` : ''} style="width:100%;text-align:left;background:none;border:0"><span class="th"><div class="ph">${ic(icon)}</div></span><span class="tx"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+  sheet({title:'Profile', small:true, body:`<div class="list">
+    ${row('more-go', 'settings', 'gear', 'Settings', 'Default audience, notifications, account')}
+    ${row('more-go', 'insights', 'spark', 'Insights', 'Your top brands and what others see')}
+    ${row('more-view', 'friend', 'eye', 'View as a friend', '')}
+    ${row('more-view', 'public', 'globe', 'View as public', 'Someone who isn\u2019t your friend')}</div>`});
+};
+A['more-go'] = el => { closeSheet(true); go('#' + el.dataset.v); };
+A['more-view'] = el => { closeSheet(true); ui.viewAs = el.dataset.v; render(); window.scrollTo(0, 0); };
 A.cal = el => { const b = ui.calMonth ? parseYmd(ui.calMonth) : new Date(); b.setDate(1); b.setMonth(b.getMonth() + Number(el.dataset.v)); ui.calMonth = ymd(b); ui.calDay = null; render(); };
 A['cal-day'] = el => { ui.calDay = el.dataset.v; render(); };
 A['inspo-del'] = el => { S.inspo = S.inspo.filter(x => x.id !== el.dataset.id); save(); render(); };
