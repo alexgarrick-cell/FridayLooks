@@ -81,7 +81,7 @@ async function load() {
     // The sign-up trigger normally creates this; make one if it is missing.
     const base = (user.email || 'me').split('@')[0].toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 14).padEnd(3, 'x');
     const mine = {id: me, name: (user.user_metadata?.name || base).slice(0, 30), handle: base + Math.floor(1000 + Math.random() * 9000), bio: '', color: '#F2CC6B',
-      defaultAudience: 'private', shareWear: false, shareOwned: false, showFriends: true, allowRequests: true, reminderOn: false, reminderTime: '08:00',
+      defaultAudience: 'friends', shareWear: false, shareOwned: false, showFriends: true, allowRequests: true, reminderOn: false, reminderTime: '08:00',
       aiSuggest: true, productLookup: true, onboarded: false};
     const {error} = await sb.from('profiles').insert({id: me, data: mine});
     if (error) throw error;
