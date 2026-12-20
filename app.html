@@ -349,6 +349,7 @@ body.busy,body.busy *{cursor:progress}
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="fileUp" accept="image/*" hidden>
 <input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fileMany" accept="image/*" multiple hidden>
 <datalist id="brandlist"></datalist>
 <script src="js/feel.js"></script>
 <script src="js/config.js"></script>
@@ -637,6 +638,43 @@ body.camon{overflow:hidden}
 @media (prefers-reduced-motion: reduce){.cam,.cam.out,.posted-pic.in,.cam-flash,.ainudge-dot{animation:none}.cam-freeze img{transition:none}}
 .sugname{all:unset;cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 30%,transparent);text-underline-offset:3px}
 .todaycard .done a{display:block}
+
+/* camera roll import, invites, get started */
+.impstart>.row>.i{width:28px;height:28px;flex:none;margin-top:2px}
+.impbar{height:6px}.impbar span{display:block;height:100%;animation:none;transition:width .4s}
+.impstrip{gap:8px}
+.impph{position:relative;flex:none;width:72px;height:90px;border-radius:12px;overflow:hidden;background:var(--soft);display:block}
+.impph img{width:100%;height:100%;object-fit:cover}
+.impph.wait img{opacity:.45}.impph.wait::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);background-size:200% 100%;animation:impshine 1.4s linear infinite}
+@keyframes impshine{from{background-position:200% 0}to{background-position:-200% 0}}
+.impph span{position:absolute;right:4px;bottom:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:rgba(23,23,20,.75);color:#fff}
+.impph span:empty{display:none}.impph span .i{width:12px;height:12px}
+.impph.none img{opacity:.4;filter:grayscale(1)}
+.impgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.impc{position:relative;display:grid;grid-template-rows:auto 1fr;border-radius:14px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.impc-pic{all:unset;cursor:pointer;position:relative;display:block;aspect-ratio:1;background:var(--soft)}
+.impc-pic img,.impc-pic .ph{width:100%;height:100%;object-fit:cover;display:grid;place-items:center}
+.impc-pic:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.impc-tick{position:absolute;left:8px;top:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--lime);color:var(--on-lime)}
+.impc-txt{display:grid;gap:2px;padding:8px 36px 10px 10px;font-size:14px}
+.impc>.ib{position:absolute;right:4px;bottom:6px}
+.impc.off .impc-pic img,.impc.off .impc-pic .ph{opacity:.35;filter:grayscale(1)}
+.impc.off .impc-tick{background:rgba(23,23,20,.7)}
+.impc.off .impc-txt b{text-decoration:line-through;color:var(--mut)}
+.impbar-foot{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.25)}
+@media(min-width:900px){.impbar-foot{bottom:16px}}
+.invite{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.invite>.i{width:26px;height:26px;flex:none}
+.invite.big{margin-top:6px}
+.invban{align-items:center}.invban .av{flex:none}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all}
+.gs{margin-top:14px}
+.gs ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}
+.gs li a{display:flex;gap:12px;align-items:center;padding:8px 0;text-decoration:none;color:inherit}
+.gs li span:last-child{display:grid}.gs small{font-size:13px}
+.gs-dot{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line)}
+.gs li.ok .gs-dot{background:var(--lime);border-color:transparent;color:var(--on-lime)}
+.gs li.ok b{text-decoration:line-through;color:var(--mut)}
 </style>
 </body>
 </html>

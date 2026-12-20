@@ -4,6 +4,7 @@
 //   {action: "detect", image, width, height, closet, postId?}  finds clothing in a fit photo
 //        postId: the answer is saved for that fit (table fit_scans), so asking again later for the
 //        same fit, for example after the app was closed mid-scan, returns it without a new scan
+//        import: true for an old photo picked from the camera roll (counted as an import, not a fit scan)
 //   {action: "item", image, width, height, closet}    reads a photo of one piece, to add it to the closet
 //   {action: "outfits", closet, days, count, week?, avoid?}  builds outfits from the closet
 //        week: false skips the week plan (Today's fit); avoid: outfits (lists of item ids) not to repeat
@@ -14,12 +15,14 @@
 //   {action: "delete_account"}                        deletes the caller's account, data and photos (and cancels Pro)
 //
 // Plans: item photos count toward the daily AI limit but not the fit scans. Fit scans (detect) are limited to FREE_SCANS_PER_DAY (default 3) on the free plan and
-// unlimited on Pro. One outfit a day (Today's fit: count 1, week false) is free; other outfit
+// unlimited on Pro. Camera roll imports (detect with import: true) have their own count: FREE_IMPORTS
+// photos in total on the free plan (default 60), no total on Pro, and IMPORTS_PER_DAY (default 200) for everyone. One outfit a day (Today's fit: count 1, week false) is free; other outfit
 // features are Pro. Until STRIPE_SECRET_KEY is set, everyone has Pro (early access).
 //
 // Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY.
 // Optional: AI_DAILY_LIMIT (all AI calls per person per day on the free plan, default 40),
-// AI_PRO_DAILY_LIMIT (fair-use cap on Pro, default 150), FREE_SCANS_PER_DAY (default 3).
+// AI_PRO_DAILY_LIMIT (fair-use cap on Pro, default 150), FREE_SCANS_PER_DAY (default 3),
+// FREE_IMPORTS (default 60), IMPORTS_PER_DAY (default 200).
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
@@ -163,7 +166,8 @@ Rules:
 - confidence: "likely" when the item is clear and, for matches, the closet entry fits well; otherwise "possible".
 - At most 8 items. Most outfits have 2 to 5.
 - alt: one plain sentence about the clothes, for screen readers. Do not describe the person's body, face, age or gender.
-- styles: zero to two of the allowed style words that fit the outfit.
+- styles: zero to two of the allowed style words that fit the outfit.${body.import ? `
+- This is an older photo from the person's camera roll, so it may not be an outfit photo at all. If nobody is wearing clothes you can make out (food, a view, a screenshot), return no items and an empty styles list. If several people are in it, list only what the main person wears: the most central and complete one.` : ""}
 
 The person's closet:
 ${closet.length ? closetText(closet) : "(empty: nothing to match yet)"}`;
@@ -448,6 +452,18 @@ async function planOf(db: any, uid: string) {
   const { data } = await db.from("subscriptions").select("status,comped").eq("user_id", uid).maybeSingle();
   return !!data && (!!data.comped || LIVE.includes(data.status));
 }
+// Camera roll imports: counted on their own (table ai_usage, column imports, see 20261226000000_import_invites.sql).
+// Falls back to counting a normal fit scan if that database update isn't in yet.
+const freeImports = () => Number(Deno.env.get("FREE_IMPORTS")) || 60;
+async function takeImport(db: any, supa: any, uid: string, pro: boolean) {
+  const total = pro ? null : freeImports(), day = Number(Deno.env.get("IMPORTS_PER_DAY")) || 200;
+  const { data, error } = await db.rpc("fl_ai_import", { uid, total_limit: total, day_limit: day });
+  if (error) {
+    console.warn("fl_ai_import", error.message);
+    return { ...(await take(db, supa, uid, true, pro)), importsLeft: null };
+  }
+  return { ok: data.ok, why: data.why, importsLeft: total === null ? null : Math.max(0, total - data.used - (data.ok ? 1 : 0)), importLimit: total, scansLeft: null, scanLimit: null };
+}
 const PRO_ONLY = (body: any) => ["plan", "pack", "style", "pairs"].includes(body.action) || (body.action === "outfits" && !(Number(body.count) === 1 && body.week === false));
 // Counts the call. Falls back to the first version's counter if the Pro database update isn't in yet.
 async function take(db: any, supa: any, uid: string, scan: boolean, pro: boolean) {
@@ -534,14 +550,17 @@ Deno.serve(async (req) => {
     }
     const pro = await planOf(db, user.id);
     if (!pro && PRO_ONLY(body)) return reply({ error: "This is part of Friday Looks Pro.", code: "pro" }, 402);
-    const use = await take(db, supa, user.id, body.action === "detect", pro);
+    const imp = body.action === "detect" && body.import === true;
+    const use: any = imp ? await takeImport(db, supa, user.id, pro) : await take(db, supa, user.id, body.action === "detect", pro);
+    if (!use.ok && use.why === "imports") return reply({ error: `You've imported ${use.importLimit} photos, the most the free plan includes. Pro imports as many as you like, or tag these fits by tapping the photo.`, code: "imports" }, 429);
+    if (!use.ok && use.why === "imports_daily") return reply({ error: "That's a lot of photos for one day. Import the rest tomorrow.", code: "imports_daily" }, 429);
     if (!use.ok && use.why === "scans") return reply({ error: `You've used today's ${use.scanLimit} free fit scans. Pro has unlimited scans, or tag this fit by tapping the photo.`, code: "scans" }, 429);
     if (!use.ok) return reply({ error: "You've reached today's AI limit. It resets tomorrow.", code: "daily" }, 429);
     const client = new Anthropic({ apiKey: key, baseURL: Deno.env.get("ANTHROPIC_BASE_URL") || undefined });
     if (sid) {
       await markScan(db, user.id, sid, null).catch(() => {});
       const job = run(client, body).then(async (out) => {
-        const res = { ...out, usage: { scansLeft: use.scansLeft } };
+        const res = { ...out, usage: imp ? { importsLeft: use.importsLeft } : { scansLeft: use.scansLeft } };
         await markScan(db, user.id, sid, res).catch(() => {});
         return res;
       }, async (e) => { await dropScan(db, user.id, sid).catch(() => {}); throw e; });
