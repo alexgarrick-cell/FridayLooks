@@ -1,11 +1,12 @@
-/* Friday Looks back office.
-   Waitlist and Brand leads show real signups from Supabase once an admin signs in
-   (see supabase/migrations/20261224000000_admin_signups.sql). Everything else, and
-   those two pages when signed out, is generated demo data plus anything this
-   browser's own forms saved to localStorage ('fl-signups', see js/waitlist.js).
-   Admin decisions (lead status, campaign pause, moderation) are kept in
-   localStorage under 'fl-admin' so the demo remembers them.
-   Sections: helpers · mock data · state · charts · views · actions · router */
+/* Friday Looks back office (admin.html, served at /admin).
+   Locked: nothing is drawn until the person is signed in to the app on this site AND listed
+   in the `admins` table (fl_is_admin). Anyone else gets the site's 404 page. The data itself is
+   only readable through admin-only database functions, so the page's code holds no secrets.
+   Real data: fl_admin_signups (waitlist, brand leads) and fl_admin_stats (accounts, app activity,
+   Pro), see supabase/migrations/20261224000000_admin_signups.sql and 20261229000000_admin_stats.sql.
+   Demo stats: a switch on every page ('fl-admin-demo' in localStorage) swaps in seeded made-up
+   data. Demo-mode edits (lead status, campaign pause, moderation) live in localStorage 'fl-admin'.
+   Sections: helpers · mock data · live data · state · charts · views · actions · router */
 (() => {
 'use strict';
 
@@ -36,7 +37,10 @@ const ICONS = {
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   dl:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
-  x:'<path d="M6 6l12 12M18 6 6 18"/>'
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  warn:'<path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -125,46 +129,88 @@ const REPORTS0 = [
   {id:'r5', img:'theo1', handle:'theo.film', caption:'Black on black on film', reason:'Other', note:'"Too dark." Probably not a rule break.', by:'jordan.k', at:ago(3)}
 ];
 
-/* ---------- real signups (Supabase) ---------- */
+/* ---------- mock app accounts and activity (for Demo stats) ---------- */
+// Same shape as fl_admin_stats() returns, so the Users and App stats pages draw both the same way.
+const MOCK_STATS = (() => {
+  const N_DAYS = 90, users = [], PROV = [[['email'], .55], [['google'], .25], [['apple'], .14], [['email', 'google'], .06]];
+  const pickW = list => { let r = R(), a = 0; for (const [v, w] of list) { a += w; if (r < a) return v; } return list[0][0]; };
+  const daily = Array.from({length:N_DAYS}, (_, i) => ({d:ago(N_DAYS - 1 - i).toISOString().slice(0, 10), users:0, posts:0, items:0, reactions:0, comments:0, ai:0, active:0}));
+  for (let i = 0; i < N_DAYS; i++) {
+    const d = N_DAYS - 1 - i, n = Math.max(0, Math.round(3 + i * .32 + Math.max(0, 30 - Math.abs(d - 12) * 7) + (R() - .5) * 6));
+    daily[i].users = n;
+    for (let k = 0; k < n; k++) {
+      const f = pick(FIRST), l = pick(LAST), created = new Date(+ago(d) + R() * DAY * .95), age = Math.max(1, d);
+      const engaged = R(), items = engaged < .18 ? 0 : Math.round(4 + engaged * 46 + R() * 10), posts = items === 0 || engaged < .32 ? 0 : Math.round(engaged * Math.min(age, 40) * .45);
+      const lastActive = engaged < .2 ? created : new Date(+TODAY - Math.floor(R() * Math.min(age, engaged > .6 ? 4 : 25)) * DAY + R() * DAY);
+      const r = R(), sub = r < .055 ? ['active', R() < .62 ? 'year' : 'month'] : r < .07 ? ['trialing', 'month'] : r < .078 ? ['canceled', 'month'] : [null, null];
+      users.push({id:'m' + users.length, email:mkEmail(f, l), name:`${f} ${l}`, handle:`${f}.${l}`.toLowerCase().slice(0, 18) + (R() < .4 ? Math.floor(R() * 90 + 10) : ''),
+        created_at:created.toISOString(), last_sign_in_at:lastActive.toISOString(), last_active:lastActive.toISOString(), confirmed:R() < .91, providers:pickW(PROV),
+        items, posts, friends:posts ? Math.round(R() * 14) : Math.round(R() * 3), ai_calls_30d:items ? Math.round(R() * 60) : 0, scans_30d:posts ? Math.round(R() * 20) : 0,
+        sub_status:sub[0], sub_plan:sub[1], comped:R() < .006, reward:R() < .04, invited_by:R() < .14 ? pick(FIRST).toLowerCase() + '.' + pick(LAST).toLowerCase() : null, is_admin:false});
+    }
+  }
+  users.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  let alive = 0;
+  daily.forEach((x, i) => {
+    alive += x.users; const act = Math.round(alive * (.22 + R() * .05));
+    Object.assign(x, {active:act, posts:Math.round(act * (.3 + R() * .1)), items:Math.round(act * (.5 + R() * .3) + x.users * 6), reactions:Math.round(act * (1.6 + R() * .6)), comments:Math.round(act * (.3 + R() * .15)), ai:Math.round(act * (1.4 + R() * .5))});
+  });
+  const t = (k, f = x => x[k]) => sum(users, f), live = u => ['active', 'trialing', 'past_due'].includes(u.sub_status), posts = t('posts');
+  const subs = {}; users.forEach(u => { if (u.sub_status) subs[u.sub_status] = (subs[u.sub_status] || 0) + 1; });
+  return {demo:true, generated_at:new Date().toISOString(), users, daily, totals:{
+    users:users.length, items:t('items'), posts, posts_public:Math.round(posts * .21), posts_friends:Math.round(posts * .66), posts_private:posts - Math.round(posts * .21) - Math.round(posts * .66),
+    tags:Math.round(posts * 2.7), reactions:sum(daily, d => d.reactions), comments:sum(daily, d => d.comments), friendships:Math.round(t('friends') / 2), friend_requests:Math.round(users.length * .08),
+    invites_used:Math.round(users.length * .14), referrals:Math.round(users.length * .14), referrals_rewarded:Math.round(users.length * .09), push_devices:Math.round(users.length * .36),
+    ai_calls_today:daily.at(-1).ai, ai_calls_30d:sum(daily.slice(-30), d => d.ai), scans_30d:t('scans_30d'), subs,
+    subs_year:users.filter(u => live(u) && u.sub_plan === 'year').length, subs_month:users.filter(u => live(u) && u.sub_plan === 'month').length, comped:users.filter(u => u.comped).length}};
+})();
+
+/* ---------- live data (Supabase) ---------- */
 const CFG = window.FL_CONFIG || {};
-const sbc = CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true, flowType:'pkce'}}) : null;
-// auth: 'off' (no backend) · 'checking' · 'out' · 'notadmin' · 'in' · 'error'
-const LIVE = {auth:sbc ? 'checking' : 'off', email:'', err:'', waitlist:[], leads:[], providers:[]};
-// Apple and Google sign-in, shown once they're turned on in Supabase. Admin rights follow the account
-// (its user id), so they work with any sign-in method connected to it in the app's Settings.
-if (sbc) fetch(CFG.supabaseUrl + '/auth/v1/settings', {headers:{apikey:CFG.supabaseAnonKey}}).then(r => r.json())
-  .then(j => { LIVE.providers = ['apple', 'google'].filter(p => j.external?.[p]); if (LIVE.auth === 'out') render(); }).catch(() => {});
-const real = () => LIVE.auth === 'in';
+const sbc = CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, flowType:'pkce'}}) : null;
+// Sign in happens in the app (same site, same saved session). Anyone who isn't a signed-in admin gets the site's 404 page.
+const LIVE = {email:'', waitlist:[], leads:[], stats:null, statsErr:'', signupsErr:''};
+// Demo stats: one switch for every page, remembered in this browser. Off = real data only.
+const DKEY = 'fl-admin-demo';
+let DEMO = (() => { try { return localStorage.getItem(DKEY) === '1'; } catch { return false; } })();
+const real = () => !DEMO;
+const stats = () => DEMO ? MOCK_STATS : LIVE.stats;
 function fromRows(rows) {
   LIVE.waitlist = rows.filter(r => r.form !== 'brand').map(r => ({email:r.email, source:(r.data && (r.data.source || r.data.page)) || 'Site', at:r.created_at, real:true}));
   LIVE.leads = rows.filter(r => r.form === 'brand').map(r => { const d = r.data || {}; return {id:'s' + r.id, sid:r.id, brand:d.brand || '(no name)', name:d.name || '', email:r.email, website:d.website || '', interest:[].concat(d.interest || []), message:d.message || '', at:new Date(r.created_at), status:r.status || 'new', real:true}; });
 }
+async function notFound() {
+  let html = '<!DOCTYPE html><title>Page not found</title><h1>404</h1><p>This page doesn\u2019t exist.</p>';
+  try { const r = await fetch('404.html', {cache:'no-store'}); if (r.ok) html = await r.text(); } catch {}
+  document.open(); document.write(html); document.close();
+}
+async function gate() {
+  if (!sbc) return false;
+  try {
+    const {data:{session}} = await sbc.auth.getSession();
+    if (!session) return false;
+    const {data, error} = await sbc.rpc('fl_is_admin');
+    if (error || data !== true) return false;
+    LIVE.email = session.user.email || '';
+    return true;
+  } catch { return false; }
+}
 async function loadLive() {
-  if (!sbc) return;
-  const {data:{session}} = await sbc.auth.getSession();
-  if (/[?&](code|error_description)=/.test(location.search)) {
-    const err = new URLSearchParams(location.search).get('error_description');
-    history.replaceState(null, '', location.pathname + location.hash);
-    if (err) toast(err);
-  }
-  if (!session) { LIVE.auth = 'out'; render(); return; }
-  LIVE.email = session.user.email || '';
-  const {data, error} = await sbc.rpc('fl_admin_signups');
-  if (error) { LIVE.auth = /not an admin/.test(error.message) ? 'notadmin' : 'error'; LIVE.err = error.message; }
-  else { fromRows(data || []); LIVE.auth = 'in'; }
+  const [sg, st] = await Promise.all([sbc.rpc('fl_admin_signups'), sbc.rpc('fl_admin_stats')]);
+  if (sg.error) LIVE.signupsErr = sg.error.message; else fromRows(sg.data || []);
+  if (st.error) LIVE.statsErr = /fl_admin_stats|schema cache|does not exist/i.test(st.error.message) ? 'missing' : st.error.message;
+  else LIVE.stats = st.data;
   render();
 }
 function authBar() {
-  const s = LIVE.auth;
-  if (s === 'off') return `<b>Demo back office.</b> No backend is set up in js/config.js, so everything here is made up.`;
-  if (s === 'checking') return `Checking your sign-in…`;
-  if (s === 'out') return `<span><b>Waitlist and Brand leads are demo data until you sign in.</b> Use your Friday Looks app account (it must be listed as an admin).</span>
-    <form class="row" data-submit="admin-signin" style="margin-top:8px;flex-wrap:wrap;gap:8px"><input class="sr" type="email" name="email" placeholder="Email" autocomplete="email" required aria-label="Email"><input class="sr" type="password" name="password" placeholder="Password" autocomplete="current-password" required aria-label="Password"><button class="btn sm dark" type="submit">Sign in</button>${LIVE.providers.map(p => `<button class="btn sm" type="button" data-act="admin-oauth" data-v="${p}">Sign in with ${p === 'apple' ? 'Apple' : 'Google'}</button>`).join('')}</form>`;
-  const out = `<button class="btn sm" data-act="admin-signout">Sign out</button>`;
-  if (s === 'notadmin') return `<span>Signed in as <b>${esc(LIVE.email)}</b>, but this account isn't an admin, so you're seeing demo data. Add it to the <code>admins</code> table (see supabase/migrations/20261224000000_admin_signups.sql).</span> ${out}`;
-  if (s === 'error') return `<span>Couldn't load real signups: ${esc(LIVE.err)}</span> ${out}`;
-  return `<span><b>Live:</b> Waitlist and Brand leads are real signups (${plural(LIVE.waitlist.length, 'waitlist signup')}, ${plural(LIVE.leads.length, 'brand lead')}). Campaigns, affiliate, Premium and moderation are still demo data. Signed in as ${esc(LIVE.email)}.</span> ${out}`;
+  const who = `<div class="who"><span>Signed in as <b>${esc(LIVE.email)}</b></span><button class="btn sm" data-act="admin-signout">Sign out</button></div>`;
+  return who + (DEMO ? `<div class="demo">${ic('warn')}<span><b>Demo stats are on.</b> Every number on every page is made up, to show what the back office looks like when it fills in. Turn the switch off to see real data.</span></div>` : '');
 }
+const demoSwitch = () => `<button class="sw" role="switch" aria-checked="${DEMO}" data-act="demo-toggle"><span class="tk" aria-hidden="true"></span>Demo stats</button>`;
+// For pages whose real data needs the stats migration.
+const needStats = () => !DEMO && !LIVE.stats ? `<div class="card"><p class="note">${LIVE.statsErr === 'missing'
+  ? 'Account and app stats need one more database step: run <code>supabase/migrations/20261229000000_admin_stats.sql</code> in the Supabase SQL editor. Until then, turn on Demo stats to preview this page.'
+  : LIVE.statsErr ? `Couldn\u2019t load stats: ${esc(LIVE.statsErr)}` : 'Loading\u2026'}</p></div>` : '';
 
 /* ---------- admin state ---------- */
 const AKEY = 'fl-admin';
@@ -190,7 +236,7 @@ function campStats(c) {
   const status = st || (new Date(c.start) > TODAY ? 'scheduled' : new Date(c.end) < TODAY ? 'ended' : 'active');
   return {...c, spend, impressions, clicks, status};
 }
-const allCamps = () => [...A.newCamps.map(c => ({...c, isNew:true, start:new Date(c.start), end:new Date(c.end)})), ...CAMPS0].map(campStats);
+const allCamps = () => [...A.newCamps.map(c => ({...c, isNew:true, start:new Date(c.start), end:new Date(c.end)})), ...(DEMO ? CAMPS0 : [])].map(campStats);
 const CAMP_STATUS = {active:['Active','good'], paused:['Paused','warn'], scheduled:['Scheduled','mut'], ended:['Ended','mut']};
 const pill = ([label, kind]) => `<span class="pill ${kind}">${label}</span>`;
 
@@ -248,43 +294,146 @@ function onChartLeave(e) {
 }
 const hbars = rows => { const m = Math.max(...rows.map(r => r[1])) || 1; return `<div class="hbars">${rows.map(([l, v, f = fmt$]) => `<div class="hbar"><div class="t"><span>${esc(l)}</span><span>${f(v)}</span></div><div class="tr"><i style="width:${(v / m * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>`; };
 const kpi = (lb, v, d) => `<div class="card kpi"><div class="lb">${lb}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
-const head = (t, p, actions = '') => `<div class="head"><div><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div>${actions ? `<div class="row">${actions}</div>` : ''}</div>`;
+const head = (t, p, actions = '') => `<div class="head"><div><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div><div class="row">${actions}${demoSwitch()}</div></div>`;
 
 const liveDaily = () => Array.from({length:WL_DAYS}, (_, i) => { const date = ago(WL_DAYS - 1 - i), next = +date + DAY; return {date, v:LIVE.waitlist.filter(s => { const t = +new Date(s.at); return t >= +date && t < next; }).length}; });
+// Daily counts from the stats (real or demo): key is users, posts, items, reactions, comments, ai or active.
+const series = (k, n = 30) => (stats()?.daily || []).slice(-n).map(x => ({date:new Date(x.d + 'T00:00'), v:+x[k] || 0}));
+const cumulative = n => { const st = stats(); if (!st) return []; const all = st.daily, before = st.totals.users - sum(all, x => +x.users); let run = before; return all.map(x => ({date:new Date(x.d + 'T00:00'), v:run += +x.users})).slice(-n); };
+const SUB_LIVE = ['active', 'trialing', 'past_due'];
+const isPro = u => SUB_LIVE.includes(u.sub_status) || u.comped || u.reward;
+const paying = u => (u.sub_status === 'active' || u.sub_status === 'past_due') && !u.comped;
+const within = (d, n) => d && new Date(d) > ago(n);
+const deltaTxt = (a, b) => { if (!b) return a ? 'new this week' : 'none in the previous 7 days'; const p = (a - b) / b * 100; return `<b class="${p < 0 ? 'neg' : ''}">${p >= 0 ? '+' : ''}${p.toFixed(0)}%</b> vs previous 7 days`; };
+const mrrOf = users => sum(users.filter(paying), u => u.sub_plan === 'year' ? 29.99 / 12 : 3.99);
+const PROVIDER = {email:'Email and password', google:'Google', apple:'Apple'};
+const SUB_LABEL = {active:['Pro','good'], trialing:['Trial','warn'], past_due:['Card failing','bad'], canceled:['Canceled','mut'], unpaid:['Unpaid','bad'], incomplete:['Checkout not finished','mut'], incomplete_expired:['Checkout expired','mut'], paused:['Paused','mut'], none:['Free','mut']};
+const proPill = u => u.comped ? pill(['Pro (free)', 'good']) : u.sub_status && u.sub_status !== 'none' ? pill(SUB_LABEL[u.sub_status] || [u.sub_status, 'mut']) : u.reward ? pill(['Pro (invites)', 'good']) : '<span class="mut">Free</span>';
+const ago2 = d => { if (!d) return '—'; const n = daysBetween(new Date(new Date(d).setHours(0, 0, 0, 0)), TODAY); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n < 30 ? `${n} days ago` : fmtDY(d); };
+function funnel(steps) {
+  const top = steps[0][1] || 1;
+  return `<div class="fun">${steps.map(([l, v], i) => `<div class="st"><span>${esc(l)}</span><span class="tr"><i style="width:${(v / top * 100).toFixed(1)}%"></i></span><b>${fmtN(v)}<small>${i ? pct(v, top).toFixed(0) + '%' : ''}</small></b></div>`).join('')}</div>`;
+}
 
 /* ---------- views ---------- */
 const V = {};
-const ui = {wlPage:0, wlQ:'', leadF:'open', campF:'all', modF:'open'};
+const ui = {wlPage:0, wlQ:'', leadF:'open', campF:'all', modF:'open', usersQ:'', usersPage:0, usersF:'all'};
 
 V.overview = () => {
-  const wl = allWaitlist(), w7 = wl.filter(s => new Date(s.at) > ago(7)).length, wPrev = wl.filter(s => new Date(s.at) > ago(14) && new Date(s.at) <= ago(7)).length;
-  const camps = allCamps(), ad30 = sum(camps, c => c.spend * Math.min(1, 30 / Math.max(1, daysBetween(c.start, TODAY)))), aff30 = sum(AFF, a => a.sales) * AFF_RATE;
-  const leads = allLeads(), newLeads = leads.filter(l => l.status === 'new').length, openReports = REPORTS0.filter(r => !A.mod[r.id]).length;
+  const wl = allWaitlist(), w7 = wl.filter(s => within(s.at, 7)).length;
+  const leads = allLeads(), newLeads = leads.filter(l => l.status === 'new').length;
+  const st = stats(), users = st?.users || [];
+  const u7 = users.filter(u => within(u.created_at, 7)).length, uPrev = users.filter(u => within(u.created_at, 14) && !within(u.created_at, 7)).length;
+  const act7 = users.filter(u => within(u.last_active, 7)).length;
+  const camps = allCamps(), ad30 = sum(camps, c => c.spend * Math.min(1, 30 / Math.max(1, daysBetween(c.start, TODAY)))), aff30 = DEMO ? sum(AFF, a => a.sales) * AFF_RATE : 0;
+  const mrr = DEMO ? MRR : mrrOf(users), openReports = DEMO ? REPORTS0.filter(r => !A.mod[r.id]).length : 0;
   const ending = camps.filter(c => c.status === 'active' && daysBetween(TODAY, c.end) <= 7);
-  const delta = (a, b) => { const p = b ? (a - b) / b * 100 : 0; return `<b class="${p < 0 ? 'neg' : ''}">${p >= 0 ? '+' : ''}${p.toFixed(0)}%</b> vs previous 7 days`; };
   const activity = [
+    ...users.slice(0, 4).map(u => ['user', `<b>${esc(u.name || u.email)}</b> made an account`, u.created_at]),
     ...wl.slice(0, 3).map(s => ['mail', `<b>${esc(s.email)}</b> joined the waitlist`, s.at]),
     ...leads.slice(0, 2).map(l => ['brief', `<b>${esc(l.brand)}</b> sent a partner inquiry`, l.at]),
-    ...REPORTS0.slice(0, 2).map(r => ['flag', `Post by <b>@${esc(r.handle)}</b> reported: ${esc(r.reason.toLowerCase())}`, r.at])
-  ].sort((a, b) => new Date(b[2]) - new Date(a[2])).slice(0, 6);
-  return `${head('Overview', `Last updated ${fmtDY(TODAY)}`)}
+    ...(DEMO ? REPORTS0.slice(0, 2).map(r => ['flag', `Post by <b>@${esc(r.handle)}</b> reported: ${esc(r.reason.toLowerCase())}`, r.at]) : [])
+  ].sort((a, b) => new Date(b[2]) - new Date(a[2])).slice(0, 7);
+  return `${head('Overview', `Updated ${fmtDY(new Date())}`)}
+  ${needStats()}
   <div class="grid k4">
-   ${kpi('Waitlist signups', fmtN(wl.length), `+${fmtN(w7)} this week · ${delta(w7, wPrev)}`)}
-   ${kpi('Premium MRR', fmt$(MRR), `${fmtN(PREM_SUBS.total)} subscribers`)}
-   ${kpi('Ad revenue, 30 days', fmt$(ad30), `${camps.filter(c => c.status === 'active').length} active campaigns`)}
-   ${kpi('Affiliate commission, 30 days', fmt$(aff30), `${(AFF_RATE * 100).toFixed(0)}% of ${fmt$(sum(AFF, a => a.sales))} at ${STORE}`)}
+   ${st ? kpi('App accounts', fmtN(st.totals.users), `+${fmtN(u7)} this week · ${deltaTxt(u7, uPrev)}`) : ''}
+   ${st ? kpi('Active in the last 7 days', fmtN(act7), `${pct(act7, users.length).toFixed(0)}% of accounts`) : ''}
+   ${kpi('Waitlist signups', fmtN(wl.length), `+${fmtN(w7)} this week`)}
+   ${kpi('Pro MRR', fmt$(mrr), DEMO ? `${fmtN(PREM_SUBS.total)} subscribers` : `${plural(users.filter(paying).length, 'paying member')}`)}
   </div>
   <div class="grid c21">
-   <div class="card"><h2>Waitlist signups per day <small>last ${WL_DAYS} days</small></h2>${lineChart(real() ? liveDaily() : waitlistDaily, {label:'Signups'})}</div>
+   <div class="card"><h2>${st ? 'New accounts per day' : 'Waitlist signups per day'} <small>last 30 days</small></h2>${st ? lineChart(series('users'), {label:'New accounts'}) : lineChart((DEMO ? waitlistDaily : liveDaily()).slice(-30), {label:'Signups'})}</div>
    <div class="card"><h2>Needs attention</h2><ul class="feed">
     <li><span class="ico">${ic('brief')}</span><span><a href="#leads">${plural(newLeads, 'new brand lead')}</a><small>Reply within 2 business days</small></span></li>
-    <li><span class="ico">${ic('flag')}</span><span><a href="#moderation">${plural(openReports, 'report')} to review</a><small>Oldest from ${openReports ? fmtD(REPORTS0.filter(r => !A.mod[r.id]).at(-1).at) : '—'}</small></span></li>
+    ${DEMO ? `<li><span class="ico">${ic('flag')}</span><span><a href="#moderation">${plural(openReports, 'report')} to review</a><small>Oldest from ${openReports ? fmtD(REPORTS0.filter(r => !A.mod[r.id]).at(-1).at) : '—'}</small></span></li>` : ''}
+    ${users.filter(u => u.sub_status === 'past_due').length ? `<li><span class="ico">${ic('spark')}</span><span><a href="#premium">${plural(users.filter(u => u.sub_status === 'past_due').length, 'Pro card')} failing</a><small>Stripe is retrying</small></span></li>` : ''}
     ${ending.map(c => `<li><span class="ico">${ic('mega')}</span><span><a href="#campaigns">${esc(c.brand)}: ${esc(c.name)}</a><small>Ends ${fmtD(c.end)}. Ask about renewing.</small></span></li>`).join('')}
    </ul></div>
   </div>
   <div class="grid c11">
-   <div class="card"><h2>Revenue by source <small>last 30 days</small></h2>${hbars([['Sponsored fits and placements', ad30], ['Premium subscriptions', MRR], ['Affiliate commission', aff30]])}</div>
-   <div class="card"><h2>Recent activity</h2><ul class="feed">${activity.map(([i, t, at]) => `<li><span class="ico">${ic(i)}</span><span>${t}<small>${fmtD(at)}</small></span></li>`).join('')}</ul></div>
+   <div class="card"><h2>Revenue by source <small>${DEMO ? 'last 30 days' : 'per month'}</small></h2>${hbars([['Pro subscriptions', mrr], ['Sponsored fits and placements', ad30], ['Affiliate commission', aff30]])}${DEMO ? '' : '<p class="note" style="margin-top:14px">Sponsored fits and shop links are off in the real app, so only Pro can earn money today.</p>'}</div>
+   <div class="card"><h2>Recent activity</h2>${activity.length ? `<ul class="feed">${activity.map(([i, t, at]) => `<li><span class="ico">${ic(i)}</span><span>${t}<small>${ago2(at)}</small></span></li>`).join('')}</ul>` : '<p class="empty">Nothing yet.</p>'}</div>
+  </div>`;
+};
+
+V.users = () => {
+  const st = stats(); if (!st) return head('Users', 'Every Friday Looks app account.') + needStats();
+  const all = st.users, n = all.length;
+  const u7 = all.filter(u => within(u.created_at, 7)).length, uPrev = all.filter(u => within(u.created_at, 14) && !within(u.created_at, 7)).length;
+  const act7 = all.filter(u => within(u.last_active, 7)).length, act30 = all.filter(u => within(u.last_active, 30)).length, act1 = all.filter(u => within(u.last_active, 1)).length;
+  const conf = all.filter(u => u.confirmed).length, pro = all.filter(isPro).length;
+  const old = all.filter(u => !within(u.created_at, 7)), back = old.filter(u => within(u.last_active, 7)).length;
+  const closets = all.map(u => u.items).sort((a, b) => a - b), median = closets.length ? closets[Math.floor(closets.length / 2)] : 0;
+  const prov = {}; all.forEach(u => (u.providers?.length ? u.providers : ['email']).forEach(p => prov[p] = (prov[p] || 0) + 1));
+  const F = {all:[`All (${fmtN(n)})`, () => true], new:['New this week', u => within(u.created_at, 7)], pro:['Pro', isPro], quiet:['Quiet 30+ days', u => !within(u.last_active, 30)]};
+  const q = ui.usersQ.trim().toLowerCase();
+  const rows = all.filter(F[ui.usersF][1]).filter(u => !q || [u.email, u.name, u.handle].some(v => String(v || '').toLowerCase().includes(q)));
+  const per = 25, pages = Math.max(1, Math.ceil(rows.length / per)); ui.usersPage = Math.min(ui.usersPage, pages - 1);
+  return `${head('Users', `${plural(n, 'account')} in the app.${st.totals.users > n ? ` Showing the newest ${fmtN(n)}.` : ''}`, `<button class="btn" data-act="users-csv">${ic('dl')}Export CSV</button>`)}
+  <div class="grid k4">
+   ${kpi('Accounts', fmtN(st.totals.users), `+${fmtN(u7)} this week · ${deltaTxt(u7, uPrev)}`)}
+   ${kpi('Active today', fmtN(act1), `${fmtN(act7)} in 7 days · ${fmtN(act30)} in 30 days`)}
+   ${kpi('Came back this week', old.length ? pct(back, old.length).toFixed(0) + '%' : '—', `of ${plural(old.length, 'account')} older than a week`)}
+   ${kpi('Pro', fmtN(pro), `${pct(pro, n).toFixed(1)}% of accounts`)}
+  </div>
+  <div class="grid k4">
+   ${kpi('Email confirmed', pct(conf, n).toFixed(0) + '%', `${fmtN(n - conf)} still unconfirmed`)}
+   ${kpi('Median closet', plural(median, 'item'), `${fmtN(st.totals.items)} items in all`)}
+   ${kpi('Posted a fit', pct(all.filter(u => u.posts).length, n).toFixed(0) + '%', `${fmtN(st.totals.posts)} fits in all`)}
+   ${kpi('Joined from an invite', pct(all.filter(u => u.invited_by).length, n).toFixed(0) + '%', `${fmtN(st.totals.invites_used)} invite links used`)}
+  </div>
+  <div class="grid c11">
+   <div class="card"><h2>New accounts per day <small>last 30 days</small></h2>${lineChart(series('users'), {label:'New accounts'})}</div>
+   <div class="card"><h2>Total accounts <small>last 90 days</small></h2>${lineChart(cumulative(90), {label:'Accounts'})}</div>
+  </div>
+  <div class="grid c11">
+   <div class="card"><h2>How far people get</h2>${funnel([['Made an account', n], ['Confirmed their email', conf], ['Added a closet item', all.filter(u => u.items).length], ['Posted a fit', all.filter(u => u.posts).length], ['Has a friend', all.filter(u => u.friends).length], ['Pro', pro]])}</div>
+   <div class="card"><h2>How they sign in</h2>${hbars(Object.entries(prov).sort((a, b) => b[1] - a[1]).map(([k, v]) => [PROVIDER[k] || k, v, fmtN]))}</div>
+  </div>
+  <div class="card"><h2>Accounts <span class="seg" role="group" aria-label="Filter">${Object.entries(F).map(([k, [l]]) => `<button data-act="users-f" data-v="${k}" aria-pressed="${ui.usersF === k}">${l}</button>`).join('')}</span></h2>
+   <div class="row" style="margin-bottom:12px"><input class="sr" type="search" placeholder="Search name, @handle or email" value="${esc(ui.usersQ)}" data-input="usersQ" aria-label="Search accounts" style="flex:1;max-width:340px"><span class="mut xs">${plural(rows.length, 'account')}</span></div>
+   <div class="tw"><table><thead><tr><th>Account</th><th>Joined</th><th>Last active</th><th>Signs in with</th><th class="n">Closet</th><th class="n">Fits</th><th class="n">Friends</th><th class="n">AI, 30 days</th><th>Plan</th></tr></thead><tbody>
+   ${rows.slice(ui.usersPage * per, ui.usersPage * per + per).map(u => `<tr><td><b>${esc(u.name || '(no profile yet)')}</b>${u.is_admin ? ' <span class="pill local">Admin</span>' : ''}<span class="s">${u.handle ? '@' + esc(u.handle) + ' · ' : ''}${esc(u.email)}${u.confirmed ? '' : ' · <span style="color:var(--warn)">unconfirmed</span>'}</span>${u.invited_by ? `<span class="s">Invited by @${esc(u.invited_by)}</span>` : ''}</td>
+    <td class="xs">${fmtDY(u.created_at)}</td><td class="xs">${ago2(u.last_active)}</td><td class="xs">${(u.providers?.length ? u.providers : ['email']).map(p => esc(PROVIDER[p] || p)).join(', ')}</td>
+    <td class="n">${fmtN(u.items)}</td><td class="n">${fmtN(u.posts)}</td><td class="n">${fmtN(u.friends)}</td><td class="n">${fmtN(u.ai_calls_30d)}</td><td>${proPill(u)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No accounts here</td></tr>'}
+   </tbody></table></div>
+   <div class="pg"><span>Page ${ui.usersPage + 1} of ${pages}</span><span class="row"><button class="btn sm" data-act="users-page" data-v="-1" ${ui.usersPage === 0 ? 'disabled' : ''}>Previous</button><button class="btn sm" data-act="users-page" data-v="1" ${ui.usersPage >= pages - 1 ? 'disabled' : ''}>Next</button></span></div>
+   <p class="note" style="margin-top:10px">Last active is the latest of their last sign-in, closet or fit change, saved settings and AI use.</p>
+  </div>`;
+};
+
+V.activity = () => {
+  const st = stats(); if (!st) return head('App stats', 'What people do in the app.') + needStats();
+  const T = st.totals, users = st.users, n = users.length || 1;
+  const d7 = k => sum(series(k, 7), x => x.v), dPrev = k => sum(series(k, 14).slice(0, 7), x => x.v);
+  const avgAct = sum(series('active', 7), x => x.v) / 7;
+  return `${head('App stats', 'What people do in the app.')}
+  <div class="grid k4">
+   ${kpi('Active people, 7-day average', avgAct.toFixed(avgAct < 10 ? 1 : 0), `people who posted, changed their closet or used AI each day`)}
+   ${kpi('Fits posted', fmtN(T.posts), `+${fmtN(d7('posts'))} this week · ${deltaTxt(d7('posts'), dPrev('posts'))}`)}
+   ${kpi('Closet items', fmtN(T.items), `+${fmtN(d7('items'))} this week · ${(T.items / n).toFixed(1)} per account`)}
+   ${kpi('Likes and comments', fmtN(T.reactions + T.comments), `${fmtN(T.reactions)} likes · ${fmtN(T.comments)} comments`)}
+  </div>
+  <div class="grid k4">
+   ${kpi('AI calls, 30 days', fmtN(T.ai_calls_30d), `${fmtN(T.ai_calls_today)} today · ${fmtN(T.scans_30d)} fit scans`)}
+   ${kpi('Friendships', fmtN(T.friendships), `${fmtN(T.friend_requests)} requests waiting`)}
+   ${kpi('Invites', fmtN(T.invites_used), `links used · ${fmtN(T.referrals_rewarded)} earned a free week`)}
+   ${kpi('Reminders on', fmtN(T.push_devices), `devices with push notifications`)}
+  </div>
+  <div class="grid c11">
+   <div class="card"><h2>Active people per day <small>last 30 days</small></h2>${lineChart(series('active'), {label:'Active people'})}</div>
+   <div class="card"><h2>Fits posted per day <small>last 30 days</small></h2>${lineChart(series('posts'), {label:'Fits'})}</div>
+  </div>
+  <div class="grid c11">
+   <div class="card"><h2>Closet items added per day <small>last 30 days</small></h2>${lineChart(series('items'), {label:'Items'})}</div>
+   <div class="card"><h2>AI calls per day <small>last 30 days</small></h2>${lineChart(series('ai'), {label:'AI calls'})}</div>
+  </div>
+  <div class="grid c11">
+   <div class="card"><h2>Who sees new fits</h2>${hbars([['Friends only', T.posts_friends, fmtN], ['Everyone', T.posts_public, fmtN], ['Just me', T.posts_private, fmtN]])}${T.posts && T.tags ? `<p class="note" style="margin-top:14px">${(T.tags / T.posts).toFixed(1)} closet pieces tagged per fit on average.</p>` : ''}</div>
+   <div class="card"><h2>Most active accounts <small>by fits posted</small></h2><div class="tw"><table><thead><tr><th>Account</th><th class="n">Fits</th><th class="n">Closet</th><th class="n">Friends</th></tr></thead><tbody>
+   ${[...users].sort((a, b) => b.posts - a.posts || b.items - a.items).slice(0, 8).map(u => `<tr><td><b>${esc(u.name || u.email)}</b>${u.handle ? `<span class="s">@${esc(u.handle)}</span>` : ''}</td><td class="n">${fmtN(u.posts)}</td><td class="n">${fmtN(u.items)}</td><td class="n">${fmtN(u.friends)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No accounts yet</td></tr>'}
+   </tbody></table></div></div>
   </div>`;
 };
 
@@ -293,7 +442,7 @@ V.waitlist = () => {
   const per = 25, pages = Math.max(1, Math.ceil(rows.length / per)); ui.wlPage = Math.min(ui.wlPage, pages - 1);
   const bySrc = {}; all.forEach(s => { const k = s.local ? 'This browser' : s.source; bySrc[k] = (bySrc[k] || 0) + 1; });
   const loc = all.filter(s => s.local).length;
-  return `${head('Waitlist', `${fmtN(all.length)} people are waiting for the app${loc ? `, ${loc} of them from this browser` : ''}.`, `<button class="btn" data-act="wl-csv">${ic('dl')}Export CSV</button>`)}
+  return `${head('Waitlist', `${fmtN(all.length)} ${all.length === 1 ? 'person is' : 'people are'} waiting for the app${loc ? `, ${loc} of them from this browser` : ''}.`, `<button class="btn" data-act="wl-csv">${ic('dl')}Export CSV</button>`)}
   <div class="grid c21">
    <div class="card"><h2>Signups</h2>
     <div class="row" style="margin-bottom:12px"><input class="sr" type="search" placeholder="Search email or source" value="${esc(ui.wlQ)}" data-input="wlQ" aria-label="Search waitlist" style="flex:1;max-width:340px"><span class="mut xs">${plural(rows.length, 'result')}</span></div>
@@ -303,7 +452,7 @@ V.waitlist = () => {
     <div class="pg"><span>Page ${ui.wlPage + 1} of ${pages}</span><span class="row"><button class="btn sm" data-act="wl-page" data-v="-1" ${ui.wlPage === 0 ? 'disabled' : ''}>Previous</button><button class="btn sm" data-act="wl-page" data-v="1" ${ui.wlPage >= pages - 1 ? 'disabled' : ''}>Next</button></span></div>
    </div>
    <div class="card"><h2>Where they came from</h2>${hbars(Object.entries(bySrc).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, fmtN]))}
-    <p class="mut xs" style="margin-top:16px">${real() ? 'Source is the form they used on the site.' : 'Demo data: these people and sources are made up. Sign in as an admin to see real signups.'}</p></div>
+    <p class="mut xs" style="margin-top:16px">${real() ? 'Source is the form they used on the site.' : 'Demo stats: these people and sources are made up. Turn the switch off to see real signups.'}</p></div>
   </div>`;
 };
 
@@ -324,7 +473,7 @@ V.leads = () => {
 V.campaigns = () => {
   const all = allCamps(), rows = ui.campF === 'all' ? all : all.filter(c => c.status === ui.campF);
   const imp = sum(all, c => c.impressions), clk = sum(all, c => c.clicks);
-  return `${head('Campaigns', 'Sponsored fits in the feed and Complete the look placements.', `<button class="btn dark" data-act="camp-new">${ic('plus')}New campaign</button>`)}
+  return `${head('Campaigns', DEMO ? 'Sponsored fits in the feed and Complete the look placements.' : 'Sponsored fits and Complete the look placements. They are off in the real app for now; campaigns you add here are saved in this browser only.', `<button class="btn dark" data-act="camp-new">${ic('plus')}New campaign</button>`)}
   <div class="grid k4">${kpi('Impressions', fmtN(imp))}${kpi('Clicks', fmtN(clk))}${kpi('Click-through rate', pct(clk, imp).toFixed(2) + '%')}${kpi('Booked spend', fmt$(sum(all, c => c.spend)), `of ${fmt$(sum(all, c => c.budget))} total budgets`)}</div>
   <div class="card"><h2>All campaigns <span class="seg" role="group" aria-label="Filter">${['all', 'active', 'paused', 'scheduled', 'ended'].map(f => `<button data-act="camp-f" data-v="${f}" aria-pressed="${ui.campF === f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</span></h2>
   <div class="tw"><table><thead><tr><th>Campaign</th><th>Format</th><th>Status</th><th>Dates</th><th class="n">Impressions</th><th class="n">Clicks</th><th class="n">CTR</th><th class="n">Spend / budget</th><th></th></tr></thead><tbody>
@@ -335,6 +484,9 @@ V.campaigns = () => {
 };
 
 V.affiliate = () => {
+  if (real()) return `${head('Affiliate', `"Shop it" links on tagged items would go to partner stores for a commission.`)}
+  <div class="grid k4">${kpi('Clicks, 30 days', '0')}${kpi('Orders', '0')}${kpi('Sales driven', fmt$(0))}${kpi('Commission earned', fmt$(0))}</div>
+  <div class="card empty">Shop links are off in the real app (the brands in it are made up), so there's nothing to count yet. Turn on Demo stats to preview this page.</div>`;
   const sales = sum(AFF, a => a.sales), clicks = sum(AFF, a => a.clicks), orders = sum(AFF, a => a.orders);
   return `${head('Affiliate', `"Shop it" links on tagged items go to ${STORE} at a ${(AFF_RATE * 100).toFixed(0)}% commission.`)}
   <div class="grid k4">${kpi('Clicks, 30 days', fmtN(clicks))}${kpi('Orders', fmtN(orders), `${pct(orders, clicks).toFixed(1)}% conversion`)}${kpi('Sales driven', fmt$(sales))}${kpi('Commission earned', fmt$(sales * AFF_RATE))}</div>
@@ -348,10 +500,24 @@ V.affiliate = () => {
 };
 
 V.premium = () => {
+  if (real()) {
+    const st = stats(); if (!st) return head('Pro', '$3.99 a month or $29.99 a year, with a 7-day free trial.') + needStats();
+    const users = st.users, pros = users.filter(isPro), pay = users.filter(paying), mrr = mrrOf(users), trial = users.filter(u => u.sub_status === 'trialing').length;
+    const yr = pay.filter(u => u.sub_plan === 'year').length, subs = st.totals.subs || {};
+    return `${head('Pro', '$3.99 a month or $29.99 a year, with a 7-day free trial.')}
+    <div class="grid k4">${kpi('Pro members', fmtN(pros.length), `${pct(pros.length, users.length).toFixed(1)}% of accounts`)}${kpi('Paying', fmtN(pay.length), `${fmtN(trial)} in free trial`)}${kpi('MRR', fmt$(mrr, 2), `ARR ${fmt$(mrr * 12)}`)}${kpi('Yearly / monthly', `${fmtN(yr)} / ${fmtN(pay.length - yr)}`, pay.length ? `${pct(yr, pay.length).toFixed(0)}% chose yearly` : 'No one paying yet')}</div>
+    <div class="grid c11">
+     <div class="card"><h2>Where Pro comes from</h2>${hbars([['Paying', pay.length, fmtN], ['Free trial', trial, fmtN], ['Free week from invites', users.filter(u => u.reward && !SUB_LIVE.includes(u.sub_status)).length, fmtN], ['Given free (comped)', users.filter(u => u.comped).length, fmtN]])}</div>
+     <div class="card"><h2>Stripe status <small>everyone who started a checkout</small></h2>${Object.keys(subs).length ? hbars(Object.entries(subs).sort((a, b) => b[1] - a[1]).map(([k, v]) => [(SUB_LABEL[k] || [k])[0], v, fmtN])) : '<p class="empty">No checkouts yet.</p>'}</div>
+    </div>
+    <div class="card"><h2>Pro members</h2><div class="tw"><table><thead><tr><th>Account</th><th>Plan</th><th>Status</th><th>Joined the app</th></tr></thead><tbody>
+    ${pros.slice(0, 100).map(u => `<tr><td><b>${esc(u.name || u.email)}</b><span class="s">${esc(u.email)}</span></td><td>${u.sub_plan === 'year' ? 'Yearly' : u.sub_plan === 'month' ? 'Monthly' : '—'}</td><td>${proPill(u)}</td><td class="xs">${fmtDY(u.created_at)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No Pro members yet</td></tr>'}
+    </tbody></table></div></div>`;
+  }
   const me = appState()?.premium;
   const subs = me ? [{email:'You (this browser’s app)', plan:me.plan, started:new Date(me.since), status:daysBetween(me.since, TODAY) < 7 ? 'trial' : 'active', local:true}, ...PREM_SUBS.sample] : PREM_SUBS.sample;
   const ST = {trial:['Trial','warn'], active:['Active','good'], canceled:['Canceled','mut']};
-  return `${head('Premium', '$3.99 a month or $29.99 a year, with a 7-day free trial.')}
+  return `${head('Pro', '$3.99 a month or $29.99 a year, with a 7-day free trial.')}
   <div class="grid k4">${kpi('Subscribers', fmtN(PREM_SUBS.total), `${fmtN(premSplit.trial)} in free trial`)}${kpi('MRR', fmt$(MRR), `ARR ${fmt$(MRR * 12)}`)}${kpi('Yearly / monthly', `${fmtN(premSplit.year)} / ${fmtN(premSplit.month)}`, `${pct(premSplit.year, PREM_SUBS.total).toFixed(0)}% chose yearly`)}${kpi('Canceled, 30 days', fmtN(premSplit.churn30), `${pct(premSplit.churn30, PREM_SUBS.total).toFixed(1)}% churn`)}</div>
   <div class="grid c11">
    <div class="card"><h2>Paying subscribers by week</h2>${barChart(premWeekly, {label:'Subscribers'})}</div>
@@ -362,6 +528,8 @@ V.premium = () => {
 };
 
 V.moderation = () => {
+  if (real()) return `${head('Moderation', 'Reported posts and accounts.')}
+  <div class="card empty">Reporting isn't in the app yet, so nothing has been reported. Turn on Demo stats to preview this page. Every account is on the <a href="#users">Users</a> page.</div>`;
   const open = REPORTS0.filter(r => !A.mod[r.id]), rows = ui.modF === 'open' ? open : REPORTS0;
   const DEC = {keep:['Kept up','good'], remove:['Removed','bad'], warn:['Removed, user warned','bad']};
   const users = APP_USERS.map(u => ({...u, suspended:!!A.users[u.handle]}));
@@ -375,19 +543,26 @@ V.moderation = () => {
   </tbody></table></div></div>`;
 };
 
-V.settings = () => `${head('Settings', 'Where data comes from, and what it takes to go live.')}
+V.settings = () => {
+  const st = stats(), admins = (LIVE.stats?.users || []).filter(u => u.is_admin);
+  return `${head('Settings', 'Who can open the back office, where its numbers come from, and the demo switch.')}
   <div class="grid c11">
-   <div class="card"><h2>Form collection</h2><p id="fsStatus" class="mut">${sbc ? `${pill(['Connected', 'good'])} The homepage waitlist and the For brands form save to the Supabase <code>signups</code> table. Visitors can add a row but can't read any.` : 'Checking js/waitlist.js…'}</p>
-    <p class="mut" style="margin-top:10px">${sbc ? 'Admins (people in the <code>admins</code> table) see them on the Waitlist and Brand leads pages after signing in.' : 'With a Formspree id, real signups are emailed to you and listed in the Formspree dashboard. This page can\'t read them from there without a server, so it only shows what this browser saved.'}</p></div>
-   <div class="card"><h2>Demo data</h2><p class="mut">${plural(localSignups().length, 'form entry')} saved in this browser. Admin changes (lead status, paused campaigns, moderation) are saved here too.</p>
-    <div class="row" style="margin-top:14px"><button class="btn" data-act="reset-admin">Reset admin changes</button><button class="btn bad" data-act="clear-local">Clear this browser's form entries</button></div></div>
+   <div class="card"><h2>Who can get in</h2><p class="note">Only people in the <code>admins</code> table, signed in to the app on this site. Everyone else, signed in or not, gets the site's normal "page not found" page at <code>/admin</code>.</p>
+    ${admins.length ? `<ul class="feed" style="margin-top:14px">${admins.map(u => `<li><span class="ico">${ic('user')}</span><span><b>${esc(u.name || u.email)}</b><small>${esc(u.email)}</small></span></li>`).join('')}</ul>` : `<p class="note" style="margin-top:10px">Signed in as ${esc(LIVE.email)}.</p>`}
+    <p class="note" style="margin-top:14px">To add someone, run in the Supabase SQL editor: <code>insert into admins (user_id) select id from auth.users where email = 'them@example.com';</code></p></div>
+   <div class="card"><h2>Accounts</h2>${st ? `<div class="grid k4" style="grid-template-columns:1fr 1fr">${kpi('Accounts created', fmtN(st.totals.users), `+${fmtN(st.users.filter(u => within(u.created_at, 7)).length)} this week`)}${kpi('Active, 7 days', fmtN(st.users.filter(u => within(u.last_active, 7)).length))}</div><p style="margin-top:14px"><a class="btn" href="#users">${ic('user')}See every account</a></p>` : needStats()}</div>
   </div>
-  <div class="card"><h2>Before this holds real data</h2><ul class="feed">
-   <li><span class="ico">1</span><span><b>Real login.</b> This is a public static page, so anyone with the URL can open it. Put admin behind a backend with auth (for example Supabase, Firebase or a small server) before it shows real emails.</span></li>
-   <li><span class="ico">2</span><span><b>A database for signups and leads.</b> Point the forms at it (or sync from Formspree) so this page can list every signup, not just this browser's.</span></li>
-   <li><span class="ico">3</span><span><b>Payments.</b> Premium needs Stripe Billing; MRR, trials and churn would come from its API.</span></li>
-   <li><span class="ico">4</span><span><b>Ad and affiliate tracking.</b> Log impressions and Shop it clicks from the app, and import affiliate reports from the store's network.</span></li>
-  </ul></div>`;
+  <div class="grid c11">
+   <div class="card"><h2>Demo stats</h2><p class="note">The <b>Demo stats</b> switch at the top right of every page fills the back office with made-up numbers, so you can see how it looks with thousands of people. It changes nothing in the database and stays on in this browser until you turn it off.</p><div class="row" style="margin-top:14px">${demoSwitch()}</div></div>
+   <div class="card"><h2>Where the numbers come from</h2><ul class="feed">
+    <li><span class="ico">${ic('user')}</span><span><b>Users, App stats, Pro, Overview</b><small>Live from the database through <code>fl_admin_stats</code>, which only admins can call.</small></span></li>
+    <li><span class="ico">${ic('mail')}</span><span><b>Waitlist, Brand leads</b><small>The homepage and For brands forms (<code>signups</code> table).</small></span></li>
+    <li><span class="ico">${ic('mega')}</span><span><b>Campaigns, Affiliate, Moderation</b><small>Not in the real app yet, so these stay empty unless Demo stats is on.</small></span></li>
+   </ul></div>
+  </div>
+  <div class="card"><h2>This browser</h2><p class="note">${plural(localSignups().length, 'form entry')} saved in this browser. Demo-mode changes (lead status, paused campaigns, moderation) are saved here too.</p>
+   <div class="row" style="margin-top:14px"><button class="btn" data-act="reset-admin">Reset demo changes</button><button class="btn bad" data-act="clear-local">Clear this browser's form entries</button></div></div>`;
+};
 
 /* ---------- actions ---------- */
 const ACT = {};
@@ -445,17 +620,15 @@ CHANGE['lead-status'] = async s => {
   } else { A.leads[s.dataset.id] = s.value; saveA(); }
   render(); toast(`Marked ${LEAD_STATUS[s.value][0].toLowerCase()}`);
 };
-ACT['admin-signout'] = async () => { await sbc.auth.signOut(); LIVE.auth = 'out'; LIVE.waitlist = []; LIVE.leads = []; render(); };
-ACT['admin-oauth'] = async b => {
-  const {error} = await sbc.auth.signInWithOAuth({provider:b.dataset.v, options:{redirectTo:location.origin + location.pathname}});
-  if (error) toast(error.message);
-};
-SUBMIT['admin-signin'] = async f => {
-  const b = f.querySelector('button'); b.disabled = true;
-  const {error} = await sbc.auth.signInWithPassword({email:f.email.value.trim(), password:f.password.value});
-  b.disabled = false;
-  if (error) { toast(error.message); return; }
-  LIVE.auth = 'checking'; render(); loadLive();
+ACT['admin-signout'] = async () => { await sbc.auth.signOut(); location.replace('app.html'); };
+ACT['demo-toggle'] = () => { DEMO = !DEMO; try { localStorage.setItem(DKEY, DEMO ? '1' : '0'); } catch {} ui.wlPage = ui.usersPage = 0; render(); toast(DEMO ? 'Demo stats on' : 'Showing real data'); };
+ACT['users-f'] = b => { ui.usersF = b.dataset.v; ui.usersPage = 0; render(); };
+ACT['users-page'] = b => { ui.usersPage += +b.dataset.v; render(); };
+ACT['users-csv'] = () => {
+  const us = stats()?.users || [];
+  csv(DEMO ? 'fridaylooks-accounts-DEMO.csv' : 'fridaylooks-accounts.csv', [['name', 'handle', 'email', 'email_confirmed', 'joined', 'last_active', 'sign_in', 'closet_items', 'fits', 'friends', 'ai_calls_30d', 'plan', 'invited_by'],
+    ...us.map(u => [u.name, u.handle, u.email, u.confirmed ? 'yes' : 'no', u.created_at, u.last_active, (u.providers || []).join(' '), u.items, u.posts, u.friends, u.ai_calls_30d, u.comped ? 'comped' : u.sub_status || 'free', u.invited_by])]);
+  toast('Accounts exported');
 };
 
 const dlg = $('#dlg');
@@ -467,7 +640,7 @@ document.addEventListener('change', e => { const s = e.target.closest('[data-cha
 document.addEventListener('submit', e => { const f = e.target.closest('[data-submit]'); if (f) { e.preventDefault(); SUBMIT[f.dataset.submit](f); } });
 document.addEventListener('input', e => {
   const i = e.target.closest('[data-input]'); if (!i) return;
-  ui[i.dataset.input] = i.value; ui.wlPage = 0;
+  ui[i.dataset.input] = i.value; ui.wlPage = ui.usersPage = 0;
   const pos = i.selectionStart; render(); const n = document.querySelector(`[data-input="${i.dataset.input}"]`); n.focus(); n.setSelectionRange(pos, pos);
 });
 document.addEventListener('pointermove', e => { if (e.target.closest?.('.chart')) onChartMove(e); });
@@ -475,28 +648,25 @@ document.addEventListener('pointerout', e => { const c = e.target.closest?.('.ch
 window.addEventListener('storage', e => { if (e.key === 'fl-signups' || e.key === AKEY) { if (e.key === AKEY) A = {...blank(), ...JSON.parse(e.newValue || '{}')}; render(); } });
 
 /* ---------- router ---------- */
-const NAV = [['overview', 'Overview', 'home'], ['waitlist', 'Waitlist', 'mail'], ['leads', 'Brand leads', 'brief'], ['campaigns', 'Campaigns', 'mega'], ['affiliate', 'Affiliate', 'bag'], ['premium', 'Premium', 'spark'], ['moderation', 'Moderation', 'flag'], ['settings', 'Settings', 'gear']];
+const NAV = [['overview', 'Overview', 'home'], ['users', 'Users', 'users'], ['activity', 'App stats', 'chart'], ['waitlist', 'Waitlist', 'mail'], ['leads', 'Brand leads', 'brief'], ['campaigns', 'Campaigns', 'mega'], ['affiliate', 'Affiliate', 'bag'], ['premium', 'Pro', 'spark'], ['moderation', 'Moderation', 'flag'], ['settings', 'Settings', 'gear']];
 const route = () => { const r = location.hash.slice(1); return V[r] ? r : 'overview'; };
 let last = '';
 function render() {
   const r = route();
-  const counts = {leads:allLeads().filter(l => l.status === 'new').length, moderation:REPORTS0.filter(x => !A.mod[x.id]).length};
+  const counts = {leads:allLeads().filter(l => l.status === 'new').length, moderation:DEMO ? REPORTS0.filter(x => !A.mod[x.id]).length : 0};
   $('#nav').innerHTML = NAV.map(([id, label, i]) => `<a class="nv" href="#${id}" ${id === r ? 'aria-current="page"' : ''}>${ic(i)}${label}${counts[id] ? `<span class="ct" aria-label="${counts[id]} open">${counts[id]}</span>` : ''}</a>`).join('');
   SERIES.clear(); sid = 0;
   $('#view').innerHTML = V[r]();
   document.title = `${NAV.find(n => n[0] === r)[1]} · Friday Looks back office`;
-  if (r === 'settings' && !sbc) checkFormspree();
   const bar = document.getElementById('authBar'); if (bar) bar.innerHTML = authBar();
   if (r !== last) { last = r; window.scrollTo(0, 0); }
 }
-async function checkFormspree() {
-  const el = $('#fsStatus'); if (!el) return;
-  try {
-    const t = await (await fetch('js/waitlist.js', {cache:'no-store'})).text(), id = (t.match(/FORMSPREE_ID\s*=\s*'([^']*)'/) || [])[1];
-    el.innerHTML = id ? `${pill(['Connected', 'good'])} Forms send to Formspree form <code>${esc(id)}</code>.` : `${pill(['Not connected', 'warn'])} <code>FORMSPREE_ID</code> in <code>js/waitlist.js</code> is empty, so signups only stay in each visitor's browser.`;
-  } catch { el.textContent = 'Couldn’t read js/waitlist.js.'; }
-}
-window.addEventListener('hashchange', render);
-render();
-loadLive();
+// Nothing is drawn until the gate says this is a signed-in admin.
+gate().then(ok => {
+  if (!ok) return notFound();
+  document.documentElement.classList.add('fl-ok');
+  window.addEventListener('hashchange', render);
+  render();
+  loadLive();
+});
 })();

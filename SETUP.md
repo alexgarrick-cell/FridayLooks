@@ -60,7 +60,10 @@ The homepage waitlist and the For brands form save to the `signups` table. Visit
    ```sql
    insert into public.admins (user_id) select id from auth.users where email = 'you@example.com' on conflict do nothing;
    ```
-3. Open `admin.html` and sign in with your app account. Waitlist and Brand leads now list real signups, and lead status changes are saved. The other back office pages are still demo data.
+3. **User accounts and app stats:** SQL Editor > New query: paste `supabase/migrations/20261229000000_admin_stats.sql` and press **Run**. It adds `fl_admin_stats`, which only admins can call.
+4. Sign in to the app at `fridaylooks.com/app.html`, then open `fridaylooks.com/admin` (or Settings > Back office in the app). The back office has no sign-in of its own: anyone who isn't a signed-in admin gets the site's 404 page there.
+
+Every back office page has a **Demo stats** switch that swaps in made-up numbers, to preview how it looks once it fills in. Off shows only real data. Campaigns, Affiliate and Moderation stay empty for real until those features exist in the app.
 
 ## 4c-2. Camera roll imports and friend invites
 

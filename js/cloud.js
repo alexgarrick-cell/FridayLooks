@@ -307,6 +307,7 @@ window.FLCloud = {
   load, adopt: snapshot, handleTaken, queue, flush, pending, get dirtyAt() { return dirtyAt; },
   upload, sign, remove, searchPeople, suggestedPeople, invites, ai, pro, forecast, typical, places,
   deleteAccount: () => ai('delete_account', {}),
+  isAdmin: () => rpc('fl_is_admin').then(v => v === true, () => false), // shows the Back office link in Settings
   onError: fn => { onError = fn; }
 };
 })();
