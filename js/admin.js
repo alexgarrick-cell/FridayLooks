@@ -169,7 +169,7 @@ const MOCK_STATS = (() => {
 const CFG = window.FL_CONFIG || {};
 const sbc = CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, flowType:'pkce'}}) : null;
 // Sign in happens in the app (same site, same saved session). Anyone who isn't a signed-in admin gets the site's 404 page.
-const LIVE = {email:'', waitlist:[], leads:[], stats:null, statsErr:'', signupsErr:'', access:null, accessErr:''};
+const LIVE = {email:'', waitlist:[], leads:[], stats:null, statsErr:'', signupsErr:'', access:null, accessErr:'', mod:null, modErr:'', modPics:{}};
 // Demo stats: one switch for every page, remembered in this browser. Off = real data only.
 const DKEY = 'fl-admin-demo';
 let DEMO = (() => { try { return localStorage.getItem(DKEY) === '1'; } catch { return false; } })();
@@ -202,6 +202,19 @@ async function loadLive() {
   if (sg.error) LIVE.signupsErr = sg.error.message; else fromRows(sg.data || []);
   if (st.error) LIVE.statsErr = /fl_admin_stats|schema cache|does not exist/i.test(st.error.message) ? 'missing' : st.error.message;
   else LIVE.stats = st.data;
+  render();
+  loadMod();
+}
+// Moderation queue (20270102000000_moderation.sql) and signed links to its photos (admins may see these).
+async function loadMod() {
+  const {data, error} = await sbc.rpc('fl_admin_moderation');
+  if (error) { LIVE.modErr = error.code === 'PGRST202' ? 'missing' : error.message; render(); return; }
+  LIVE.mod = data || [];
+  const paths = [...new Set(LIVE.mod.map(m => m.img).filter(i => i && i.startsWith('sb:')).map(i => i.slice(3)))];
+  if (paths.length) {
+    const {data: urls} = await sbc.storage.from('photos').createSignedUrls(paths, 3600);
+    (urls || []).forEach(u => { if (u.signedUrl) LIVE.modPics['sb:' + u.path] = u.signedUrl; });
+  }
   render();
 }
 function authBar() {
@@ -342,7 +355,7 @@ V.overview = () => {
   const u7 = users.filter(u => within(u.created_at, 7)).length, uPrev = users.filter(u => within(u.created_at, 14) && !within(u.created_at, 7)).length;
   const act7 = users.filter(u => within(u.last_active, 7)).length;
   const camps = allCamps(), ad30 = sum(camps, c => c.spend * Math.min(1, 30 / Math.max(1, daysBetween(c.start, TODAY)))), aff30 = DEMO ? sum(AFF, a => a.sales) * AFF_RATE : 0;
-  const mrr = DEMO ? MRR : mrrOf(users), openReports = DEMO ? REPORTS0.filter(r => !A.mod[r.id]).length : 0;
+  const mrr = DEMO ? MRR : mrrOf(users), openReports = DEMO ? REPORTS0.filter(r => !A.mod[r.id]).length : (LIVE.mod || []).filter(m => m.open).length;
   const ending = camps.filter(c => c.status === 'active' && daysBetween(TODAY, c.end) <= 7);
   const activity = [
     ...users.slice(0, 4).map(u => ['user', `<b>${esc(u.name || u.email)}</b> made an account`, u.created_at]),
@@ -363,7 +376,7 @@ V.overview = () => {
    <div class="card"><h2>Needs attention</h2><ul class="feed">
     ${waiting().length ? `<li><span class="ico">${ic('users')}</span><span><a href="#users">${plural(waiting().length, 'person', 'people')} waiting to get in</a><small>Approve or decline on Users</small></span></li>` : ''}
     <li><span class="ico">${ic('brief')}</span><span><a href="#leads">${plural(newLeads, 'new brand lead')}</a><small>Reply within 2 business days</small></span></li>
-    ${DEMO ? `<li><span class="ico">${ic('flag')}</span><span><a href="#moderation">${plural(openReports, 'report')} to review</a><small>Oldest from ${openReports ? fmtD(REPORTS0.filter(r => !A.mod[r.id]).at(-1).at) : '—'}</small></span></li>` : ''}
+    ${DEMO ? `<li><span class="ico">${ic('flag')}</span><span><a href="#moderation">${plural(openReports, 'report')} to review</a><small>Oldest from ${openReports ? fmtD(REPORTS0.filter(r => !A.mod[r.id]).at(-1).at) : '—'}</small></span></li>` : openReports ? `<li><span class="ico">${ic('flag')}</span><span><a href="#moderation">${plural(openReports, 'fit')} to review</a><small>Hidden by the automatic check or reported</small></span></li>` : ''}
     ${users.filter(u => u.sub_status === 'past_due').length ? `<li><span class="ico">${ic('spark')}</span><span><a href="#premium">${plural(users.filter(u => u.sub_status === 'past_due').length, 'Pro card')} failing</a><small>Stripe is retrying</small></span></li>` : ''}
     ${ending.map(c => `<li><span class="ico">${ic('mega')}</span><span><a href="#campaigns">${esc(c.brand)}: ${esc(c.name)}</a><small>Ends ${fmtD(c.end)}. Ask about renewing.</small></span></li>`).join('')}
    </ul></div>
@@ -582,9 +595,26 @@ V.premium = () => {
   </div>`;
 };
 
+const MOD_ST = {flagged:['Hidden', 'warn'], removed:['Removed', 'bad'], error:['Check failed', 'warn'], ok:['Visible', 'good'], pending:['Checking', 'warn']};
+const MOD_SRC = {ai:'automatic check', reports:'3+ reports', limit:'daily check limit', admin:'you'};
+const REP_WHY = {nudity:'Nudity or sexual', minor:'Under 18', harassment:'Bullying', hate:'Hate', violence:'Violence', self_harm:'Self-harm', spam:'Spam', ip:'Their photo', other:'Something else'};
+function liveModeration() {
+  if (!LIVE.mod) return `${head('Moderation', 'Fits the automatic check hid, and fits people reported.')}<div class="card empty">${LIVE.modErr === 'missing'
+    ? 'Run <code>supabase/migrations/20270102000000_moderation.sql</code> in the Supabase SQL editor to turn on checks and reports.'
+    : LIVE.modErr ? `Couldn\u2019t load the queue: ${esc(LIVE.modErr)}` : 'Loading\u2026'}</div>`;
+  const open = LIVE.mod.filter(m => m.open), rows = ui.modF === 'all' ? LIVE.mod : open;
+  return `${head('Moderation', 'Fits the automatic check hid, and fits people reported. Allow puts a fit back; Remove hides it from everyone but its owner.', `<div class="seg" role="group" aria-label="Filter"><button data-act="mod-f" data-v="open" aria-pressed="${ui.modF !== 'all'}">Open (${open.length})</button><button data-act="mod-f" data-v="all" aria-pressed="${ui.modF === 'all'}">All (${LIVE.mod.length})</button></div>`)}
+  ${rows.length ? `<div class="mq">${rows.map(m => { const st = MOD_ST[m.status] || MOD_ST.ok, pic = LIVE.modPics[m.img]; return `<article class="mi${m.open ? '' : ' done'}"><div class="ph">${pic ? `<img src="${esc(pic)}" alt="Fit by @${esc(m.handle)}" loading="lazy">` : ''}<span class="pill ${st[1]}">${st[0]}</span></div>
+    <div class="bd"><b>@${esc(m.handle)}</b>${m.caption ? `<span>\u201c${esc(m.caption)}\u201d</span>` : ''}
+      ${m.reason ? `<span>${esc(m.reason)}${m.source ? `<span class="mut"> \u00b7 by ${esc(MOD_SRC[m.source] || m.source)}</span>` : ''}</span>` : ''}
+      ${m.note ? `<span class="mut">${esc(m.note)}</span>` : ''}
+      ${m.appeal_at ? `<span>${pill(['Owner asked for a review', 'warn'])}</span>` : ''}
+      ${m.reports.map(r => `<span class="mut">Reported: ${esc(REP_WHY[r.reason] || r.reason)} \u00b7 @${esc(r.by || '?')} \u00b7 ${fmtD(r.at)}${r.note ? `<br>\u201c${esc(r.note)}\u201d` : ''}</span>`).join('')}
+      <span class="mut">Posted ${fmtD(m.posted_at)} \u00b7 ${esc(m.audience === 'public' ? 'Everyone' : 'Friends')}</span></div>
+    <div class="act">${m.status !== 'ok' || m.reports.length ? `<button class="btn sm" data-act="mod-live" data-v="allow" data-id="${esc(m.post_id)}">Allow</button>` : ''}${m.status !== 'removed' ? `<button class="btn sm bad" data-act="mod-live" data-v="remove" data-id="${esc(m.post_id)}">Remove</button>` : ''}</div></article>`; }).join('')}</div>` : '<div class="card empty">All caught up. Nothing to review.</div>'}`;
+}
 V.moderation = () => {
-  if (real()) return `${head('Moderation', 'Reported posts and accounts.')}
-  <div class="card empty">Reporting isn't in the app yet, so nothing has been reported. Turn on Demo stats to preview this page. Every account is on the <a href="#users">Users</a> page.</div>`;
+  if (real()) return liveModeration();
   const open = REPORTS0.filter(r => !A.mod[r.id]), rows = ui.modF === 'open' ? open : REPORTS0;
   const DEC = {keep:['Kept up','good'], remove:['Removed','bad'], warn:['Removed, user warned','bad']};
   const users = APP_USERS.map(u => ({...u, suspended:!!A.users[u.handle]}));
@@ -612,7 +642,8 @@ V.settings = () => {
    <div class="card"><h2>Where the numbers come from</h2><ul class="feed">
     <li><span class="ico">${ic('user')}</span><span><b>Users, App stats, Pro, Overview</b><small>Live from the database through <code>fl_admin_stats</code>, which only admins can call.</small></span></li>
     <li><span class="ico">${ic('mail')}</span><span><b>Launch emails, Brand leads</b><small>The homepage and For brands forms (<code>signups</code> table).</small></span></li>
-    <li><span class="ico">${ic('mega')}</span><span><b>Campaigns, Affiliate, Moderation</b><small>Not in the real app yet, so these stay empty unless Demo stats is on.</small></span></li>
+    <li><span class="ico">${ic('flag')}</span><span><b>Moderation</b><small>Live: fits the automatic check hid and fits people reported (<code>fl_admin_moderation</code>).</small></span></li>
+    <li><span class="ico">${ic('mega')}</span><span><b>Campaigns, Affiliate</b><small>Not in the real app yet, so these stay empty unless Demo stats is on.</small></span></li>
    </ul></div>
   </div>
   <div class="card"><h2>This browser</h2><p class="note">${plural(localSignups().length, 'form entry')} saved in this browser. Demo-mode changes (lead status, paused campaigns, moderation) are saved here too.</p>
@@ -660,6 +691,14 @@ SUBMIT['camp-save'] = f => {
 };
 ACT['mod-f'] = b => { ui.modF = b.dataset.v; render(); };
 ACT.mod = b => { A.mod[b.dataset.id] = b.dataset.v; saveA(); render(); toast(b.dataset.v === 'keep' ? 'Post kept up' : 'Post removed'); };
+ACT['mod-live'] = async b => {
+  const allow = b.dataset.v === 'allow';
+  if (!allow && !(await ask('Remove this fit?', 'It disappears for everyone but its owner, who sees that it was removed.', 'Remove', true))) return;
+  const {error} = await sbc.rpc('fl_admin_moderate', {pid:b.dataset.id, decision:b.dataset.v});
+  if (error) { toast(`Couldn\u2019t save that: ${error.message}`); return; }
+  toast(allow ? 'Fit allowed' : 'Fit removed');
+  loadMod();
+};
 ACT['mod-undo'] = b => { delete A.mod[b.dataset.id]; saveA(); render(); };
 ACT['user-toggle'] = b => { const h = b.dataset.id; A.users[h] = !A.users[h]; if (!A.users[h]) delete A.users[h]; saveA(); render(); toast(A.users[h] ? `@${h} suspended` : `@${h} restored`); };
 ACT['reset-admin'] = () => { A = blank(); saveA(); render(); toast('Admin changes reset'); };
@@ -751,7 +790,7 @@ const route = () => { const r = location.hash.slice(1); return V[r] ? r : 'overv
 let last = '';
 function render() {
   const r = route();
-  const counts = {users:waiting().length, leads:allLeads().filter(l => l.status === 'new').length, moderation:DEMO ? REPORTS0.filter(x => !A.mod[x.id]).length : 0};
+  const counts = {users:waiting().length, leads:allLeads().filter(l => l.status === 'new').length, moderation:DEMO ? REPORTS0.filter(x => !A.mod[x.id]).length : (LIVE.mod || []).filter(m => m.open).length};
   $('#nav').innerHTML = NAV.map(([id, label, i]) => `<a class="nv" href="#${id}" ${id === r ? 'aria-current="page"' : ''}>${ic(i)}${label}${counts[id] ? `<span class="ct" aria-label="${counts[id]} open">${counts[id]}</span>` : ''}</a>`).join('');
   SERIES.clear(); sid = 0;
   $('#view').innerHTML = V[r]();

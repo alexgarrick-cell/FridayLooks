@@ -218,6 +218,16 @@ To turn it on:
 
 Test it any time from GitHub: Actions > Top Fits > Run workflow. GitHub turns off scheduled workflows in a repo with no commits for 60 days; re-enable it on the Actions tab if that happens.
 
+## 4i. Automatic checks and reports (moderation)
+
+Every fit that someone other than its owner can see is checked in the background by Claude (photo and caption), the same way Instagram and TikTok run every upload through an automatic classifier before people report anything. Shirtless men, swimwear and underwear worn as an outfit are allowed. A fit that breaks the rules stays in the feed greyed out, with a short reason such as "Nudity or sexual content"; nobody but its owner can load the photo. Every fit also has a small flag button to report it with a reason; three reports hide it until an admin looks. Admins decide on the back office **Moderation** page (Allow or Remove). Fits set to Just me aren't checked until they're shared.
+
+1. Run `supabase/migrations/20270102000000_moderation.sql` in the SQL Editor. It schedules the `fl-moderate` cron job (every minute) and queues every fit already shared for a check.
+2. Redeploy the `ai` function from `main` (it has the new `moderate` action). Keep "Verify JWT" off: the database calls it with its own key (`app_keys` 'moderate').
+3. Optional secrets: `MODERATION_DAILY_LIMIT` (checks per person per day, default 100; past it, new fits wait for an admin) and `MODERATION_MODEL` (default: the same Claude model as the rest of the app).
+
+Each check costs about half a cent with the default model. Not included: matching photos against known child-abuse image lists (PhotoDNA and the like) and reporting to NCMEC; look at those before opening the app to the public.
+
 ## 5. Things to know
 
 - **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.
