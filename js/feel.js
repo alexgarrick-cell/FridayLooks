@@ -50,6 +50,20 @@
     if (act !== 'save') try { navigator.vibrate?.(8); } catch (e) {}
   }
 
+  /* ---------- double-tap like: a heart where the finger landed, floating up and away ---------- */
+  function heart(x, y) {
+    const h = document.createElement('div');
+    h.className = 'fl-heart';
+    h.setAttribute('aria-hidden', 'true');
+    h.style.left = x + 'px'; h.style.top = y + 'px';
+    h.style.setProperty('--tilt', (Math.random() * 30 - 15).toFixed(1) + 'deg');
+    h.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.5-9-9.5C2 7 4.5 4 7.6 4c2 0 3.4 1.1 4.4 2.6C13 5.1 14.4 4 16.4 4 19.5 4 22 7 21 10.5 19.5 15.5 12 20 12 20z"/></svg>';
+    document.body.appendChild(h);
+    h.addEventListener('animationend', () => h.remove());
+    setTimeout(() => h.remove(), 1500);
+    try { navigator.vibrate?.(10); } catch (e) {}
+  }
+
   /* ---------- sheets: slide away when closed, and swipe down to dismiss on phones ---------- */
   function closing(wrap) {
     if (still()) { wrap.remove(); return; }
@@ -129,7 +143,7 @@
   // Lets :active styles show on iPhone taps
   document.addEventListener('touchstart', () => {}, {passive:true});
 
-  window.FLFeel = {screen, prep, pop, closing, skeleton};
+  window.FLFeel = {screen, prep, pop, heart, closing, skeleton};
   const m = document.getElementById('main');
   if (m && !m.dataset.v) m.innerHTML = skeleton();
 })();

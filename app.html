@@ -562,6 +562,12 @@ input[type=text],input[type=email],input[type=password],input[type=search],input
 .fl-pop svg{animation:fl-pop .5s var(--fl-ease-spring)}
 .ib.heart.fl-pop::after{content:"";position:absolute;inset:7px;border-radius:50%;border:2px solid var(--fl-like);pointer-events:none;animation:fl-ring .55s ease-out forwards}
 @keyframes fl-pop{0%{transform:scale(.55)}45%{transform:scale(1.28)}100%{transform:scale(1)}}
+/* double-tap like */
+[data-like]{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}
+.fl-heart{position:fixed;z-index:1000;width:96px;height:96px;margin:-48px 0 0 -48px;pointer-events:none;color:var(--fl-like);filter:drop-shadow(0 6px 18px rgba(0,0,0,.35));animation:fl-heart .95s cubic-bezier(.2,.8,.2,1) forwards}
+.fl-heart svg{width:100%;height:100%;fill:currentColor;display:block}
+@keyframes fl-heart{0%{opacity:0;transform:rotate(var(--tilt)) scale(.2)}14%{opacity:1;transform:rotate(var(--tilt)) scale(1.18)}26%{transform:rotate(var(--tilt)) scale(.94)}38%{transform:rotate(var(--tilt)) scale(1)}55%{opacity:1;transform:translateY(-14px) rotate(var(--tilt)) scale(1)}100%{opacity:0;transform:translateY(-150px) rotate(var(--tilt)) scale(.85)}}
+@media (prefers-reduced-motion:reduce){.fl-heart{animation:fl-heart-still .8s ease forwards}@keyframes fl-heart-still{0%,60%{opacity:1}100%{opacity:0}}}
 @keyframes fl-ring{from{opacity:.9;transform:scale(.4)}to{opacity:0;transform:scale(1.7)}}
 
 /* ---------- Sheets: slide up from the bottom, swipe down to dismiss ---------- */

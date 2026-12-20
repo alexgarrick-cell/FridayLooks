@@ -726,7 +726,9 @@ function render() {
   const y = window.scrollY;
   const main = $('#main'), prevV = main.dataset.v;
   main.dataset.v = r.v;
+  const old = loadedImgs(main);
   main.innerHTML = view(r);
+  keepImgs(main, old);
   window.FLFeel?.screen(main, changed, prevV, r.v);
   const tab = tabFor(r.v), n = unread();
   $('#tabs').innerHTML = NAV.map(([k, l, i]) => `<a href="#${k}" class="${k === 'post' ? 'pp' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${k === 'post' ? `<span class="c">${ic(i)}</span><span>${l}</span>` : ic(i) + `<span>${l}</span>`}</a>`).join('');
@@ -735,6 +737,22 @@ function render() {
   $('#topIcons').innerHTML = `${isPremium() ? '' : `<a class="ib" href="#premium" aria-label="Pro">${ic('spark')}</a>`}<a class="ib" href="#discover" aria-label="Discover public fits">${ic('compass')}</a><a class="ib" href="#activity" aria-label="Activity${n ? `, ${n} unread` : ''}">${ic('bell')}${n ? '<span class="dot"></span>' : ''}</a>`;
   $('#side').innerHTML = sideHtml();
   if (changed) { window.scrollTo(0, 0); $('#main').focus({preventScroll:true}); } else window.scrollTo(0, y);
+}
+// A re-render (after a like, a save, a comment) rebuilds the screen's HTML. Photos that were
+// already showing are moved into the new HTML as they are, so they don't blank and reload.
+function loadedImgs(root) {
+  const m = new Map();
+  root.querySelectorAll('img').forEach(img => { if (img.complete && img.naturalWidth) { const k = img.getAttribute('src'); m.has(k) ? m.get(k).push(img) : m.set(k, [img]); } });
+  return m;
+}
+function keepImgs(root, old) {
+  if (!old.size) return;
+  root.querySelectorAll('img').forEach(n => {
+    const o = old.get(n.getAttribute('src'))?.shift(); if (!o) return;
+    [...o.attributes].forEach(x => { if (!n.hasAttribute(x.name)) o.removeAttribute(x.name); });
+    [...n.attributes].forEach(x => { if (x.name !== 'src') o.setAttribute(x.name, x.value); });
+    o.classList.add('ld'); n.replaceWith(o);
+  });
 }
 const pendingIn = () => S.friendships.filter(f => f.status === 'pending' && f.b === ME);
 
@@ -806,7 +824,7 @@ function postCard(p) {
   const vt = visibleTags(ME, p), tg = vt.length, shopN = vt.filter(tagShop).length, cms = S.comments.filter(c => c.postId === p.id);
   return `<article class="card post" aria-label="${esc(a.name)}\u2019s fit">
     <header><a class="who" href="#user-${a.id}" style="text-decoration:none">${av(a)}<span><b>${esc(a.name)}</b><small>${rel(p.at)}</small></span></a></header>
-    <a class="photo" href="#fit-${p.id}">${postImg(p)}</a>
+    <a class="photo" href="#fit-${p.id}"${isMine(p) ? '' : ` data-like="${p.id}"`}>${postImg(p)}</a>
     <div class="acts">
       <button class="ib heart" data-act="like" data-id="${p.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'}">${ic('heart')}</button>
       <a class="ib" href="#fit-${p.id}" aria-label="Comments (${cms.length})">${ic('chat')}</a>
@@ -971,7 +989,7 @@ V.fit = ({id}) => {
   const likes = S.reactions.filter(r => r.postId === p.id);
   return `${preview ? previewBanner('fit') : ''}<a class="btn sm ghost" href="${mine ? '#profile' : '#today'}" style="margin-left:-10px">${ic('back', 'sm')}Back</a>
   <div class="fitlayout" style="margin-top:8px">
-    <div class="stage ${ui.showTags ? '' : 'hidehs'}">${postImg(p)}
+    <div class="stage ${ui.showTags ? '' : 'hidehs'}"${mine ? '' : ` data-like="${p.id}"`}>${postImg(p)}
       ${tags.map(t => `<button class="hs ${t.vis === 'private' ? 'priv' : ''}" style="left:${t.x * 100}%;top:${t.y * 100}%" data-act="open-tag" data-id="${t.id}" data-viewer="${viewer}" aria-label="${esc(itemTitle(tagInfo(t)) || 'Tagged item')}"><span></span></button>`).join('')}
     </div>
     <div class="stack meta mag">
@@ -1361,6 +1379,24 @@ A.like = el => {
   if (i >= 0) S.reactions.splice(i, 1); else S.reactions.push({postId:id, userId:ME});
   save(); render(); if (i < 0) window.FLFeel?.pop('like', id);
 };
+// Double-tap a friend's photo to like it: a heart pops up where you tapped and floats away.
+// In the feed one tap still opens the fit, just after a short wait to see if a second tap comes.
+// A double tap only ever likes, never unlikes, like other photo apps.
+let tap = null;
+document.addEventListener('click', e => {
+  const ph = e.target.closest?.('[data-like]');
+  if (!ph || e.detail === 0 || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.target.closest('[data-act]')) return;
+  const id = ph.dataset.like, href = ph.getAttribute('href'), now = performance.now();
+  e.preventDefault();
+  if (tap && tap.id === id && now - tap.t < 320 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 50) {
+    clearTimeout(tap.timer); tap = null;
+    window.FLFeel?.heart(e.clientX, e.clientY);
+    if (!S.reactions.some(r => r.postId === id && r.userId === ME)) A.like({dataset:{id}});
+    return;
+  }
+  clearTimeout(tap?.timer);
+  tap = {id, t:now, x:e.clientX, y:e.clientY, timer: href ? setTimeout(() => { tap = null; go(href); }, 320) : 0};
+}, true);
 A.save = el => { const id = el.dataset.id, i = S.saved.indexOf(id); if (i >= 0) { S.saved.splice(i, 1); toast('Removed from saved'); } else { S.saved.push(id); toast('Saved to your profile'); } save(); render(); if (i < 0) window.FLFeel?.pop('save', id); };
 A['del-comment'] = el => { S.comments = S.comments.filter(c => c.id !== el.dataset.id); save(); render(); toast('Comment deleted'); };
 
