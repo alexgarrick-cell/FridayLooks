@@ -169,7 +169,7 @@ const MOCK_STATS = (() => {
 const CFG = window.FL_CONFIG || {};
 const sbc = CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, flowType:'pkce'}}) : null;
 // Sign in happens in the app (same site, same saved session). Anyone who isn't a signed-in admin gets the site's 404 page.
-const LIVE = {email:'', waitlist:[], leads:[], stats:null, statsErr:'', signupsErr:'', access:null, accessErr:'', mod:null, modErr:'', modPics:{}};
+const LIVE = {email:'', waitlist:[], leads:[], stats:null, statsErr:'', signupsErr:'', access:null, accessErr:'', mod:null, modErr:'', modPics:{}, discord:null, discordErr:''};
 // Demo stats: one switch for every page, remembered in this browser. Off = real data only.
 const DKEY = 'fl-admin-demo';
 let DEMO = (() => { try { return localStorage.getItem(DKEY) === '1'; } catch { return false; } })();
@@ -222,6 +222,13 @@ async function loadLive() {
   else LIVE.stats = st.data;
   render();
   loadMod();
+  loadDiscord();
+}
+// Which Discord channels have a webhook (20270103000000_discord.sql). The addresses never come back.
+async function loadDiscord() {
+  const {data, error} = await sbc.rpc('fl_admin_discord');
+  if (error) LIVE.discordErr = error.code === 'PGRST202' ? 'missing' : error.message; else { LIVE.discord = data || {}; LIVE.discordErr = ''; }
+  render();
 }
 // Moderation queue (20270102000000_moderation.sql) and signed links to its photos (admins may see these).
 async function loadMod() {
@@ -652,9 +659,31 @@ V.moderation = () => {
   </tbody></table></div></div>`;
 };
 
+const DISCORD = [
+  ['signups', '#new-signups', 'Launch email sign-ups and For brands leads'],
+  ['access', '#access-requests', 'New accounts waiting to get in, their notes, and friends who got in with an invite link'],
+  ['moderation', '#moderation', 'Fits the check or 3 reports hid, every report, review requests, failed checks'],
+  ['fits', '#new-fits', 'Fits shared with Everyone, once they pass the check (caption only, no photo)'],
+  ['stats', '#daily-stats', 'The last 24 hours in numbers, every morning at 9 AM Pacific'],
+];
+function discordCard() {
+  const d = DEMO ? {} : LIVE.discord, err = LIVE.discordErr;
+  const body = err === 'missing' ? '<p class="note">Run <code>supabase/migrations/20270103000000_discord.sql</code> in the Supabase SQL editor to turn this on.</p>'
+    : err ? `<p class="note">Couldn\u2019t load this: ${esc(err)}</p>`
+    : !d ? '<p class="note">Loading\u2026</p>'
+    : `<ul class="feed">${DISCORD.map(([id, name, what]) => `<li style="display:block">
+      <div class="row" style="justify-content:space-between"><span><b>${name}</b><small style="display:block">${what}</small></span>${pill(d[id] ? ['Connected', 'good'] : ['Not set', 'mut'])}</div>
+      <form class="row" data-submit="discord-save" data-id="${id}" style="margin-top:8px">
+       <input class="sr" name="url" type="password" autocomplete="off" spellcheck="false" placeholder="${d[id] ? 'Paste a new webhook URL to replace it' : 'Paste the channel\u2019s webhook URL'}" aria-label="Webhook URL for ${name}" style="flex:1;min-width:200px">
+       <button class="btn sm dark">Save</button>
+       ${d[id] ? `<button type="button" class="btn sm" data-act="discord-test" data-id="${id}">Send test</button><button type="button" class="btn sm bad" data-act="discord-clear" data-id="${id}">Disconnect</button>` : ''}
+      </form></li>`).join('')}</ul>
+     <p class="note" style="margin-top:12px">In Discord: make the channel, then <b>Edit channel \u203a Integrations \u203a Webhooks \u203a New Webhook \u203a Copy Webhook URL</b>, and paste it here. The address is saved in the database and never shown again. Emails in messages are shortened (al\u2022\u2022\u2022@gmail.com). Each channel gets at most 30 messages an hour. <b>#top-fits</b> is set separately, as the GitHub secret <code>DISCORD_WEBHOOK_URL</code>.</p>`;
+  return `<div class="card"><h2>Discord</h2><p class="note" style="margin-bottom:12px">Friday Looks posts news to your Discord server as it happens, one channel for each kind.</p>${body}</div>`;
+}
 V.settings = () => {
   const st = stats(), admins = (LIVE.stats?.users || []).filter(u => u.is_admin);
-  return `${head('Settings', 'Who can open the back office, where its numbers come from, and the demo switch.')}
+  return `${head('Settings', 'Who can open the back office, Discord notifications, where its numbers come from, and the demo switch.')}
   <div class="grid c11">
    <div class="card"><h2>Who can get in</h2><p class="note">Only people in the <code>admins</code> table, signed in to the app on this site. Everyone else, signed in or not, gets the site's normal "page not found" page at <code>/admin</code>.</p>
     ${admins.length ? `<ul class="feed" style="margin-top:14px">${admins.map(u => `<li><span class="ico">${ic('user')}</span><span><b>${esc(u.name || u.email)}</b><small>${esc(u.email)}</small></span></li>`).join('')}</ul>` : `<p class="note" style="margin-top:10px">Signed in as ${esc(LIVE.email)}.</p>`}
@@ -670,6 +699,7 @@ V.settings = () => {
     <li><span class="ico">${ic('mega')}</span><span><b>Campaigns, Affiliate</b><small>Not in the real app yet, so these stay empty unless Demo stats is on.</small></span></li>
    </ul></div>
   </div>
+  ${discordCard()}
   <div class="card"><h2>This browser</h2><p class="note">${plural(localSignups().length, 'form entry')} saved in this browser. Demo-mode changes (lead status, paused campaigns, moderation) are saved here too.</p>
    <div class="row" style="margin-top:14px"><button class="btn" data-act="reset-admin">Reset demo changes</button><button class="btn bad" data-act="clear-local">Clear this browser's form entries</button></div></div>`;
 };
@@ -728,6 +758,29 @@ ACT['user-toggle'] = b => { const h = b.dataset.id; A.users[h] = !A.users[h]; if
 ACT['reset-admin'] = () => { A = blank(); saveA(); render(); toast('Admin changes reset'); };
 ACT['clear-local'] = () => { localStorage.removeItem('fl-signups'); render(); toast('Form entries cleared'); };
 ACT.close = () => closeDlg();
+SUBMIT['discord-save'] = async f => {
+  const url = f.url.value.trim(), ch = f.dataset.id;
+  if (!url) { f.url.focus(); return; }
+  if (DEMO) { toast('Turn Demo stats off to connect Discord'); return; }
+  const b = f.querySelector('button'); b.disabled = true;
+  const {data, error} = await sbc.rpc('fl_admin_discord_set', {channel:ch, url});
+  b.disabled = false;
+  if (error) { toast(error.message); return; }
+  LIVE.discord = data; render(); toast('Connected. Check Discord for a hello message.');
+};
+ACT['discord-test'] = async b => {
+  b.disabled = true;
+  const {data, error} = await sbc.rpc('fl_admin_discord_test', {channel:b.dataset.id});
+  b.disabled = false;
+  toast(error ? `Couldn\u2019t send: ${error.message}` : data?.ok ? 'Test sent. It shows up in Discord within a few seconds.' : 'Nothing sent: this channel isn\u2019t connected');
+};
+ACT['discord-clear'] = async b => {
+  const name = (DISCORD.find(c => c[0] === b.dataset.id) || [])[1];
+  if (!await ask(`Disconnect ${name}?`, 'Friday Looks stops posting there. You can paste the webhook again any time.', 'Disconnect', true)) return;
+  const {data, error} = await sbc.rpc('fl_admin_discord_set', {channel:b.dataset.id, url:null});
+  if (error) { toast(`Couldn\u2019t save that: ${error.message}`); return; }
+  LIVE.discord = data; render(); toast(`${name} disconnected`);
+};
 const CHANGE = {};
 CHANGE['lead-status'] = async s => {
   const live = real() && LIVE.leads.find(l => l.id === s.dataset.id);

@@ -231,6 +231,25 @@ Every fit that someone other than its owner can see is checked in the background
 
 Each check costs about half a cent with the default model. Not included: matching photos against known child-abuse image lists (PhotoDNA and the like) and reporting to NCMEC; look at those before opening the app to the public.
 
+## 4j. Discord notifications
+
+Friday Looks posts news to the Friday Looks Discord server as it happens, one channel for each kind. The database sends them itself (pg_net), so no function needs redeploying.
+
+| Channel | What it gets |
+|---|---|
+| #new-signups | Launch email sign-ups and For brands leads |
+| #access-requests | New accounts waiting to get in, the note they leave, friends who got in straight away with an invite link |
+| #moderation | Fits hidden by the automatic check or by 3 reports, every report, owners asking for a review, checks that failed |
+| #new-fits | Fits shared with Everyone once they pass the check (name and caption only, never the photo) |
+| #daily-stats | Every morning at 9 AM Pacific: new accounts, waiting list, fits, likes, comments, sign-ups, leads, AI calls, reports |
+| #top-fits | Friday Top Fits slides (section 4h, GitHub secret `DISCORD_WEBHOOK_URL`) |
+
+1. Run `supabase/migrations/20270103000000_discord.sql` in the SQL Editor. It schedules the `fl-discord-daily` cron job.
+2. In Discord, make the five channels. For each: **Edit channel > Integrations > Webhooks > New Webhook > Copy Webhook URL**.
+3. In the back office, **Settings > Discord**, paste each URL next to its channel and press Save. A "Connected" message shows up in that channel. **Send test** sends another; on #daily-stats it sends today's numbers.
+
+The webhook addresses are kept in `app_keys` 'discord', which the API never returns. Emails in messages are shortened (al•••@gmail.com), people's own words can't ping anyone or post links, and each channel gets at most 30 messages an hour (the 30th says it's pausing). Leave a channel empty to turn it off.
+
 ## 5. Things to know
 
 - **Email:** see 4d. Without it, Supabase's built-in sender only sends a few emails an hour.
