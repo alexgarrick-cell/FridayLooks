@@ -127,9 +127,13 @@ const REPORTS0 = [
 
 /* ---------- real signups (Supabase) ---------- */
 const CFG = window.FL_CONFIG || {};
-const sbc = CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:true, autoRefreshToken:true}}) : null;
+const sbc = CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true, flowType:'pkce'}}) : null;
 // auth: 'off' (no backend) · 'checking' · 'out' · 'notadmin' · 'in' · 'error'
-const LIVE = {auth:sbc ? 'checking' : 'off', email:'', err:'', waitlist:[], leads:[]};
+const LIVE = {auth:sbc ? 'checking' : 'off', email:'', err:'', waitlist:[], leads:[], providers:[]};
+// Apple and Google sign-in, shown once they're turned on in Supabase. Admin rights follow the account
+// (its user id), so they work with any sign-in method connected to it in the app's Settings.
+if (sbc) fetch(CFG.supabaseUrl + '/auth/v1/settings', {headers:{apikey:CFG.supabaseAnonKey}}).then(r => r.json())
+  .then(j => { LIVE.providers = ['apple', 'google'].filter(p => j.external?.[p]); if (LIVE.auth === 'out') render(); }).catch(() => {});
 const real = () => LIVE.auth === 'in';
 function fromRows(rows) {
   LIVE.waitlist = rows.filter(r => r.form !== 'brand').map(r => ({email:r.email, source:(r.data && (r.data.source || r.data.page)) || 'Site', at:r.created_at, real:true}));
@@ -138,6 +142,11 @@ function fromRows(rows) {
 async function loadLive() {
   if (!sbc) return;
   const {data:{session}} = await sbc.auth.getSession();
+  if (/[?&](code|error_description)=/.test(location.search)) {
+    const err = new URLSearchParams(location.search).get('error_description');
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (err) toast(err);
+  }
   if (!session) { LIVE.auth = 'out'; render(); return; }
   LIVE.email = session.user.email || '';
   const {data, error} = await sbc.rpc('fl_admin_signups');
@@ -150,7 +159,7 @@ function authBar() {
   if (s === 'off') return `<b>Demo back office.</b> No backend is set up in js/config.js, so everything here is made up.`;
   if (s === 'checking') return `Checking your sign-in…`;
   if (s === 'out') return `<span><b>Waitlist and Brand leads are demo data until you sign in.</b> Use your Friday Looks app account (it must be listed as an admin).</span>
-    <form class="row" data-submit="admin-signin" style="margin-top:8px;flex-wrap:wrap;gap:8px"><input class="sr" type="email" name="email" placeholder="Email" autocomplete="email" required aria-label="Email"><input class="sr" type="password" name="password" placeholder="Password" autocomplete="current-password" required aria-label="Password"><button class="btn sm dark" type="submit">Sign in</button></form>`;
+    <form class="row" data-submit="admin-signin" style="margin-top:8px;flex-wrap:wrap;gap:8px"><input class="sr" type="email" name="email" placeholder="Email" autocomplete="email" required aria-label="Email"><input class="sr" type="password" name="password" placeholder="Password" autocomplete="current-password" required aria-label="Password"><button class="btn sm dark" type="submit">Sign in</button>${LIVE.providers.map(p => `<button class="btn sm" type="button" data-act="admin-oauth" data-v="${p}">Sign in with ${p === 'apple' ? 'Apple' : 'Google'}</button>`).join('')}</form>`;
   const out = `<button class="btn sm" data-act="admin-signout">Sign out</button>`;
   if (s === 'notadmin') return `<span>Signed in as <b>${esc(LIVE.email)}</b>, but this account isn't an admin, so you're seeing demo data. Add it to the <code>admins</code> table (see supabase/migrations/20261224000000_admin_signups.sql).</span> ${out}`;
   if (s === 'error') return `<span>Couldn't load real signups: ${esc(LIVE.err)}</span> ${out}`;
@@ -437,6 +446,10 @@ CHANGE['lead-status'] = async s => {
   render(); toast(`Marked ${LEAD_STATUS[s.value][0].toLowerCase()}`);
 };
 ACT['admin-signout'] = async () => { await sbc.auth.signOut(); LIVE.auth = 'out'; LIVE.waitlist = []; LIVE.leads = []; render(); };
+ACT['admin-oauth'] = async b => {
+  const {error} = await sbc.auth.signInWithOAuth({provider:b.dataset.v, options:{redirectTo:location.origin + location.pathname}});
+  if (error) toast(error.message);
+};
 SUBMIT['admin-signin'] = async f => {
   const b = f.querySelector('button'); b.disabled = true;
   const {error} = await sbc.auth.signInWithPassword({email:f.email.value.trim(), password:f.password.value});

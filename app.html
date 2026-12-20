@@ -305,6 +305,15 @@ body[data-auth=out] .app{grid-template-columns:minmax(0,1fr)!important}
 .authbox input:not([type=checkbox]){width:100%}
 .authbox h1{font-size:34px}
 .authbox form{margin-top:8px}
+.oauth{margin-top:8px;gap:10px}
+.oauth .btn{width:100%}
+.oauth .btn .i{width:20px;height:20px}
+.oauth-apple{background:#000;color:#fff;border-color:#000}
+.oauth-google{background:#fff;color:#1f1f1f;border-color:#747775}
+.or{display:flex;align-items:center;gap:12px;margin:4px 0 0}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
+.ids{list-style:none;margin:0;padding:0;gap:8px}
+.ids li>span{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 body.busy,body.busy *{cursor:progress}
 .ai-working svg{animation:aipulse 1.2s ease-in-out infinite}
 @keyframes aipulse{50%{opacity:.25;transform:scale(.85)}}
