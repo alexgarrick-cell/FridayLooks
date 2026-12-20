@@ -405,7 +405,7 @@ async function findClothes(p) {
       } else if (it && it.ownerId === ME) {
         if (tagged.has(it.id) || seen.has(it.id)) continue;
         seen.add(it.id);
-        out.push({id:uid('g'), postId:p.id, kind:'match', itemId:it.id, x, y, conf, text:`${conf === 'Likely' ? 'Looks like' : 'Might be'} your ${itemTitle(it)}`});
+        out.push({id:uid('g'), postId:p.id, kind:'match', itemId:it.id, x, y, box:f.box, category:f.category, color:f.color, brand:f.brand || '', brandGuess:f.brand ? '' : (f.brandGuess || ''), brandWhy:f.brandWhy || '', name:f.name, conf, text:`${conf === 'Likely' ? 'Looks like' : 'Might be'} your ${itemTitle(it)}`});
       } else {
         let photo = null, cut = false;
         try { photo = await cutOut(ph, f.box, f.category); cut = !!photo; } catch (e) { console.warn('Friday Looks cut-out', e); }
@@ -955,10 +955,10 @@ function sugPanel(p) {
   if (!sugs.length) return '';
   const matches = sugs.filter(s => s.itemId && item(s.itemId)).length;
   return `<div class="row between"><h2>${Vision.connected ? 'Found in your fit' : 'Suggested from your closet'}</h2>${matches > 1 ? `<button class="btn sm dark" data-act="sug-all" data-id="${p.id}">${ic('check', 'sm')}Confirm all ${matches}</button>` : `<span class="pill">${ic('spark')}${Vision.connected ? 'AI' : 'Simulated'}</span>`}</div>
-  <p class="small mut" style="margin-top:4px">${Vision.connected ? 'AI can get things wrong.' : 'Demo suggestions for the sample photo.'} Tap a name to change it. Nothing is added until you confirm.</p>
+  <p class="small mut" style="margin-top:4px">${Vision.connected ? 'AI can get things wrong.' : 'Demo suggestions for the sample photo.'} Not the right piece? Tap <b>Different one</b> to save it as its own item. Nothing is added until you confirm.</p>
   <div style="margin-top:6px">${sugs.map(s => { const it = s.itemId && item(s.itemId); return `<div class="sug"><div class="th">${it ? itemPic(it) : thumb(s.photo, 'Possible new item')}</div><div class="stack" style="gap:8px">
     <div><button class="sugname" data-act="sug-other" data-id="${s.id}"><b>${esc(s.text)}</b></button><div class="xs mut">${s.conf} · ${esc(it ? it.category : s.category)}${it ? ' · already in closet' : ' · not in your closet yet'}${!it && !s.brand && s.brandGuess ? ` · might be ${esc(s.brandGuess)}` : ''}</div></div>
-    <div class="row" style="gap:6px">${it ? `<button class="btn sm dark" data-act="sug-ok" data-id="${s.id}">${ic('check', 'sm')}Confirm</button>` : `<button class="btn sm dark" data-act="sug-new" data-id="${s.id}">${ic('plus', 'sm')}Add to closet</button>`}<button class="ib" data-act="sug-no" data-id="${s.id}" aria-label="Not in this fit">${ic('x', 'sm')}</button></div>
+    <div class="row" style="gap:6px">${it ? `<button class="btn sm dark" data-act="sug-ok" data-id="${s.id}">That\u2019s it</button><button class="btn sm" data-act="sug-diff" data-id="${s.id}">Different one</button>` : `<button class="btn sm dark" data-act="sug-new" data-id="${s.id}">${ic('plus', 'sm')}Add to closet</button>`}<button class="ib" data-act="sug-no" data-id="${s.id}" aria-label="Not in this fit">${ic('x', 'sm')}</button></div>
   </div></div>`; }).join('')}</div>`;
 }
 
@@ -1056,7 +1056,7 @@ function itemPhotoHtml(d, pre) {
       ${both ? `<div class="seg sm" role="group" aria-label="Which picture to use" style="margin-top:8px"><button data-act="${pre}-usecut" aria-pressed="${f.photo === x.cut}">${ic('spark', 'sm')}Clean cut-out</button><button data-act="${pre}-useorig" aria-pressed="${f.photo === x.orig}">Original</button></div>` : ''}
     </div></div>
   ${x.note ? `<p class="xs mut" role="status">${ic('info', 'sm')} ${esc(x.note)}</p>` : ''}
-  ${dup ? `<div class="note">${ic('info', 'sm')}<span style="flex:1">This looks like your <b>${esc(itemTitle(dup))}</b>, which is already in your closet.</span><a class="btn sm" href="#item-${dup.id}" data-act="close-then">View it</a></div>` : ''}`;
+  ${dup ? `<div class="note">${ic('info', 'sm')}<span style="flex:1">This might be your <b>${esc(itemTitle(dup))}</b>. If it’s a different piece, just keep going and add it.</span><span class="row" style="gap:4px"><button class="btn sm" data-act="${pre}-notdup">It’s different</button><a class="btn sm ghost" href="#item-${dup.id}" data-act="close-then">View it</a></span></div>` : ''}`;
 }
 function productBlock(d, pre) {
   if (!lookupOn()) return `<p class="xs mut">Product lookup is turned off in Settings. Brand-only tags work fine.</p>`;
@@ -1139,7 +1139,7 @@ V.insights = () => { ui.closetTab = 'insights'; return V.closet(); };
 V.closet = () => {
   const all = S.items.filter(i => i.ownerId === ME), act = all.filter(i => !i.archivedAt), W = wearIndex();
   const head = `<div class="row between" style="align-items:flex-end"><div><h1>Closet</h1><p class="mut">${plural(act.length, 'item')} in your current wardrobe${isPremium() ? ' · Pro, unlimited' : ` · <a href="#premium">${act.length} of ${FREE_LIMIT} on the free plan</a>`}</p></div>
-    <div class="row"><a class="btn sm" href="#import">${ic('image', 'sm')}Import old fits</a><a class="btn sm" href="#haul">${ic('bag', 'sm')}Add new finds</a><button class="btn sm" data-act="snap-item">${ic('camera', 'sm')}Snap an item</button><button class="btn sm dark" data-act="add-item">${ic('plus', 'sm')}Add item</button></div></div>
+    <button class="btn dark" data-act="add-menu">${ic('plus', 'sm')}Add clothes</button></div>
     <div class="seg" role="group" aria-label="Closet view" style="margin-top:16px"><button data-act="ctab" data-v="items" aria-pressed="${ui.closetTab === 'items'}">All items</button><button data-act="ctab" data-v="insights" aria-pressed="${ui.closetTab === 'insights'}">Insights</button></div>`;
   if (ui.closetTab === 'insights') return head + insightsHtml();
   const brands = [...new Set(act.map(i => noBrand(i.brand) ? 'No brand / vintage' : i.brand.trim()))].sort();
@@ -1252,7 +1252,7 @@ V.item = ({id}) => {
       </fieldset>
       ${it.archivedAt || !CLOUD ? '' : `<button class="btn" data-act="pairs" data-id="${it.id}" style="justify-self:start">${ic('spark', 'sm')}What goes with this${isPremium() ? '' : ' <span class="pill" style="margin-left:4px">Pro</span>'}</button>`}
       ${it.archivedAt ? '' : completeLookHtml(it, 'Pieces that pair with this one')}
-      <div class="row"><button class="btn sm" data-act="edit-item" data-id="${it.id}">${ic('edit', 'sm')}Edit</button><button class="btn sm" data-act="merge-item" data-id="${it.id}">${ic('merge', 'sm')}Merge duplicate</button><button class="btn sm" data-act="archive-item" data-id="${it.id}">${ic('archive', 'sm')}${it.archivedAt ? 'Unarchive' : 'Archive'}</button><button class="btn sm bad" data-act="del-item" data-id="${it.id}">${ic('trash', 'sm')}Delete</button></div>
+      <div class="row"><button class="btn sm" data-act="edit-item" data-id="${it.id}">${ic('edit', 'sm')}Edit</button><button class="btn sm" data-act="item-more" data-id="${it.id}" aria-label="More options">${ic('more', 'sm')}More</button></div>
     </div></div>`;
 };
 
@@ -1688,6 +1688,17 @@ A['sug-all'] = el => {
 A['sug-no'] = el => { const s = sug(el.dataset.id); if (!s) return; S.suggestions = S.suggestions.filter(x => x !== s); dropCrop(s); save(); render(); toast('Suggestion dismissed'); };
 A['sug-other'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'existing', cat:s.itemId ? item(s.itemId).category : s.category}); };
 A['sug-new'] = el => { const s = sug(el.dataset.id); openTagSheet({postId:s.postId, x:s.x, y:s.y, sugId:s.id, mode:'new', cropOffer:s.photo, cropCut:!!s.cut, brandGuess:s.brandGuess || '', brandWhy:s.brandWhy || '', form:{category:s.category, brand:s.brand || '', name:s.name || '', color:s.color, notes:'', price:'', size:'', purchasedAt:'', photo:s.cut ? s.photo : null}}); };
+// The AI matched a piece to the closet, but it's a different one: offer it as a new item instead.
+A['sug-diff'] = async el => {
+  const s = sug(el.dataset.id); if (!s || !s.itemId) return A['sug-new'](el);
+  const was = item(s.itemId), p = post(s.postId);
+  let photo = null;
+  if (s.box && p) try { photo = await cropTo(await photoData(p.img), s.box); } catch (e) { /* the form works without a picture */ }
+  if (!sug(s.id)) { if (photo) forget(photo); return; }
+  Object.assign(s, {kind:'new', itemId:null, category:s.category || was?.category || '', color:s.color ?? was?.color ?? '', name:s.name || '', brand:s.brand || '', photo, cut:false});
+  s.text = `Possibly new: ${aiLabel(s)}`;
+  save(); render(); A['sug-new'](el);
+};
 A['sug-focus'] = el => { const s = sug(el.dataset.id); s.itemId ? A['sug-other'](el) : A['sug-new'](el); };
 
 /* tagging */
@@ -1804,6 +1815,28 @@ A['clear-filters'] = () => { Object.assign(ui, {cq:'', ccat:'', cbrand:'', ccolo
 A.period = el => { ui.period = el.dataset.v; render(); };
 A['brand-mode'] = el => { ui.brandMode = el.dataset.v; render(); };
 A['preview-public'] = () => { ui.viewAs = 'public'; go('#profile'); };
+// One Add button on the closet; this sheet says what each way of adding is for.
+A['item-more'] = el => {
+  const it = item(el.dataset.id); if (!it) return;
+  const row = (act, icon, title, sub, bad) => `<button class="li" data-act="item-more-go" data-v="${act}" data-id="${it.id}"><span class="th"><div class="ph">${ic(icon)}</div></span><span class="tx"><b${bad ? ' style="color:var(--fl-bad)"' : ''}>${title}</b><small>${sub}</small></span></button>`;
+  sheet({title:itemTitle(it), small:true, body:`<div class="list">
+    ${row('merge-item', 'merge', 'Merge a duplicate', 'Combine it with a copy of the same piece')}
+    ${row('archive-item', 'archive', it.archivedAt ? 'Unarchive' : 'Archive', it.archivedAt ? 'Put it back in your current wardrobe' : 'Hide it from your closet, keep its wears')}
+    ${row('del-item', 'trash', 'Delete', 'Remove it from your closet for good', true)}</div>`});
+};
+A['item-more-go'] = el => { closeSheet(true); A[el.dataset.v](el); };
+A['add-menu'] = () => {
+  const row = (act, icon, title, sub) => `<button class="li" data-act="${act}"><span class="th"><div class="ph">${ic(icon)}</div></span><span class="tx"><b>${title}</b><small>${sub}</small></span></button>`;
+  sheet({title:'Add clothes', small:true, body:`<div class="list">
+    ${row('add-go', 'camera', 'Snap a piece', 'Take a photo and AI fills in the details')}
+    ${row('add-hand', 'edit', 'Type it in', 'Fill in the details yourself, photo optional')}
+    ${row('add-haul', 'bag', 'Add a shopping haul', 'Several new pieces at once')}
+    ${row('add-import', 'image', 'Find them in old photos', 'AI spots your clothes in outfit pics')}</div>`});
+};
+A['add-go'] = () => { closeSheet(true); A['snap-item'](); };
+A['add-hand'] = () => { closeSheet(true); A['add-item'](); };
+A['add-haul'] = () => { closeSheet(true); go('#haul'); };
+A['add-import'] = () => { closeSheet(true); go('#import'); };
 A['add-item'] = () => closetFull() || openItemSheet(null, {onSave:it => go('#item-' + it.id)});
 A['edit-item'] = el => openItemSheet(el.dataset.id);
 A['if-find'] = () => { const f = IF.form; IF.results = ProductSearch.search({text:f.name, category:f.category, brand:f.brand, color:f.color}); IF.none = false; drawItemSheet(); };
@@ -1811,6 +1844,8 @@ A['if-prod'] = el => { IF.productId = el.dataset.id; IF.results = null; drawItem
 A['if-none'] = () => { IF.productId = null; IF.results = null; IF.none = true; drawItemSheet(); };
 A['if-unprod'] = () => { IF.productId = null; drawItemSheet(); };
 A['if-cam'] = () => snapPhoto('if', true);
+A['if-notdup'] = () => { if (IF?.snap) IF.snap.matchId = null; drawItemSheet(); };
+A['hf-notdup'] = () => { if (ui.haulSnap) ui.haulSnap.matchId = null; render(); };
 A['if-photo'] = () => snapPhoto('if', false);
 A['if-nophoto'] = () => { dropSnap(IF.snap, true); IF.snap = null; IF.form.photo = null; drawItemSheet(); };
 A['if-usecut'] = () => { IF.form.photo = IF.snap.cut; drawItemSheet(); };
@@ -2244,7 +2279,7 @@ function todayFitHtml() {
     <div class="row"><button class="btn sm lime" data-act="wear-today">${ic('camera', 'sm')}Wear this</button>${o.planned ? `<a class="btn sm" href="#planner">${ic('cal', 'sm')}Open planner</a>` : `<button class="btn sm" data-act="today-again">${ic('spark', 'sm')}Another idea</button>`}</div>`;
   return `<section class="card tfit" aria-label="Today\u2019s fit"><div class="tfit-head"><div><p class="eyebrow">Today\u2019s fit</p><h2>${o?.planned ? 'From your weekly planner' : o ? 'Picked from your closet' : 'Putting today\u2019s fit together'}</h2></div>${wxHtml}</div>
     ${body}
-    ${ui.todayErr && o ? `<p class="xs" role="alert" style="color:var(--bad)">${esc(ui.todayErr)}</p>` : ''}</section>`;
+    ${ui.todayErr && o ? `<p class="xs" role="alert" style="color:var(--fl-bad)">${esc(ui.todayErr)}</p>` : ''}</section>`;
 }
 async function fetchToday() {
   if (!CLOUD || ui.todayBusy) return;
@@ -3644,7 +3679,7 @@ function drawTripSheet() {
     <label class="f">Last day<input id="tr-end" type="date" data-on="tr" data-k="end" value="${esc(d.end)}" min="${today()}"></label></div>
     <label class="f">What\u2019s the trip? <small>Optional</small><textarea id="tr-notes" data-on="tr" data-k="notes" maxlength="300" placeholder="A wedding on Saturday, lots of walking, carry-on only\u2026">${esc(d.notes)}</textarea></label>
     <p class="xs mut">The place, dates and these notes go to Claude (by Anthropic) with your closet list to plan outfits. Trips are up to 14 days.</p>
-    ${d.err ? `<p class="small" role="alert" style="color:var(--bad)">${esc(d.err)}</p>` : ''}</div>`,
+    ${d.err ? `<p class="small" role="alert" style="color:var(--fl-bad)">${esc(d.err)}</p>` : ''}</div>`,
     `<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="tr-save">${d.id ? 'Save and pack again' : 'Pack for this trip'}</button>`);
 }
 H.tr = el => { TR[el.dataset.k] = el.value; if (el.dataset.k === 'q') TR.place = null; };
@@ -3742,7 +3777,7 @@ V.style = () => {
     ${D.gaps?.length ? `<section class="card pad stack"><h2>Gaps worth filling</h2><div class="list">${D.gaps.map(g => `<div class="li" style="cursor:default"><span class="th"><div class="ph">${ic('plus')}</div></span><span class="tx"><b>${esc(g.piece)}</b><small>${esc(g.why)}</small></span></div>`).join('')}</div><p class="xs mut">Ideas, not ads. Nobody pays to be suggested here.</p></section>` : ''}
     ${D.tips?.length ? `<section class="card pad stack"><h2>Try this month</h2><ul class="tips">${D.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
     <p class="xs mut">Made by AI from your closet and what you wore in the last 30 days, ${rel(D.at)}. It refreshes each month. <button class="linkbtn" data-act="style-again" ${ui.styleBusy ? 'disabled' : ''}>Refresh now</button></p>
-    ${ui.styleErr ? `<p class="xs" role="alert" style="color:var(--bad)">${esc(ui.styleErr)}</p>` : ''}`;
+    ${ui.styleErr ? `<p class="xs" role="alert" style="color:var(--fl-bad)">${esc(ui.styleErr)}</p>` : ''}`;
   }
   const pick = [...act].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 24);
   return head + `<div class="stack" style="margin-top:16px;gap:14px">${body}

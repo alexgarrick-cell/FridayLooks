@@ -169,7 +169,8 @@ Rules:
 - Pick the closest category from the list. Hoodies go under Hoodies, sneakers and boots under Shoes, caps and beanies under Hats.
 - brand: only when a logo or label is clearly readable. Otherwise an empty string.
 - brand_guess: when brand is empty, your best guess of the brand from distinctive design details, like a logo shape (swoosh, three stripes, jumpman), signature stitching or panels (Dr. Martens yellow welt stitching, Converse Chuck Taylor toe cap, New Balance N), or an iconic silhouette (Nike Air Force 1, Adidas Samba, Carhartt WIP Detroit jacket, The North Face Nuptse). Use the brand's usual name. Leave it empty for plain or generic pieces; never guess from color or general style alone. brand_why says which detail you saw, in under 8 words.
-- match_id: if an item is clearly the same piece as one in the person's closet below (same category, color and kind), give that closet id. If unsure, leave it empty and describe the item instead. Never use an id that is not in the list.
+- match_id: only when an item is clearly the very same piece as one in the person's closet below: same category, same shade, and nothing you can see (a print, graphic, logo, stripes, collar, sleeve length, fit or fabric) disagrees with the closet entry. People often own several pieces of the same color and kind, like two white T-shirts or three pairs of jeans, so a shared color and category alone is not a match. If in any doubt, leave it empty and describe the item instead. Never use an id that is not in the list.
+- Always fill in category, color and name from what you see in the photo, even when you give a match_id, so the person can add it as a new piece if it isn't that one.
 - confidence: "likely" when the item is clear and, for matches, the closet entry fits well; otherwise "possible".
 - At most 8 items. Most outfits have 2 to 5.
 - alt: one plain sentence about the clothes, for screen readers. Do not describe the person's body, face, age or gender.
@@ -224,7 +225,7 @@ Rules:
 - name: a short, plain item name like "Gray pullover hoodie" or "Black high-top sneakers".
 - brand: only when a logo or label is clearly readable. Otherwise an empty string.
 - brand_guess: when brand is empty, your best guess of the brand from distinctive design details, like a logo shape (swoosh, three stripes, jumpman), signature stitching or panels (Dr. Martens yellow welt stitching, Converse Chuck Taylor toe cap, New Balance N), or an iconic silhouette (Nike Air Force 1, Adidas Samba, Carhartt WIP Detroit jacket, The North Face Nuptse). Use the brand's usual name. Leave it empty for plain or generic pieces; never guess from color or general style alone. brand_why says which detail you saw, in under 8 words.
-- match_id: if this is clearly the same piece as one already in the closet below (same category, color and kind), give that id so the person isn't adding a duplicate. If unsure, leave it empty. Never use an id that is not in the list.
+- match_id: only when this is clearly the very same piece as one already in the closet below: same category, same shade, and nothing you can see (a print, graphic, logo, stripes, collar, sleeve length, fit or fabric) disagrees with the closet entry. People often own several pieces of the same color and kind, so a shared color and category alone is not a match. If in any doubt, leave it empty. Never use an id that is not in the list.
 
 The person's closet:
 ${closet.length ? closetText(closet) : "(empty)"}`;
