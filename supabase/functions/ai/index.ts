@@ -449,8 +449,9 @@ ${closetText(closet)}`;
 const LIVE = ["active", "trialing", "past_due"];
 async function planOf(db: any, uid: string) {
   if (!Deno.env.get("STRIPE_SECRET_KEY")) return true; // payments off: early access, everyone has Pro
-  const { data } = await db.from("subscriptions").select("status,comped").eq("user_id", uid).maybeSingle();
-  return !!data && (!!data.comped || LIVE.includes(data.status));
+  // select("*") so this still works before the invite rewards database update (reward_until) is in
+  const { data } = await db.from("subscriptions").select("*").eq("user_id", uid).maybeSingle();
+  return !!data && (!!data.comped || LIVE.includes(data.status) || (!!data.reward_until && new Date(data.reward_until).getTime() > Date.now()));
 }
 // Camera roll imports: counted on their own (table ai_usage, column imports, see 20261226000000_import_invites.sql).
 // Falls back to counting a normal fit scan if that database update isn't in yet.

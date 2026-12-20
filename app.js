@@ -149,6 +149,7 @@ async function hydrateCloud() {
   S.posts.forEach(p => p.img?.startsWith('sb:') && refs.add(p.img));
   S.items.forEach(i => [i.photo, i.photoBefore].forEach(r => r?.startsWith('sb:') && refs.add(r)));
   S.suggestions.forEach(s => s.photo?.startsWith('sb:') && refs.add(s.photo));
+  S.users.forEach(u => u.avatar?.startsWith('sb:') && refs.add(u.avatar));
   const old = Date.now() - 5 * 3600e3;
   const need = [...refs].filter(r => !imgCache.has(r) || (signedAt.get(r) || 0) < old && !imgCache.get(r).startsWith('blob:'));
   if (!need.length) return false;
@@ -160,6 +161,7 @@ async function hydrateIdb() {
   const refs = new Set();
   S.posts.forEach(p => p.img?.startsWith('idb:') && refs.add(p.img));
   S.items.forEach(i => [i.photo, i.photoBefore].forEach(r => r?.startsWith('idb:') && refs.add(r)));
+  S.users.forEach(u => u.avatar?.startsWith('idb:') && refs.add(u.avatar));
   for (const r of refs) if (!imgCache.has(r)) { const b = await idbGet(r.slice(4)); if (b) imgCache.set(r, URL.createObjectURL(b)); }
 }
 
@@ -572,7 +574,14 @@ function toast(msg, bad) {
   const d = document.createElement('div'); d.innerHTML = ic(bad ? 'info' : 'check', 'sm') + `<span>${esc(msg)}</span>`;
   const box = $('#toast'); box.append(d); while (box.children.length > 2) box.firstElementChild.remove(); setTimeout(() => d.remove(), 2800);
 }
-const av = (u, c = '') => `<span class="av ${c}" style="background:${esc(u.color)}" aria-hidden="true">${esc((u.name || '?')[0])}</span>`;
+// A profile photo if the person chose one, otherwise the first letter of their name on their color
+// (people without a saved color get one worked out from their id, so it stays the same everywhere).
+const AV_COLORS = ['#F2CC6B','#BFD7EA','#E8C4B8','#D9CFF2','#CFE3C8','#F2DDB0','#F5C8D5','#C9D4D9'];
+const avColor = u => u.color || AV_COLORS[[...String(u.id || u.handle || u.name || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % AV_COLORS.length];
+const avLetter = u => esc([...(String(u.name || u.handle || '?').trim() || '?')][0].toUpperCase());
+const av = (u, c = '') => u.avatar && src(u.avatar) && src(u.avatar) !== BLANK
+  ? `<span class="av pic ${c}" aria-hidden="true"><img src="${esc(src(u.avatar))}" alt=""></span>`
+  : `<span class="av ${c}" style="background:${esc(avColor(u))}" aria-hidden="true">${avLetter(u)}</span>`;
 const audPill = (a, extra = '') => `<span class="pill ${extra}">${ic(AUD[a].icon)}${AUD[a].label}</span>`;
 const itemTitle = it => it ? (it.name || [it.color, noBrand(it.brand) ? '' : it.brand, it.category.toLowerCase()].filter(Boolean).join(' ')) : '';
 const tagInfo = t => t.itemId ? item(t.itemId) : t.standalone;
@@ -660,6 +669,19 @@ async function intakeImage(file, max = 1200) {
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .84));
     return await storeBlob(blob, c.width, c.height);
+  } catch (e) { return {error:e.upload ? 'Your photo didn\u2019t upload. Check your connection and try again.' : 'This browser couldn\u2019t read that photo. Try a JPG or PNG.'}; }
+}
+
+// A profile photo: the middle square of the picture, 400 px, as a small JPEG.
+async function squarePhoto(file) {
+  if (!/^image\//i.test(file.type) && !/\.(jpe?g|png|webp|gif|heic)$/i.test(file.name)) return {error:'That file isn\u2019t a photo. Choose a JPG, PNG or WebP image.'};
+  if (file.size > 25 * 1024 * 1024) return {error:'That photo is over 25 MB. Choose a smaller one.'};
+  try {
+    const bmp = await createImageBitmap(file), side = Math.min(bmp.width, bmp.height), out = Math.min(400, side);
+    const c = document.createElement('canvas'); c.width = c.height = out;
+    c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .86));
+    return await storeBlob(blob, out, out);
   } catch (e) { return {error:e.upload ? 'Your photo didn\u2019t upload. Check your connection and try again.' : 'This browser couldn\u2019t read that photo. Try a JPG or PNG.'}; }
 }
 
@@ -1259,7 +1281,7 @@ V.people = () => {
 V.activity = () => {
   const ns = [...S.notifications].sort((a, b) => b.at.localeCompare(a.at));
   return `<div class="row between"><h1>Activity</h1><div class="row">${ns.some(n => !n.read) ? '<button class="btn sm" data-act="read-all">Mark all read</button>' : ''}${ns.length ? '<button class="btn sm ghost" data-act="clear-notifs">Clear all</button>' : ''}</div></div>
-  ${ns.length ? `<div style="margin-top:12px">${ns.map(n => { const u = n.userId ? user(n.userId) : null; const href = n.postId ? '#fit-' + n.postId : n.type === 'request' ? '#people' : n.userId ? '#user-' + n.userId : '#post';
+  ${ns.length ? `<div style="margin-top:12px">${ns.map(n => { const u = n.userId ? user(n.userId) : null; const href = n.postId ? '#fit-' + n.postId : n.type === 'reward' ? '#premium' : n.type === 'request' ? '#people' : n.userId ? '#user-' + n.userId : '#post';
     return `<div class="notif ${n.read ? '' : 'unread'}">${u ? av(u, 'sm') : `<span class="av sm" style="background:var(--lime)">${ic('sun', 'sm')}</span>`}<div class="tx"><a href="${href}" data-act="notif-open" data-id="${n.id}" style="text-decoration:none">${u ? `<b>${esc(u.name)}</b> ` : ''}${esc(n.text)}</a><div class="xs mut">${rel(n.at)}</div></div><button class="btn sm ghost" data-act="notif-toggle" data-id="${n.id}">${n.read ? 'Mark unread' : 'Mark read'}</button></div>`; }).join('')}</div>`
     : '<div class="empty" style="margin-top:14px"><h3>All clear</h3><p>Likes, comments and friend requests will show up here.</p></div>'}
   <p class="demo" style="margin-top:16px">${CLOUD ? 'Activity shows here when you open Friday Looks. Push notifications aren\u2019t on yet.' : 'Notifications here are local demo data. No push notifications are sent.'}</p>`;
@@ -1284,7 +1306,7 @@ V.settings = () => {
     ${sw('imageConsent', 'Allow future image processing', 'Off. No image service is connected in this prototype.')}`}
     ${CLOUD ? `<p class="small mut">Outfit ideas, the planner, packing lists and Style DNA send your closet list (not photos), plus your rough location\u2019s forecast if you share it, trip details you type, and event titles you add to the planner.</p>${PRO?.scanLimit ? `<p class="small mut">Free plan: ${PRO.scanLimit} AI fit scans a day (${Math.min(PRO.scansToday || 0, PRO.scanLimit)} used today) and ${PRO.importLimit ?? FREE_IMPORTS} photos imported from your camera roll (${Math.min(PRO.importsUsed || 0, PRO.importLimit ?? FREE_IMPORTS)} used). Pro has unlimited scans and imports.</p>` : ''}` : ''}</section>
   <section class="sec card pad stack"><h2>Plan</h2>
-    <p class="small">${isPremium() ? `Pro${CLOUD ? (PRO?.early ? ' (free during early access)' : PRO?.comped ? ' (on the house)' : PRO?.status === 'trialing' ? ` (free trial until ${longDay(PRO.trialEnd || PRO.periodEnd)})` : PRO?.cancelAtPeriodEnd ? ` (ends ${longDay(PRO.periodEnd)})` : '') : ' (demo)'}. Planner, packing lists, Style DNA, unlimited scans and imports, and an unlimited closet.` : `Free plan. ${activeItems(ME).length} of ${FREE_LIMIT} closet items used.${SHOP_DEMO ? " Sponsored fits show in your feed." : ""}`}</p>
+    <p class="small">${isPremium() ? `Pro${CLOUD ? (PRO?.early ? ' (free during early access)' : PRO?.comped ? ' (on the house)' : PRO?.reward ? ` (free from invites until ${longDay(PRO.rewardUntil)})` : PRO?.status === 'trialing' ? ` (free trial until ${longDay(PRO.trialEnd || PRO.periodEnd)})` : PRO?.cancelAtPeriodEnd ? ` (ends ${longDay(PRO.periodEnd)})` : '') : ' (demo)'}. Planner, packing lists, Style DNA, unlimited scans and imports, and an unlimited closet.` : `Free plan. ${activeItems(ME).length} of ${FREE_LIMIT} closet items used.${SHOP_DEMO ? " Sponsored fits show in your feed." : ""}`}</p>
     <a class="btn sm" href="#premium" style="justify-self:start">${ic('spark', 'sm')}${isPremium() ? (CLOUD && PRO?.hasBilling ? 'Plan and billing' : 'See Pro') : 'See Pro'}</a></section>
   ${CLOUD ? `<section class="sec card pad stack"><h2>Account</h2>
     <p class="small">Signed in as <b>${esc(CLOUD.email)}</b></p>
@@ -1697,16 +1719,30 @@ A.cal = el => { const b = ui.calMonth ? parseYmd(ui.calMonth) : new Date(); b.se
 A['cal-day'] = el => { ui.calDay = el.dataset.v; render(); };
 A['inspo-del'] = el => { S.inspo = S.inspo.filter(x => x.id !== el.dataset.id); save(); render(); };
 A['edit-profile'] = () => {
-  const u = me(); let st = {name:u.name, handle:u.handle, bio:u.bio, color:u.color, err:{}};
-  const colors = ['#F2CC6B','#BFD7EA','#E8C4B8','#D9CFF2','#CFE3C8','#F2DDB0','#F5C8D5','#C9D4D9'];
+  const u = me(); let st = {name:u.name, handle:u.handle, bio:u.bio, color:avColor(u), avatar:u.avatar || null, err:{}};
+  const colors = AV_COLORS;
   const draw = () => setSheet(`
-    <div class="row">${av({name:st.name || '?', color:st.color}, 'lg')}<div class="row" role="group" aria-label="Avatar color" style="gap:6px">${colors.map(c => `<button class="av sm" style="background:${c};cursor:pointer;${st.color === c ? 'outline:2px solid var(--ink);outline-offset:2px' : ''}" data-act="ep-color" data-v="${c}" aria-label="Avatar color ${c}" aria-pressed="${st.color === c}"></button>`).join('')}</div></div>
+    <div class="row ep-pic">${av({id:u.id, name:st.name || '?', color:st.color, avatar:st.avatar}, 'lg')}<div class="stack" style="gap:8px">
+      <div class="row" style="gap:6px"><button class="btn sm" data-act="ep-photo" ${st.picBusy ? 'disabled' : ''}>${ic('image', 'sm')}${st.picBusy ? 'Adding photo…' : st.avatar ? 'Change photo' : 'Choose photo'}</button>${st.avatar ? '<button class="btn sm ghost" data-act="ep-nophoto">Remove photo</button>' : ''}</div>
+      ${st.avatar ? '' : `<div class="row" role="group" aria-label="Letter color" style="gap:6px">${colors.map(c => `<button class="av sm" style="background:${c};cursor:pointer;${st.color === c ? 'outline:2px solid var(--ink);outline-offset:2px' : ''}" data-act="ep-color" data-v="${c}" aria-label="Letter color ${c}" aria-pressed="${st.color === c}"></button>`).join('')}</div>`}
+      ${st.picErr ? `<span class="err">${esc(st.picErr)}</span>` : ''}</div></div>
     <label class="f">Display name<input id="ep-name" type="text" data-on="ep" data-k="name" value="${esc(st.name)}" maxlength="30" required>${st.err.name ? `<span class="err">${st.err.name}</span>` : ''}</label>
     <label class="f">Username <small>3 to 20 letters, numbers, dots or underscores</small><input id="ep-handle" type="text" data-on="ep" data-k="handle" value="${esc(st.handle)}" maxlength="20" autocapitalize="off">${st.err.handle ? `<span class="err">${st.err.handle}</span>` : ''}</label>
     <label class="f">Bio <small>Optional</small><textarea id="ep-bio" data-on="ep" data-k="bio" maxlength="120">${esc(st.bio)}</textarea></label>`, `<button class="btn" data-act="close">Cancel</button><button class="btn dark" data-act="ep-save">Save</button>`);
   const e = sheet({title:'Edit profile', body:''}); e.render = draw; draw();
   H.ep = el => { st[el.dataset.k] = el.value; };
   A['ep-color'] = el => { st.color = el.dataset.v; draw(); };
+  const added = new Set(); // photos picked in this sheet: the ones not kept are deleted
+  A['ep-photo'] = async () => {
+    st.picErr = ''; const file = await pickFile(false); if (!file) return;
+    st.picBusy = true; draw();
+    const r = await squarePhoto(file);
+    st.picBusy = false;
+    if (r.error) st.picErr = r.error; else { added.add(r.ref); st.avatar = r.ref; }
+    draw();
+  };
+  A['ep-nophoto'] = () => { st.avatar = null; draw(); };
+  e.onClose = () => added.forEach(r => r !== u.avatar && forget(r));
   A['ep-save'] = async () => {
     st.err = {};
     if (!st.name.trim()) st.err.name = 'Enter a display name.';
@@ -1714,7 +1750,12 @@ A['edit-profile'] = () => {
     if (!/^[a-z0-9._]{3,20}$/.test(h)) st.err.handle = 'Use 3 to 20 letters, numbers, dots or underscores.';
     else if (S.users.some(x => x.id !== ME && x.handle === h) || (CLOUD && h !== u.handle && await CLOUD.handleTaken(h).catch(() => false))) st.err.handle = 'That username is taken.';
     if (Object.keys(st.err).length) return draw();
-    Object.assign(u, {name:st.name.trim(), handle:h, bio:st.bio.trim(), color:st.color}); save(); closeSheet(true); render(); toast('Profile updated');
+    const old = u.avatar;
+    Object.assign(u, {name:st.name.trim(), handle:h, bio:st.bio.trim(), color:st.color});
+    if (st.avatar) u.avatar = st.avatar; else delete u.avatar;
+    if (old && old !== u.avatar) forget(old);
+    added.forEach(r => r !== u.avatar && forget(r));
+    save(); closeSheet(true); render(); toast('Profile updated');
   };
 };
 
@@ -2386,9 +2427,20 @@ A['invite-reset'] = async () => {
 };
 function inviteCard(big) {
   if (CLOUD && !ui.inviteCode && !ui.inviteAsk) { ui.inviteAsk = true; myInvite().then(() => { if (/^(today|people)$/.test(route().v)) render(); }).catch(() => { ui.inviteAsk = false; }); }
-  return `<section class="card pad invite ${big ? 'big' : ''}">${ic('link')}<div class="stack" style="gap:4px;flex:1 1 220px"><h2>${big ? 'Bring your friends' : 'Invite friends'}</h2>
-    <p class="small mut">Send your link in a text or DM. Whoever opens it is your friend right away, no request to accept.</p></div>
+  const R = rewards();
+  return `<section class="card pad invite ${big ? 'big' : ''}">${ic('link')}<div class="stack" style="gap:4px;flex:1 1 220px"><h2>${R ? 'Invite a friend, you both get a week of Pro' : big ? 'Bring your friends' : 'Invite friends'}</h2>
+    <p class="small mut">${R ? 'Send your link in a text or DM. When a friend joins and posts their first fit, you both get a free week of Pro. You\u2019re friends right away.' : 'Send your link in a text or DM. Whoever opens it is your friend right away, no request to accept.'}</p>${R ? rewardBar(R) : ''}</div>
     <div class="row"><button class="btn lime" data-act="invite-share">${ic('upload', 'sm')}${navigator.share ? 'Share link' : 'Copy invite'}</button>${navigator.share ? `<button class="btn" data-act="invite-copy">${ic('copy', 'sm')}Copy</button>` : ''}</div></section>`;
+}
+// Invite rewards (live app, once the server has them): {earnedWeeks, cap, pending, capped}, or null.
+const rewards = () => CLOUD && PRO?.referrals && !PRO.early ? PRO.referrals : null;
+function rewardBar(R) {
+  const cap = R.cap || 4, got = Math.min(R.earnedWeeks || 0, cap), left = cap - got;
+  const line = !left ? `You\u2019ve earned all ${cap} free weeks. Thanks for bringing friends! New friends still get their own week.`
+    : got ? `${got} of ${cap} free weeks earned. Invite ${left} more for a month of Pro.`
+    : `Invite ${cap} friends for a month of free Pro.`;
+  return `<div class="rwbar" role="progressbar" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${got}" aria-label="Free Pro weeks earned">${Array.from({length:cap}, (_, i) => `<span class="${i < got ? 'on' : ''}"></span>`).join('')}</div>
+    <p class="xs mut">${line}${R.pending ? ` ${plural(R.pending, 'friend')} joined and ${R.pending === 1 ? 'hasn\u2019t' : 'haven\u2019t'} posted a fit yet.` : ''}</p>`;
 }
 // Links opened in this browser: remembered until you're signed in.
 function captureInvite() {
@@ -2409,7 +2461,7 @@ function inviteBanner() {
   if (!INV || !['in', 'up'].includes(AU.mode) || INV.from === undefined) return '';
   INV.seen = true;
   const f = INV.from;
-  return f ? `<div class="note invban">${av({name:f.name, color:f.color || '#ddd'})}<span><b>${esc(f.name)}</b> (@${esc(f.handle)}) invited you. ${AU.mode === 'up' ? 'Create your account' : 'Sign in'} and you\u2019re friends right away.</span></div>`
+  return f ? `<div class="note invban">${av({name:f.name, color:f.color || '#ddd'})}<span><b>${esc(f.name)}</b> (@${esc(f.handle)}) invited you. ${AU.mode === 'up' ? 'Create your account' : 'Sign in'} and you\u2019re friends right away.${f.reward && AU.mode === 'up' ? ' Post your first fit and you both get a free week of Pro.' : ''}</span></div>`
     : `<div class="note">${ic('info', 'sm')}<span>This invite link doesn\u2019t work anymore. You can still join and add friends by username.</span></div>`;
 }
 const clearInvite = () => { INV = null; try { localStorage.removeItem('fl-invite'); } catch (e) {} };
@@ -2813,16 +2865,18 @@ function premiumCloud() {
   let line;
   if (P.early) line = 'Payments aren\u2019t switched on yet, so every Pro feature is free during early access.';
   else if (P.comped) line = 'Pro is on the house for your account. Enjoy.';
+  else if (on && P.reward) line = `You have free Pro from invites until ${longDay(P.rewardUntil)}. Keep it after that with a plan below, and you won\u2019t be charged before then.`;
   else if (on && P.status === 'past_due') line = 'Your last payment didn\u2019t go through. Update your card in Manage billing to keep Pro.';
   else if (on && P.cancelAtPeriodEnd) line = `Pro is canceled and ends ${longDay(P.periodEnd)}. You won\u2019t be charged again.`;
   else if (on && P.status === 'trialing') line = `Your free trial runs until ${longDay(P.trialEnd || P.periodEnd)}. Then it\u2019s ${amt} a ${per}, unless you cancel.`;
   else if (on) line = `Renews ${longDay(P.periodEnd)} at ${amt} a ${per}.`;
   else line = 'A weekly planner, packing lists, Style DNA, unlimited fit scans and camera roll imports, and an unlimited closet.';
   const trial = !P.trialUsed;
-  const buy = P.configured && !on ? `
+  const banked = P.rewardBankedDays > 0 ? `<p class="xs mut">You have ${plural(Math.round(P.rewardBankedDays / 7), 'free week')} from invites saved. ${P.comped ? '' : 'They start if your paid plan ends.'}</p>` : '';
+  const buy = P.configured && (!on || P.reward) ? `
     <div class="seg" role="group" aria-label="Billing" style="max-width:420px"><button data-act="plan" data-v="month" aria-pressed="${plan === 'month'}">${money(pr.month)} / month</button><button data-act="plan" data-v="year" aria-pressed="${plan === 'year'}">${money(pr.year)} / year <span class="xs">save ${Math.round((1 - pr.year / (pr.month * 12)) * 100)}%</span></button></div>
-    <div class="row"><button class="btn lime" data-act="pro-checkout" ${ui.payBusy ? 'disabled' : ''}>${ic('spark', 'sm')}${ui.payBusy ? 'Opening checkout\u2026' : trial ? `Start ${days}-day free trial` : 'Get Pro'}</button></div>
-    <p class="xs mut">${trial ? `Free for ${days} days, then ` : ''}${money(pr[plan])} a ${plan}. Cancel anytime in Manage billing.${trial ? ' You won\u2019t be charged if you cancel during the trial.' : ''} Renews automatically until you cancel. Payments are handled by Stripe. See the <a href="terms.html#pro" target="_blank" rel="noopener">subscription terms</a> and <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p>` : '';
+    <div class="row"><button class="btn lime" data-act="pro-checkout" ${ui.payBusy ? 'disabled' : ''}>${ic('spark', 'sm')}${ui.payBusy ? 'Opening checkout\u2026' : P.reward ? 'Keep Pro after that' : trial ? `Start ${days}-day free trial` : 'Get Pro'}</button></div>
+    <p class="xs mut">${P.reward ? `Free until ${longDay(P.rewardUntil)}${trial ? `, plus your ${days}-day trial` : ''}, then ` : trial ? `Free for ${days} days, then ` : ''}${money(pr[plan])} a ${plan}. Cancel anytime in Manage billing.${trial ? ' You won\u2019t be charged if you cancel during the trial.' : ''} Renews automatically until you cancel. Payments are handled by Stripe. See the <a href="terms.html#pro" target="_blank" rel="noopener">subscription terms</a> and <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p>` : '';
   const manage = P.configured && P.hasBilling && !P.comped ? `<div class="row"><button class="btn" data-act="pro-portal" ${ui.payBusy ? 'disabled' : ''}>${ic('gear', 'sm')}${on ? 'Manage billing' : 'Billing history'}</button></div>
     ${on ? '<p class="xs mut">Change your card, switch between monthly and yearly, see receipts or cancel. Opens Stripe.</p>' : ''}` : '';
   const scans = P.scanLimit ? `Free plan: ${P.scanLimit} a day. You\u2019ve used ${Math.min(P.scansToday || 0, P.scanLimit)} today.` : 'Find the clothes in every fit with AI, as often as you like.';
@@ -2830,13 +2884,14 @@ function premiumCloud() {
   const perks = [...PRO_TOOLS.map(([k, l, i, d]) => [i, l, d, '#' + k]), ['camera', 'Unlimited fit scans', scans, ''], ['image', 'Unlimited imports', imps, '#import'], ['hanger', 'Unlimited closet', `Free plan holds ${FREE_LIMIT} items. You have ${n}.`, '#closet']];
   return `<a class="btn sm ghost" href="#profile" style="margin-left:-10px">${ic('back', 'sm')}Profile</a>
   <section class="prem card">
-    <span class="pill">${ic('spark')}Pro${on ? (P.early ? ' · early access' : P.status === 'trialing' ? ' · trial' : ' · active') : ''}</span>
+    <span class="pill">${ic('spark')}Pro${on ? (P.early ? ' · early access' : P.reward ? ' · free from invites' : P.status === 'trialing' ? ' · trial' : ' · active') : ''}</span>
     <h1>${on ? 'You\u2019re on Pro' : 'Get more from your closet'}</h1>
     <p class="mut">${line}</p>
-    ${buy}${manage}
+    ${buy}${manage}${banked}
     ${P.offline ? '<p class="xs mut">Couldn\u2019t check your plan just now, so everything is open. <button class="linkbtn" data-act="pro-refresh">Check again</button></p>' : ''}
   </section>
   <div class="perks sec">${perks.map(([i, t, d, h]) => h ? `<a class="card pad" href="${h}">${ic(i)}<b>${t}</b><small class="mut">${d}</small></a>` : `<div class="card pad">${ic(i)}<b>${t}</b><small class="mut">${d}</small></div>`).join('')}</div>
+  ${rewards() ? `<div class="sec">${inviteCard(false)}</div>` : ''}
   ${on ? aiIdeasHtml() : ''}`;
 }
 A['pro-checkout'] = async () => {

@@ -73,6 +73,15 @@ Optional secrets: `FREE_IMPORTS` (free plan total, default 60) and `IMPORTS_PER_
 
 Without step 1, invite links and suggestions don't work (the Friends page says the link isn't ready), and imports count as normal fit scans. Without step 2, imports count as normal fit scans.
 
+## 4c-3. Profile photos and invite rewards
+
+People can pick a profile photo (Edit profile > Choose photo); until they do, the app shows the first letter of their name on a color. When a friend joins from your invite link and posts their first fit, you both get a free week of Pro. Someone can earn at most 4 weeks from inviting, a person only gets the "I was invited" week once, and only brand new accounts count. Weeks earned while paying are saved and start when the paid plan ends. Reward weeks don't use up the 7-day Stripe trial.
+
+1. **Database:** SQL Editor > New query: paste `supabase/migrations/20261227000000_avatars_referrals.sql` and press **Run**.
+2. **Functions:** redeploy `pro` and `ai` with the new `supabase/functions/pro/index.ts` and `supabase/functions/ai/index.ts` (Verify JWT stays off for both).
+
+Without step 1, profile photos only show to their owner and nobody earns invite weeks (the invite card shows no reward). Without step 2, earned weeks don't unlock Pro yet. They aren't lost: they start counting from when they were earned, so do both steps together.
+
 ## 4d. Sending email from fridaylooks.com
 
 Sign-up confirmations and password resets go out through Resend instead of Supabase's test sender, which only allows a few emails an hour.
