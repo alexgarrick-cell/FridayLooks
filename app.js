@@ -116,7 +116,7 @@ let S, ui = freshUi();
 const imgCache = new Map();
 function freshUi() {
   return {closetTab:'items', cq:'', ccat:'', cbrand:'', ccolor:'', csort:'recent', showArch:false, period:'all', brandMode:'wears',
-    dfilter:'All', dq:'', ptab:'outfits', viewAs:'me', calMonth:null, calDay:null, showTags:true, fitAs:'me',
+    dfilter:'All', dq:'', ptab:'outfits', viewAs:'me', calMonth:null, calDay:null, showTags:true, fitAs:'me', replyTo:null, openReplies:new Set(),
     draft:null, haul:[], haulForm:{}, haulEdit:null, pq:'', feedTab:localStorage.getItem('fl-feed-tab') === 'all' ? 'all' : 'friends'};
 }
 function save() {
@@ -246,6 +246,9 @@ function seed() {
   const reactions = [['a1','u2'],['a1','u4'],['a3','u3'],['a3','u5'],['a5','u6'],['a5','u2'],['a6','u4'],['ma1','u1'],['ca1','u1']].map(([postId, userId]) => ({postId, userId}));
   const cm = (postId, userId, text, m) => ({id:uid('k'), postId, userId, text, at:minsAgo(m).toISOString()});
   const comments = [cm('a1','u2','That burgundy is so good on you',1200), cm('a3','u3','Matching set energy',3900), cm('jo1','u4','Need that shirt',60), cm('ca1','u3','Gray gang',2600), cm('sa1','u5','The vest!!',900)];
+  // A reply and a few comment likes, so the comments show how they work.
+  comments.push({...cm('a1','u4','@jordan.k right?? the color is everything',1100), parentId:comments[0].id});
+  const commentLikes = [[0,'u1'],[0,'u4'],[1,'u5'],[2,'u2']].map(([i, userId]) => ({commentId:comments[i].id, postId:comments[i].postId, userId, at:minsAgo(800).toISOString()}));
   const notifications = [
     {id:uid('n'), type:'follow', userId:'u7', text:'started following you', at:minsAgo(300).toISOString(), read:false},
     {id:uid('n'), type:'comment', userId:'u2', postId:'a1', text:'commented on your fit: "That burgundy is so good on you"', at:minsAgo(1200).toISOString(), read:false},
@@ -258,7 +261,7 @@ function seed() {
   const fo = (follower, followee, d) => ({id:uid('fo'), follower, followee, at:ago(d).toISOString()});
   const follows = [['u2',60],['u3',58],['u4',50],['u5',40]].flatMap(([u, d]) => [fo('u1', u, d), fo(u, 'u1', d)])
     .concat([fo('u7','u1',1), fo('u8','u1',5), fo('u1','u6',20)]);
-  return {v:1, users, friendships, follows, items, posts, tags, reactions, comments, notifications, saved:['ri1'], inspo:[], suggestions:[], remDismissed:'', hiddenAds:[], adLikes:[], premium:false};
+  return {v:1, users, friendships, follows, items, posts, tags, reactions, comments, commentLikes, notifications, saved:['ri1'], inspo:[], suggestions:[], remDismissed:'', hiddenAds:[], adLikes:[], premium:false};
 }
 
 /* ---------- lookups ---------- */
@@ -947,9 +950,44 @@ function postCard(p, tr = null) {
     </div>
     <div class="body">
       ${p.caption ? `<p class="cm"><b>${esc(a.name)}</b>${esc(p.caption)}</p>` : ''}
-      ${cms.slice(-2).map(c => `<p class="cm small"><b>${esc(user(c.userId).name)}</b>${esc(c.text)}</p>`).join('')}
+      ${cms.length > 2 ? `<a class="small mut cm-all" href="#fit-${p.id}">View all ${cms.length} comments</a>` : ''}
+      ${cms.filter(c => !c.parentId).slice(-2).map(c => `<p class="cm small"><a class="cm-who" href="${profHref(c.userId)}">${esc(user(c.userId).name)}</a>${mentions(c.text)}</p>`).join('')}
       <form class="cform" data-form="comment" data-id="${p.id}"><label class="sr" for="cm-${p.id}">Add a comment</label><input id="cm-${p.id}" type="text" maxlength="200" placeholder="Add a comment" autocomplete="off"><button class="btn sm">Post</button></form>
     </div></article>`;
+}
+
+/* --- Comments, laid out like other photo apps: photo on the left, name with the comment under it,
+   a heart on the right, and Reply under the comment. Replies sit under the comment they answer
+   (a reply to a reply joins the same thread, starting with @name). Tapping a photo or name opens
+   that person's profile. --- */
+const profHref = id => id === ME ? '#profile' : '#user-' + id;
+const cLikes = id => (S.commentLikes || []).filter(l => l.commentId === id);
+// Escapes the text and links @handles of people in the app to their profiles.
+const mentions = t => esc(t).replace(/@([a-z0-9._]{3,20})/gi, (m, h) => { const u = S.users.find(x => x.handle?.toLowerCase() === h.toLowerCase()); return u ? `<a class="cm-at" href="${profHref(u.id)}">${m}</a>` : m; });
+function commentRow(c, p) {
+  const u = user(c.userId), lk = cLikes(c.id), liked = lk.some(l => l.userId === ME), canDel = c.userId === ME || isMine(p);
+  return `<div class="cmt${c.parentId ? ' reply' : ''}" id="c-${c.id}">
+    <a class="cmt-av" href="${profHref(u.id)}" aria-label="${esc(u.name)}’s profile">${av(u, 'sm')}</a>
+    <div class="cmt-body">
+      <div class="cmt-top"><a class="cmt-name" href="${profHref(u.id)}">${esc(u.name)}</a><span class="xs mut">${rel(c.at)}</span></div>
+      <p class="cmt-text">${mentions(c.text)}</p>
+      <div class="cmt-acts">${lk.length ? `<span>${plural(lk.length, 'like')}</span>` : ''}${p.audience !== 'private' ? `<button data-act="reply-comment" data-id="${c.id}">Reply</button>` : ''}${canDel ? `<button data-act="del-comment" data-id="${c.id}" aria-label="Delete ${c.userId === ME ? 'your' : esc(u.name) + '’s'} comment">Delete</button>` : ''}</div>
+    </div>
+    <button class="ib cmt-heart" data-act="like-comment" data-id="${c.id}" aria-pressed="${liked}" aria-label="${liked ? 'Unlike' : 'Like'} comment">${ic('heart', 'sm')}</button>
+  </div>`;
+}
+function commentsHtml(p, cms) {
+  const top = cms.filter(c => !c.parentId || !cms.some(x => x.id === c.parentId)), rt = ui.replyTo?.postId === p.id ? ui.replyTo : null;
+  const thread = c => {
+    const rs = cms.filter(x => x.parentId === c.id && x !== c), open = ui.openReplies.has(c.id);
+    return commentRow(c, p) + (rs.length ? `<div class="cmt-replies">
+      <button class="cmt-more" data-act="toggle-replies" data-id="${c.id}" aria-expanded="${open}">${open ? 'Hide replies' : `View ${plural(rs.length, 'reply', 'replies')}`}</button>
+      ${open ? rs.map(r => commentRow(r, p)).join('') : ''}</div>` : '');
+  };
+  return `<section class="stack cmts" style="gap:4px"><h2>Comments</h2>
+    ${top.length ? top.map(thread).join('') : '<p class="small mut">No comments yet. Start the conversation.</p>'}
+    ${p.audience !== 'private' ? `${rt ? `<div class="cmt-replying small"><span>Replying to <b>${esc(user(rt.userId).name)}</b></span><button class="btn sm ghost" data-act="cancel-reply" aria-label="Cancel reply">${ic('x', 'sm')}</button></div>` : ''}
+    <form class="cform" data-form="comment" data-id="${p.id}">${av(me(), 'sm')}<label class="sr" for="cmf-${p.id}">${rt ? 'Write a reply' : 'Add a comment'}</label><input id="cmf-${p.id}" type="text" maxlength="200" placeholder="${rt ? `Reply to ${esc(user(rt.userId).name)}` : 'Add a comment'}" autocomplete="off"><button class="btn sm">Post</button></form>` : ''}</section>`;
 }
 
 /* --- Post flow: open the camera, tap the shutter, it's posted --- */
@@ -1123,9 +1161,7 @@ V.fit = ({id}) => {
         <label class="f">Audience<select id="fit-aud" data-on="fit-aud" data-id="${p.id}">${Object.entries(AUD).map(([k, v]) => `<option value="${k}" ${p.audience === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select><small>${AUD[p.audience].desc}</small></label>
         <button class="btn bad" data-act="del-post" data-id="${p.id}" style="justify-self:start">${ic('trash', 'sm')}Delete fit</button>
       </section>` : ''}
-      ${!preview && (p.audience !== 'private' || cms.length) ? `<section class="stack" style="gap:8px"><h2>Comments</h2>
-        ${cms.length ? cms.map(c => `<p class="cm"><b>${esc(user(c.userId).name)}</b>${esc(c.text)} <span class="xs mut">${rel(c.at)}</span>${c.userId === ME ? ` <button class="btn sm ghost" data-act="del-comment" data-id="${c.id}" aria-label="Delete your comment">${ic('trash', 'sm')}</button>` : ''}</p>`).join('') : '<p class="small mut">No comments yet.</p>'}
-        ${p.audience !== 'private' ? `<form class="cform" data-form="comment" data-id="${p.id}"><label class="sr" for="cmf-${p.id}">Add a comment</label><input id="cmf-${p.id}" type="text" maxlength="200" placeholder="Add a comment" autocomplete="off"><button class="btn sm">Post</button></form>` : ''}</section>` : ''}
+      ${!preview && (p.audience !== 'private' || cms.length) ? commentsHtml(p, cms) : ''}
     </div></div>`;
 };
 function previewBanner(kind) {
@@ -1559,7 +1595,35 @@ document.addEventListener('click', e => {
   tap = {id, t:now, x:e.clientX, y:e.clientY, timer: href ? setTimeout(() => { tap = null; go(href); }, 320) : 0};
 }, true);
 A.save = el => { const id = el.dataset.id, i = S.saved.indexOf(id); if (i >= 0) { S.saved.splice(i, 1); toast('Removed from saved'); } else { S.saved.push(id); toast('Saved to your profile'); } save(); render(); if (i < 0) window.FLFeel?.pop('save', id); };
-A['del-comment'] = el => { S.comments = S.comments.filter(c => c.id !== el.dataset.id); save(); render(); toast('Comment deleted'); };
+A['del-comment'] = el => {
+  // Its replies and likes go with it.
+  const id = el.dataset.id, gone = new Set([id, ...S.comments.filter(c => c.parentId === id).map(c => c.id)]);
+  S.comments = S.comments.filter(c => !gone.has(c.id));
+  S.commentLikes = (S.commentLikes || []).filter(l => !gone.has(l.commentId));
+  if (gone.has(ui.replyTo?.parentId)) ui.replyTo = null;
+  save(); render(); toast('Comment deleted');
+};
+A['like-comment'] = el => {
+  const c = S.comments.find(x => x.id === el.dataset.id); if (!c) return;
+  S.commentLikes ||= [];
+  const i = S.commentLikes.findIndex(l => l.commentId === c.id && l.userId === ME);
+  if (i >= 0) S.commentLikes.splice(i, 1); else S.commentLikes.push({commentId:c.id, postId:c.postId, userId:ME, at:new Date().toISOString()});
+  save(); render(); if (i < 0) window.FLFeel?.pop('like-comment', c.id);
+};
+// Reply: the box below says who you're replying to and starts with their @name.
+A['reply-comment'] = el => {
+  const c = S.comments.find(x => x.id === el.dataset.id); if (!c) return;
+  const inp = $('#cmf-' + c.postId), typed = (inp?.value || '').replace(/^@[a-z0-9._]+\s*/i, '');
+  const u = user(c.userId), parentId = c.parentId || c.id;
+  ui.replyTo = {postId:c.postId, parentId, userId:u.id};
+  ui.openReplies.add(parentId);
+  render();
+  const box = $('#cmf-' + c.postId); if (!box) return;
+  box.value = (u.id !== ME ? '@' + u.handle + ' ' : '') + typed;
+  box.focus(); box.setSelectionRange(box.value.length, box.value.length);
+};
+A['cancel-reply'] = () => { const p = ui.replyTo?.postId, v = $('#cmf-' + p)?.value || ''; ui.replyTo = null; render(); const b = $('#cmf-' + p); if (b) { b.value = v.replace(/^@[a-z0-9._]+\s*/i, ''); b.focus(); } };
+A['toggle-replies'] = el => { const id = el.dataset.id; if (ui.openReplies.has(id)) ui.openReplies.delete(id); else ui.openReplies.add(id); render(); };
 
 /* follows */
 function addFollow(id) {
@@ -1834,7 +1898,7 @@ A['del-post'] = async el => {
   const p = post(el.dataset.id);
   if (!await confirmBox({title:'Delete this fit?', text:'The photo, its tags, likes and comments will be deleted, and wear counts update. Closet items stay. This can\u2019t be undone.', ok:'Delete fit', danger:true})) return;
   S.posts = S.posts.filter(x => x !== p); S.tags = S.tags.filter(t => t.postId !== p.id);
-  S.reactions = S.reactions.filter(r => r.postId !== p.id); S.comments = S.comments.filter(c => c.postId !== p.id);
+  S.reactions = S.reactions.filter(r => r.postId !== p.id); S.comments = S.comments.filter(c => c.postId !== p.id); S.commentLikes = (S.commentLikes || []).filter(l => l.postId !== p.id);
   S.suggestions = S.suggestions.filter(s => s.postId !== p.id); S.saved = S.saved.filter(x => x !== p.id);
   if (isUpload(p.img) && !S.posts.some(x => x.img === p.img)) forget(p.img);
   if (p.primary) { const next = S.posts.filter(x => x.authorId === ME && x.date === p.date).sort((a, b) => a.at.localeCompare(b.at))[0]; if (next) next.primary = true; }
@@ -2409,10 +2473,13 @@ document.addEventListener('submit', e => {
   if (f.dataset.form === 'apply') { e.preventDefault(); applySubmit(f); return; }
   if (f.dataset.form !== 'comment') return; e.preventDefault();
   const inp = f.querySelector('input'), txt = inp.value.trim(); if (!txt) return;
-  S.comments.push({id:uid('k'), postId:f.dataset.id, userId:ME, text:txt.slice(0, 200), at:new Date().toISOString()});
-  save(); render(); toast('Comment added');
+  const rt = ui.replyTo?.postId === f.dataset.id && S.comments.some(c => c.id === ui.replyTo.parentId) ? ui.replyTo : null;
+  S.comments.push({id:uid('k'), postId:f.dataset.id, userId:ME, text:txt.slice(0, 200), at:new Date().toISOString(), ...(rt ? {parentId:rt.parentId} : {})});
+  if (rt) ui.openReplies.add(rt.parentId);
+  ui.replyTo = null;
+  save(); render(); toast(rt ? 'Reply added' : 'Comment added');
 });
-window.addEventListener('hashchange', () => { while (stack.length) closeSheet(true); const r = route(); if (r.v !== 'fit') ui.fitAs = 'me'; if (r.v !== 'profile') ui.viewAs = 'me'; if (r.v !== 'post') { closeCam(); if (ui.draft && !ui.draft.postId) ui.draft = null; } if (r.v === 'post' && ui.draft?.postId) ui.draft = null; render(); });
+window.addEventListener('hashchange', () => { while (stack.length) closeSheet(true); const r = route(); if (r.v !== 'fit') { ui.fitAs = 'me'; ui.replyTo = null; } if (r.v !== 'profile') ui.viewAs = 'me'; if (r.v !== 'post') { closeCam(); if (ui.draft && !ui.draft.postId) ui.draft = null; } if (r.v === 'post' && ui.draft?.postId) ui.draft = null; render(); });
 
 /* ---------- camera roll import: old outfit photos fill the closet ----------
    Pick many photos at once. Each one is uploaded and becomes a private fit on the day it was taken
@@ -3185,7 +3252,7 @@ async function startCloud() {
 async function start(d) {
   if (CLOUD) return startCloud();
   S = load() || d?.S || seed();
-  S.hiddenAds ??= []; S.adLikes ??= []; S.premium ??= false;
+  S.hiddenAds ??= []; S.adLikes ??= []; S.premium ??= false; S.commentLikes ??= [];
   // Demo data saved before follows replaced friend requests: friends follow each other, a request becomes a follow.
   if (!S.follows) {
     S.follows = [];

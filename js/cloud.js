@@ -36,10 +36,12 @@ const C = {
   tags:          {table: 'tags',          ins: (r, S) => postMine(S, r.postId), upd: (r, S) => postMine(S, r.postId), del: (r, S) => postMine(S, r.postId)},
   reactions:     {table: 'reactions',     key: r => r.postId + ':' + r.userId, ins: own('userId'), upd: () => false, del: (r, S) => r.userId === me || postMine(S, r.postId)},
   comments:      {table: 'comments',      ins: own('userId'), upd: own('userId'), del: (r, S) => r.userId === me || postMine(S, r.postId)},
+  // Comment likes (20270105000000_comment_likes_replies.sql). Deleting a comment clears its likes on the server.
+  commentLikes:  {table: 'comment_likes', key: r => r.commentId + ':' + r.userId, ins: own('userId'), upd: () => false, del: (r, S) => r.userId === me || postMine(S, r.postId)},
   notifications: {table: 'notifications', ins: r => r.type === 'reminder', upd: () => true, del: () => true},
   suggestions:   {table: 'suggestions',   ins: () => true, upd: () => true, del: () => true}
 };
-const ORDER = ['users', 'friendships', 'follows', 'items', 'posts', 'tags', 'reactions', 'comments', 'notifications', 'suggestions'];
+const ORDER = ['users', 'friendships', 'follows', 'items', 'posts', 'tags', 'reactions', 'comments', 'commentLikes', 'notifications', 'suggestions'];
 const PRIV = ['saved', 'inspo', 'remDismissed', 'hiddenAds', 'adLikes', 'premium', 'weatherLoc', 'aiIdeas', 'todayFit', 'planner', 'trips', 'styleDna', 'gsHidden'];
 const keyOf = (c, r) => (C[c].key ? C[c].key(r) : r.id);
 const privOf = S => JSON.stringify(Object.fromEntries(PRIV.map(k => [k, S[k] ?? null])));
@@ -58,7 +60,7 @@ async function all(q) {
 /* ---------- load ---------- */
 async function load() {
   const t = name => sb.from(name).select('id,data');
-  const [friendships, items, posts, tags, reactions, comments, notifications, suggestions, priv, follows] = await Promise.all([
+  const [friendships, items, posts, tags, reactions, comments, notifications, suggestions, priv, follows, commentLikes] = await Promise.all([
     all(t('friendships')), all(t('items')),
     all(t('posts').order('created_at', {ascending: false}).limit(2000)),
     all(t('tags')), all(t('reactions')),
@@ -67,11 +69,13 @@ async function load() {
     all(t('suggestions')),
     all(sb.from('private_state').select('data').eq('id', me)),
     // Empty until the followers migration runs.
-    sb.from('follows').select('id,data').limit(5000).then(r => r.data || [], () => [])
+    sb.from('follows').select('id,data').limit(5000).then(r => r.data || [], () => []),
+    // Empty until the comment likes migration runs.
+    sb.from('comment_likes').select('id,data').limit(10000).then(r => r.data || [], () => [])
   ]);
   const d = rows => rows.map(r => r.data);
   const S = {v: 1, friendships: d(friendships), items: d(items), posts: d(posts), tags: d(tags), reactions: d(reactions),
-    comments: d(comments), notifications: d(notifications), suggestions: d(suggestions), follows: d(follows)};
+    comments: d(comments), notifications: d(notifications), suggestions: d(suggestions), follows: d(follows), commentLikes: d(commentLikes)};
   // Profiles for everyone this person can see something from.
   const ids = new Set([me]);
   S.friendships.forEach(f => { ids.add(f.a); ids.add(f.b); });
@@ -79,6 +83,7 @@ async function load() {
   S.posts.forEach(p => ids.add(p.authorId));
   S.comments.forEach(c => ids.add(c.userId));
   S.reactions.forEach(r => ids.add(r.userId));
+  S.commentLikes.forEach(r => ids.add(r.userId));
   S.notifications.forEach(n => n.userId && ids.add(n.userId));
   const list = [...ids].filter(Boolean), users = [];
   for (let i = 0; i < list.length; i += 150) users.push(...d(await all(sb.from('profiles').select('id,data').in('id', list.slice(i, i + 150)))));
