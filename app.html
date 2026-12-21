@@ -192,7 +192,29 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-off
 .acts .tagc{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:0 12px;min-height:36px;border-radius:999px;background:var(--soft);text-decoration:none}
 .post .body{padding:4px 16px 14px;display:grid;gap:6px}
 .cm{font-size:15px}.cm b{font-weight:650;margin-right:6px}
-.cform{display:flex;gap:8px;margin-top:4px}
+.cm-who{font-weight:650;margin-right:6px;text-decoration:none;color:inherit}
+.cm-at{color:inherit;font-weight:600;text-decoration:none}
+.cm-all{text-decoration:none}
+.cform{display:flex;gap:8px;margin-top:4px;align-items:center}
+.cmts .cform{margin-top:10px}
+.cmt{display:grid;grid-template-columns:30px minmax(0,1fr) 36px;gap:10px;align-items:start;padding:8px 0}
+.cmt.reply{grid-template-columns:24px minmax(0,1fr) 36px}
+.cmt.reply .av.sm{width:24px;height:24px;font-size:11px}
+.cmt-av{display:block;text-decoration:none;border-radius:50%}
+.cmt-body{min-width:0}
+.cmt-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.cmt-name{font-weight:650;font-size:14px;text-decoration:none;color:inherit}
+.cmt-name:hover{text-decoration:underline}
+.cmt-text{font-size:15px;margin-top:1px;overflow-wrap:anywhere}
+.cmt-acts{display:flex;gap:16px;align-items:center;margin-top:4px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.cmt-acts button,.cmt-more{background:none;border:0;padding:4px 0;margin:-4px 0;font:inherit;color:inherit;cursor:pointer;min-height:28px}
+.cmt-heart{width:36px;height:36px;color:var(--mut);margin-top:-2px}
+.cmt-heart[aria-pressed=true]{color:#E5484D}.cmt-heart[aria-pressed=true] svg{fill:currentColor}
+.cmt-replies{margin-left:40px}
+.cmt-more{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.cmt-more::before{content:"";width:24px;border-top:1px solid currentColor;opacity:.6}
+.cmt-replying{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:2px 4px 2px 12px;border-radius:12px;background:var(--soft);color:var(--mut)}
+.cmt-replying b{color:var(--ink)}
 .cform input{min-height:40px;border-radius:999px;font-size:15px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media(min-width:560px){.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}
